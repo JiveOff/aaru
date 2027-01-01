@@ -200,6 +200,18 @@ impl Text {
         format!("{sign}{amount}")
     }
 
+    /// "2,797" and "+400", the second only if the fight changed it.
+    pub fn figure(&self, figure: &buffs::Figure) -> (String, Option<String>) {
+        let (value, seen) = if figure.stat.is_flat() {
+            (self.number(figure.value.into()), 0.5)
+        } else {
+            (self.precise(figure.value), 0.0005)
+        };
+        let added =
+            (figure.added.abs() >= seen).then(|| self.buff_amount(figure.stat, figure.added));
+        (value, added)
+    }
+
     /// What it changes, where the room is short: not for which attacks or reaction.
     pub fn buff_label(&self, stat: buffs::Stat) -> String {
         match stat.parts().0 {

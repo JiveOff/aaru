@@ -540,6 +540,7 @@ impl Stats {
                 };
                 let luck = pull.luck.map(|luck| match luck {
                     Luck::Won => (text.wishes.luck_won, theme::green()),
+                    Luck::Radiance => (text.wishes.radiance, theme::yellow()),
                     Luck::Lost => (text.wishes.luck_lost, theme::red()),
                     Luck::Guaranteed => (text.wishes.luck_guaranteed, theme::muted()),
                 });

@@ -25,10 +25,7 @@ use crate::protocol::tree::{Message, Value};
 /// exported by some trackers have none: they get a smaller one.
 const FIRST_REAL_ID: u64 = 1_000_000_000_000_000_000;
 
-/// In the game's messages, a character comes as an item: 1074 for 10000074.
-const CHARACTER_ITEMS: std::ops::Range<u64> = 1002..2000;
-
-const CHARACTER_ITEM: u64 = 10_000_000 - 1000;
+const FIRST_CHARACTER: u64 = 10_000_000;
 
 /// Banners that share the same pity.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -97,6 +94,11 @@ pub struct Wish {
     /// takes its place.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub live: bool,
+    /// For a 5-star seen when it was made: whether the game said that Capturing Radiance played.
+    /// Kept to check what this field means, not shown yet. It is about all ten wishes of a
+    /// ten-pull.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radiance: Option<bool>,
 }
 
 impl Wish {
@@ -112,15 +114,16 @@ impl Wish {
 
 /// Characters and weapons share one numbering, without overlap.
 pub fn is_character(item: u64) -> bool {
-    item >= 10_000_000
+    item >= FIRST_CHARACTER
 }
 
-/// The usual ID of an item found in a message of the game.
+/// The usual ID of an item found in a message of the game, where a character comes as an item:
+/// 1074 for 10000074, and 4149 for 10000149, as 1100 to 1199 are constellations.
 pub fn item_id(id: u64) -> u64 {
-    if CHARACTER_ITEMS.contains(&id) {
-        id + CHARACTER_ITEM
-    } else {
-        id
+    match id {
+        1002..1100 => id - 1000 + FIRST_CHARACTER,
+        4100..5000 => id - 4000 + FIRST_CHARACTER,
+        _ => id,
     }
 }
 
@@ -152,20 +155,23 @@ pub fn made(at: i64, id: u16, message: &[u8], uid: u64) -> Vec<Wish> {
         let gacha = u16::try_from(message.int(p.wish.banner)?).ok()?;
         Banner::of(gacha)?;
         let time = server_time(at, timezone(uid))?;
+        let radiance = message.int(p.wish.radiance) == Some(1);
         let mut wishes = message
             .messages(p.wish.entry)
             .map(|entry| {
                 let id = entry.message(p.wish.item)?.int(p.wish.id)?;
                 let item = item_id(id);
+                let stars = wish_files::stars(item)?;
                 Some(Wish {
                     id: 0,
                     gacha,
                     time,
-                    stars: wish_files::stars(item)?,
+                    stars,
                     item,
                     name: String::new(),
                     pity: None,
                     live: true,
+                    radiance: (stars == 5).then_some(radiance),
                 })
             })
             .collect::<Option<Vec<_>>>()?;

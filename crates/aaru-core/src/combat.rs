@@ -93,7 +93,7 @@ pub struct Combat {
     givers: Vec<Giver>,
     /// The account's characters, by the game's number for each one it owns.
     characters: HashMap<u64, u64>,
-    /// Latest stats of these characters, buffs included, by the game's number.
+    /// Latest stats of these characters, by the game's number. Only the HP follow the buffs.
     stats: HashMap<u64, HashMap<u64, f32>>,
     gauges: vitals::Gauges,
     /// The entities played lately and since when: the last one still is.
@@ -108,14 +108,22 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     early_casts: VecDeque<Cast>,
     early_motions: VecDeque<Motion>,
-    /// Last known position and state of each entity.
-    places: HashMap<EntityId, ([f32; 3], u64)>,
+    places: HashMap<EntityId, Place>,
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
     client: client::Client,
+}
+
+/// Where an entity was last told to be.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    at: i64,
+    here: [f32; 3],
+    /// Unknown when it has only appeared.
+    state: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug)]

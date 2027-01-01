@@ -121,7 +121,11 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   - `enemy`: its HP, or an element on it that is not followed (Lyney's passive, Dragon's Bane, the
     second half of Blizzard Strayer). On the timeline, never behind a hit.
   - Left out: Klee's constellation 4 (two attacks, one without the bonus).
-- The team's resonances start in command 27029, with the abilities, not in 6247.
+- The team's resonances start in command 27029, with the abilities, not in 6247. So do a few
+  effects that a teammate gives (Mona's constellation 4).
+- What a zone gives to those who are in it when it appears comes in 22324 (`[first_effects]`), not in
+  6247: Bennett's burst on himself, Yelan's on her, Xiangling's constellation 6, Kazuha's
+  constellation 2.
 - Furina's burst: each time the count changes, kind 4 gives it, then the effect is taken
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
@@ -138,6 +142,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   was given in between (`buffs::catch_up`), and those that ended meanwhile end then. A buff
   already over on the first hit is left out.
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
+  An amount replaced within 5 ms by another of the same effect is left out: when a shared effect
+  changes, each share moves in turn.
 - What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the start of
   a buff does not tell, but the game's data gives a duration (`lasts` in `data/buffs.json`),
   sometimes with a parameter of the ability.
@@ -156,6 +162,17 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     zone itself is the `driver`.
   - A step given again without a packet is not known: once its time is over, it is shown
     without a time for as long as it is there.
+- The stats of the attacker at a hit (`Fight::figures`, `buffs/figures.rs`) are shown above
+  these buffs: those of the gear saved with the fight, plus the buffs active on them. No
+  gear saved, no stats.
+  - The game's `[stats]` only follow the buffs for the max HP: ATK and Elemental Mastery stay
+    as out of a fight, seen on five recordings. Only Mavuika's C2, which raises the base ATK,
+    moves the ATK. So the HP are the game's, and the rest is worked out.
+  - Some fights, the Stygian's among them, give 20% of base HP, ATK and DEF without telling.
+    When the game's HP are exactly that much above ours, the ATK and DEF get it too.
+  - A bonus for some attacks or for a number of hits only is left to the list below. A buff
+    without an amount is left out, and its stat marked `+ ?`.
+  - A buff that Aaru did not read is missing here too.
 - Limits: the buffs of a hit are those active when it lands, while the game sometimes
   keeps the stats of the cast. The damage of a reaction counts as the attack that made
   it when both come from the same effect. Bennett's burst was seen in a real fight on

@@ -19,6 +19,7 @@ fn wish(id: u64, minute: i64, stars: u8) -> Wish {
         name: String::new(),
         pity: None,
         live: false,
+        radiance: None,
     }
 }
 
@@ -95,7 +96,7 @@ fn counts_the_losses_in_a_row_for_radiance() {
     const DILUC: u64 = 10000016;
     // Featured from the start of 5.0, on 2024-08-28.
     const MUALANI: u64 = 10000102;
-    let count = |first: &str, items: &[u64]| {
+    let fives = |first: &str, items: &[u64]| {
         let first: NaiveDateTime = first.parse().unwrap();
         let five = |(minute, item): (i64, &u64)| Wish {
             item: *item,
@@ -104,7 +105,10 @@ fn counts_the_losses_in_a_row_for_radiance() {
         };
         let mut history = History::default();
         history.merge((0..).zip(items).map(five).collect());
-        let radiance = history.radiance();
+        history
+    };
+    let count = |first: &str, items: &[u64]| {
+        let radiance = fives(first, items).radiance();
         radiance.map(|r| (r.losses, r.at_least))
     };
     let since = |items: &[u64]| count("2024-09-01T12:00:00", items);
@@ -119,6 +123,18 @@ fn counts_the_losses_in_a_row_for_radiance() {
     assert_eq!(since(&lost.repeat(3)), Some((3, false)));
     let won = [&lost.repeat(3)[..], &[MUALANI]].concat();
     assert_eq!(since(&won), Some((0, false)));
+    let luck = |items: &[u64]| {
+        let history = fives("2024-09-01T12:00:00", items);
+        let pulls = history.pulls(Banner::Character);
+        (pulls.all.last().and_then(|p| p.luck), pulls.odds())
+    };
+    assert_eq!(luck(&won), (Some(Luck::Radiance), (1, 4)));
+    // One that came earlier cannot be told from a win.
+    let early = [&lost.repeat(2)[..], &[MUALANI]].concat();
+    assert_eq!(luck(&early), (Some(Luck::Won), (1, 3)));
+    // Won by it, the count starts again.
+    let twice = [&won[..], &[MUALANI]].concat();
+    assert_eq!(luck(&twice), (Some(Luck::Won), (2, 5)));
     // Impossible, so one was missing.
     assert_eq!(since(&lost.repeat(4)), Some((1, true)));
     assert_eq!(since(&[DILUC, 0]), Some((0, true)));
@@ -220,6 +236,41 @@ fn reads_the_wishes_being_made() {
     assert_eq!(made_by(800_000_001)[0].time, self::at(8 * 60));
     assert!(made(at, RESULT, &result(&[1074, 99]), 1).is_empty());
     assert!(made(at, RESULT + 1, &result(&[1074]), 1).is_empty());
+}
+
+#[test]
+fn reads_the_wish_of_a_recent_character() {
+    let wishes = made(0, RESULT, &result(&[4149, 4148, 11301]), 1);
+    let items: Vec<_> = wishes.iter().map(|w| (w.item, w.stars)).collect();
+    assert_eq!(items, [(10000149, 5), (10000148, 4), (11301, 3)]);
+    // A constellation, not a character.
+    assert_eq!(item_id(1174), 1174);
+}
+
+#[test]
+fn keeps_what_the_game_says_of_radiance() {
+    const ANASTASYA: u64 = 10000149;
+    let items = [4149, 11301];
+    // Field 400 = 1.
+    let played = [result(&items), vec![0x80, 0x19, 1]].concat();
+    let told = |message: &[u8]| {
+        let wishes = made(0, RESULT, message, 700_000_001);
+        wishes.iter().map(|w| w.radiance).collect::<Vec<_>>()
+    };
+    assert_eq!(told(&played), [Some(true), None]);
+    assert_eq!(told(&result(&items)), [Some(false), None]);
+
+    // The game's record does not have it: it comes from the live wish.
+    let mut history = History::default();
+    history.add_live(made(1_699_996_400_000, RESULT, &played, 700_000_001));
+    let record = Wish {
+        item: ANASTASYA,
+        ..real(0, 5)
+    };
+    history.merge(vec![record.clone()]);
+    history.merge(vec![record]);
+    let five = history.wishes.iter().find(|w| w.item == ANASTASYA).unwrap();
+    assert_eq!((five.live, five.radiance), (false, Some(true)));
 }
 
 #[test]

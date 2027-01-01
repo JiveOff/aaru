@@ -470,6 +470,8 @@ pub struct Hit {
     pub ability_caster: u32,
     pub ability_number: u32,
     pub ability_place: u32,
+    pub collision: u32,
+    pub point: u32,
     pub amplified: u32,
     pub added: u32,
 }
@@ -841,6 +843,7 @@ pub struct Wish {
     pub entry: u32,
     pub item: u32,
     pub id: u32,
+    pub radiance: u32,
 }
 
 #[derive(Debug, Deserialize)]

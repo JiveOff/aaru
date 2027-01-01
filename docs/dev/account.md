@@ -81,7 +81,9 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - 50/50s compare each 5-star with `data/banners.json`, made from paimon-moe
   (MIT): nothing in the game says what was featured. The first 5-star of a
   history says nothing when featured, since it may have been guaranteed.
-  Capturing Radiance counts as won: the history does not tell it apart.
+  Won after three losses in a row, it is marked "Radiance", which is certain then. Capturing
+  Radiance can come earlier: the history does not tell it apart, so it stays "Won". In the
+  figures and for tools, both count as won.
 - `History::radiance` counts the 50/50s lost in a row since 5.0, in the "Radiance" figure.
   Official since 2025-02-10 (hoyolab.com/article/32168979): after three, the next one is
   won. The page only states that. The chances after one or two losses are the community's
@@ -93,6 +95,9 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   tool would count them twice. The page says so on each of them, and above the
   figures how many there are and what to do. An item unknown to Aaru leaves the
   whole result out until the next update.
+- `Wish::radiance` keeps what the result of a 5-star said of Capturing Radiance (`radiance` in
+  `[wish]`), and passes to the game's own record. Nothing shows it yet: a 5-star that says no is
+  still to be seen. It is about the whole result, so two 5-stars of one ten-pull share it.
 - UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
   v4.1. The standard asks the application to link to https://uigf.org: the link is in
   the settings (`config/credits.toml`). Wishes imported without the game's ID leave with

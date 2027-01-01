@@ -3,8 +3,8 @@ use aaru_core::combat::endgame::{Endgame, Stygian};
 use aaru_core::combat::origins::Origin;
 use aaru_core::combat::reactions::Reaction;
 use aaru_core::combat::{
-    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Stop, Timer,
-    Triggered, Vital, origins,
+    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Position,
+    Stop, Timer, Triggered, Vital, origins,
 };
 use aaru_core::lang::Lang;
 use aaru_core::local::protobuf;
@@ -36,6 +36,7 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
         on_cryo: true,
         event: None,
         step: Some(Move::Normal(2)),
+        impact: Some([2.5, 200.25, -3.0]),
     }
 }
 
@@ -45,6 +46,13 @@ const RUN: Motion = Motion {
     gait: Gait::Run,
 };
 
+const THERE: Position = Position {
+    at: 1_001_100,
+    entity: 2,
+    here: [1.5, 200.0, 0.0],
+};
+
+#[expect(clippy::too_many_lines)]
 pub fn a_fight() -> Fight {
     let own = Source::Avatar {
         entity: 1,
@@ -100,6 +108,7 @@ pub fn a_fight() -> Fight {
             avatar: AVATAR,
             meters: 2.5,
         }],
+        positions: vec![THERE],
         motions: vec![RUN],
         reactions: vec![
             triggered(Reaction::StellarConduct),
@@ -419,4 +428,27 @@ fn past_fights_are_listed_from_the_newest() {
     assert_eq!(fight["whole"], true);
     assert_eq!(fight["enemies"][0]["count"], 1);
     assert_eq!(fight["damage"], json!(first.total));
+}
+
+#[test]
+fn tools_get_the_time_that_the_game_shows() {
+    let names = Names::load(Lang::English).unwrap();
+    let told = |of: &Fight| {
+        let past = summary(&Summary::new(of).unwrap(), true, &names);
+        let live = fight(of, true, &names, &mut Numbers::default()).unwrap();
+        assert_eq!(past["timer"], live["timer"]);
+        live
+    };
+    let timed = told(&a_fight());
+    let timer = &timed["timer"];
+    assert_eq!(timer["seconds"], 5.5);
+    assert_eq!(timer["damage"], timed["damage"]);
+    let damage = timed["damage"].as_f64().unwrap();
+    assert_eq!(timer["dps"], damage / 5.5);
+    let without = told(&Fight {
+        timer: None,
+        ..a_fight()
+    });
+    assert_eq!(without["timer"], Value::Null);
+    assert_eq!(without["dps"], timed["dps"]);
 }

@@ -576,6 +576,26 @@
           }
         }
       },
+      "OnTimer": {
+        "type": "object",
+        "required": [
+          "seconds",
+          "damage",
+          "dps"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          }
+        },
+        "description": "A DPS test of the Miliastra Wonderland, as the game counts it."
+      },
       "Fight": {
         "type": "object",
         "required": [
@@ -586,6 +606,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "absorbed",
           "characters",
           "enemies"
@@ -621,6 +642,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "absorbed": {
             "type": "number",
@@ -744,6 +775,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "characters",
           "enemies",
           "whole"
@@ -772,6 +804,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "characters": {
             "type": "array",
@@ -919,6 +961,7 @@
               "move",
               "swap",
               "distance",
+              "position",
               "motion",
               "fps",
               "ping"
@@ -1060,6 +1103,20 @@
           },
           "meters": {
             "type": "number"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where `of` was, in metres: the height is the second number."
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where a hit landed, as `at`."
           },
           "state": {
             "type": "string"

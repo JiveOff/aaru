@@ -1,9 +1,11 @@
 //! Buffs, HP, energy and timers, as events.
 
+use std::collections::HashSet;
+
 use serde_json::{Value, json};
 
 use super::element;
-use super::event::{Change, Event, Level, Refs};
+use super::event::{Change, Event, Level, Refs, point};
 use crate::combat::reactions::Reaction;
 use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs};
 
@@ -79,6 +81,28 @@ pub(super) fn state_events(
         {
             let from = refs.character(applied.source);
             add(applied.at, Event::Application { from, to, element });
+        }
+    }
+}
+
+pub(super) fn positions(
+    fight: &Fight,
+    refs: &mut Refs,
+    end: i64,
+    add: &mut impl FnMut(i64, Event),
+) {
+    // The one that follows the last hit tells where they were going.
+    let mut done = HashSet::new();
+    for position in &fight.positions {
+        let id = position.entity;
+        if fight.own.contains_key(&id) && !fight.fielded(id)
+            || position.at > end && !done.insert(id)
+        {
+            continue;
+        }
+        if let Some(of) = refs.target(id) {
+            let at = point(position.here);
+            add(position.at, Event::Position { of, at });
         }
     }
 }
