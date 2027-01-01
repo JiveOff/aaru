@@ -390,7 +390,7 @@ key = 1
 value = 2
 
 # The player unlocks a constellation: `talent` is its number, in `depots` of
-# `data/gear.json`. These numbers come from other tools: not seen in a capture yet.
+# `data/gear.json`. Seen on 2027-01-01.
 [constellation]
 command = 24001
 avatar_guid = 7
