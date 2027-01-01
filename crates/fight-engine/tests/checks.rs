@@ -323,3 +323,21 @@ fn artifacts_come_from_rolls() {
     };
     assert_eq!(problems(&check(&geared(2, &two))), [&expected]);
 }
+
+#[test]
+fn an_effect_can_take_the_hp_of_a_character() {
+    // Corrosion: no hit, and the game does not always say how much it took.
+    let hp = |t: i64, value: f64| json!({ "t": t, "type": "hp", "of": "c1", "value": value, "max": 20000 });
+    let mut told = hp(2000, 17000.0);
+    told["change"] = json!(-500);
+    told["cause"] = json!("drain");
+    let file = fight(json!([
+        hp(0, 20000.0),
+        hp(1000, 17500.0),
+        told,
+        hp(3000, 0.0)
+    ]));
+    let report = check(&file);
+    assert!(report.is_consistent(), "{:?}", problems(&report));
+    assert_eq!(counts(&report, Topic::Gauges), (1, 3));
+}
