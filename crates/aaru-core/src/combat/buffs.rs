@@ -105,6 +105,21 @@ pub struct Lasts {
     pub until: i64,
 }
 
+impl Lasts {
+    /// What the game told of this one. Its timers are in percent, but some count seconds, one
+    /// by one: a hundred of them are then not the whole.
+    pub(crate) fn retold(self, timer: Self) -> Self {
+        let whole = (self.until - self.from).min(timer.until - timer.from);
+        let seconds = timer.until - timer.from == 100_000;
+        let from = timer.until - whole;
+        if seconds {
+            Self { from, ..timer }
+        } else {
+            timer
+        }
+    }
+}
+
 /// When a bonus applies, besides the kind of hit.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]

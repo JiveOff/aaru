@@ -2304,11 +2304,18 @@ fn nicoles_weapon_does_not_blink() {
             assert_eq!(shown(&combat, now), [(Some(0.26), Some(21_000 - now))]);
         }
     }
+    // The game tells this one in seconds: the ring stays that of 20 s, also for what follows.
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 1.0));
+    let share = |combat: &Combat| combat.active_buffs(16_000)[0].left.map(|l| l.share);
+    assert_eq!(share(&combat), Some(0.25));
+    start(&mut combat, 16_000, 61, 9);
+    assert_eq!(share(&combat), Some(0.25));
     // The last one stays a little, until both end.
     start(&mut combat, 20_900, 60, 5);
     assert_eq!(shown(&combat, 20_950), [(Some(0.26), Some(50))]);
     combat.command(21_000, reports, &buff_end(DANICA, 60));
     combat.command(21_000, reports, &buff_end(DANICA, 8));
+    combat.command(21_000, reports, &buff_end(DANICA, 61));
     assert_eq!(shown(&combat, 21_100), [(Some(0.26), None)]);
     assert_eq!(shown(&combat, 21_300), []);
 }
