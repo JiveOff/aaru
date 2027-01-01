@@ -10,6 +10,14 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
 - The capture is a packet socket (`AF_PACKET`) rather than libpcap, whose file name differs
   between distributions. In `SOCK_DGRAM` mode, the kernel removes the header of every kind
   of interface, so VPN tunnels need nothing special, and one socket hears them all.
+- The folders follow the [XDG rules](https://specifications.freedesktop.org/basedir/latest/)
+  (`crates/aaru/src/folders.rs`): settings in `~/.config/Aaru`, account data and the keys in
+  `~/.local/share/aaru-data`, state in `~/.local/state/Aaru`, images and other downloads in
+  `~/.cache/Aaru`, and the socket of the running Aaru in `$XDG_RUNTIME_DIR/Aaru`, or in the state
+  folder without it. An empty or relative `XDG_*` variable counts as unset.
+- The folders that Aaru creates have mode `0700`. An existing one keeps its own, as the rules ask.
+- The data folder is not named `Aaru`: the program is installed in `~/.local/share/Aaru` by
+  default, and deleting the data must never reach it.
 - `cap_net_raw`, given with `setcap`, is dropped once the socket is open, before any other
   thread starts: `capture::prepare` must stay first in `main`.
   The socket's filter is locked: the ports cannot change once it is open.
