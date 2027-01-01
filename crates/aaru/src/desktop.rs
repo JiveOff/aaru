@@ -1,7 +1,6 @@
 //! Linux: gives Aaru the right to read the network, its place in the applications menu, and
 //! opens it with the computer.
 
-use std::env;
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -9,6 +8,7 @@ use std::time::SystemTime;
 
 use anyhow::{Context, Result, bail};
 
+use crate::folders;
 use crate::setup::UNINSTALL;
 
 const ICON: &[u8] = include_bytes!("../assets/logo/aaru.svg");
@@ -102,6 +102,7 @@ pub mod startup {
 
     use anyhow::{Context, Result};
 
+    use crate::folders;
     use crate::startup::HIDDEN;
 
     pub fn program() -> Result<Option<PathBuf>> {
@@ -141,7 +142,7 @@ pub mod startup {
     }
 
     fn file() -> Result<PathBuf> {
-        let folder = super::home_folder("XDG_CONFIG_HOME", ".config")?;
+        let folder = folders::home_folder("XDG_CONFIG_HOME", ".config")?;
         Ok(folder.join("autostart/aaru.desktop"))
     }
 }
@@ -182,18 +183,7 @@ fn write(data: &Path, program: &Path, version: Option<&str>) -> Result<()> {
 }
 
 pub fn data_folder() -> Result<PathBuf> {
-    home_folder("XDG_DATA_HOME", ".local/share")
-}
-
-fn home_folder(name: &str, usual: &str) -> Result<PathBuf> {
-    let absolute = |name| {
-        env::var_os(name)
-            .map(PathBuf::from)
-            .filter(|p| p.is_absolute())
-    };
-    absolute(name)
-        .or_else(|| Some(absolute("HOME")?.join(usual)))
-        .context("no home folder")
+    folders::home_folder("XDG_DATA_HOME", ".local/share")
 }
 
 /// Its name is how Wayland finds the icon of the window: see `app_id`.
@@ -295,7 +285,7 @@ mod tests {
 
     #[test]
     fn writes_the_entry_and_its_icon() {
-        let data = env::temp_dir().join(format!("aaru-menu-{}", std::process::id()));
+        let data = std::env::temp_dir().join(format!("aaru-menu-{}", std::process::id()));
         write(&data, Path::new("/opt/older/aaru"), Some("0.1.0")).unwrap();
         let theme = data.join(ICONS);
         let old = SystemTime::UNIX_EPOCH;

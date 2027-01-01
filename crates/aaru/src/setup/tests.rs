@@ -1,4 +1,5 @@
 use super::*;
+use crate::folders::tests::{a_player, content, names, write as write_in};
 
 #[test]
 fn aaru_has_a_folder_of_its_own() {
@@ -53,6 +54,58 @@ fn images_follow_the_program() {
         assert_eq!(fs::read(to.join(file)).unwrap(), b"image");
     }
     fs::remove_dir_all(&folder).unwrap();
+}
+
+/// With what a failed copy left in the new folders, and the images in both caches.
+#[test]
+fn uninstalling_takes_the_data_only_when_asked() {
+    for is_new in [false, true] {
+        for data in [false, true] {
+            let place = a_player("uninstall");
+            let (old, new) = (place.old(), place.folders(&[]));
+            let layouts = [Folders::single(&old), new.clone()];
+            let accounts = if is_new { "accounts" } else { "accounts.new" };
+            write_in(&new.data.join(accounts).join("1/account.json"), "account");
+            write_in(&new.data.join("stages.json"), "stages");
+            write_in(&new.state.join("unknown.log"), "log");
+            let all = || [&old, &new.config, &new.data, &new.state].map(|folder| content(folder));
+            let before = all();
+            for cache in [&old, &new.cache] {
+                write_in(&cache.join("images/a/icon.png"), "image");
+                write_in(&cache.join("notebook/list.json"), "list");
+            }
+            write_in(&new.cache.join("other.txt"), "not ours");
+
+            delete_stored(&layouts, data, &place.old().join("program")).unwrap();
+            assert_eq!(names(&new.cache), ["other.txt"]);
+            if data {
+                for folder in [&old, &new.config, &new.data, &new.state] {
+                    assert!(!folder.exists(), "{}", folder.display());
+                }
+            } else {
+                assert_eq!(all(), before);
+                fs::remove_file(new.cache.join("other.txt")).unwrap();
+            }
+            // Again, as after a failure: what is gone stops nothing.
+            delete_stored(&layouts, data, &place.old().join("program")).unwrap();
+            assert_eq!(new.cache.exists(), data);
+        }
+    }
+}
+
+/// The variables can put the state or the settings where the program is installed.
+#[test]
+fn deleting_the_data_spares_the_program() {
+    let place = a_player("program");
+    let folder = place.old();
+    for name in [PROGRAM, LICENSES, "notes.txt"] {
+        place.write(name, "not data");
+    }
+    place.write("800000003-1700000000000.deleted/account.json", "deleted");
+    delete_stored(&[Folders::single(&folder)], true, &folder).unwrap();
+    let mut left = [PROGRAM, LICENSES, "notes.txt"];
+    left.sort_unstable();
+    assert_eq!(names(&folder), left);
 }
 
 #[test]
@@ -113,7 +166,7 @@ fn windows_installs_and_removes_it() {
     assert_eq!(refused.downcast_ref(), Some(&Problem::StillOpen));
     let data = std::env::temp_dir().join(format!("aaru-data-{}", std::process::id()));
     fs::create_dir_all(data.join("1")).unwrap();
-    remove(&program, Some(&data)).unwrap();
+    remove(&program, &[Folders::single(&data)], true).unwrap();
     assert!(!data.exists());
     assert!(!program.exists());
     assert_eq!(system::installed(), None);
@@ -128,7 +181,7 @@ fn windows_installs_and_removes_it() {
     panic!("{:?}", fs::read_dir(&folder).unwrap().collect::<Vec<_>>());
 }
 
-/// In the folders given by `XDG_DATA_HOME` and `XDG_CONFIG_HOME`.
+/// In the folders given by the `XDG_*` variables.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "installs Aaru, run by linux.yml"]
@@ -173,7 +226,12 @@ fn linux_installs_and_removes_it() {
 
     fs::write(folder.join("notes.txt"), "").unwrap();
     fs::create_dir(folder.join(IMAGES)).unwrap();
-    remove(&program, None).unwrap();
+    let data = folder.join("data");
+    fs::create_dir(&data).unwrap();
+    fs::write(data.join("settings.toml"), "").unwrap();
+    remove(&program, &[Folders::single(&data)], false).unwrap();
+    assert!(data.join("settings.toml").exists());
+    fs::remove_dir_all(&data).unwrap();
     assert_eq!(system::installed(), None);
     assert_eq!(startup::is_on().ok(), Some(false));
     let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().collect();

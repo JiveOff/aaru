@@ -154,7 +154,7 @@ pub(super) fn set_aside(folder: &Path, uid: Option<u64>) -> io::Result<PathBuf> 
         fs::rename(folder.join(uid.to_string()), &aside)?;
         return Ok(aside);
     }
-    // The settings and the folders of the accounts are beside these files.
+    // The folders of the accounts are beside these files, and the settings too in the old folder.
     fs::create_dir(&aside)?;
     let mut moved = Vec::new();
     for name in ALL {

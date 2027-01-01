@@ -22,6 +22,49 @@ pub fn claim() -> bool {
     true
 }
 
+/// Whether the last `claim` is certain: no other Aaru can think that it is the first.
+pub fn is_claimed() -> bool {
+    CLAIM.with_borrow(Option::is_some)
+}
+
+/// After `folders` changed. `false`: another one is open there, and was asked to show itself.
+/// The others still find this one until `work` is done: an older version knows one socket only.
+#[cfg(unix)]
+pub fn follow(work: impl FnOnce()) -> bool {
+    go_on(system::follow(), work)
+}
+
+#[cfg(unix)]
+fn go_on(claim: anyhow::Result<Option<Claim>>, work: impl FnOnce()) -> bool {
+    match claim {
+        Ok(Some(claim)) => {
+            let before = CLAIM.replace(Some(claim));
+            work();
+            CLAIM.with_borrow_mut(|claim| {
+                if let Some((claim, before)) = claim.as_mut().zip(before) {
+                    claim.replace(before);
+                }
+            });
+        }
+        Ok(None) => {
+            release();
+            return false;
+        }
+        Err(e) => {
+            eprintln!("cannot tell whether Aaru is already open: {e:#}");
+            work();
+        }
+    }
+    true
+}
+
+/// The events are named after the settings' folder, which stays the same.
+#[cfg(windows)]
+pub fn follow(work: impl FnOnce()) -> bool {
+    work();
+    true
+}
+
 /// What the other ones asked since the last call: Aaru was opened again, or is being removed.
 pub fn asked() -> Option<Asked> {
     CLAIM.with_borrow(|claim| claim.as_ref().and_then(Claim::asked))
@@ -153,11 +196,12 @@ mod system {
     }
 }
 
-/// A socket among the settings. Connecting is enough to have the window shown; one word asks
-/// to quit.
+/// A socket, in the folder that the system has for them. Connecting is enough to have the
+/// window shown; one word asks to quit.
 #[cfg(unix)]
 mod system {
-    use std::fs;
+    use std::cell::Cell;
+    use std::fs::{self, File};
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::{UnixListener, UnixStream};
     use std::path::{Path, PathBuf};
@@ -173,14 +217,36 @@ mod system {
     pub struct Claim {
         socket: UnixListener,
         path: PathBuf,
+        /// Of the one it replaced, which was not told yet.
+        left: Cell<Option<Asked>>,
     }
 
     pub fn claim() -> Result<Option<Claim>> {
+        let socket = folders::socket().context("no user folder")?;
+        unless_older(folders::older_socket().as_deref(), socket)
+    }
+
+    /// Without the old socket: it is the one that this Aaru still has.
+    pub fn follow() -> Result<Option<Claim>> {
         at(folders::socket().context("no user folder")?)
     }
 
+    /// Each one that is open, whichever folders it uses.
     pub fn ask_to_quit() -> bool {
-        folders::socket().is_some_and(|path| ask_to_quit_at(&path))
+        let layouts = folders::layouts();
+        let asked = layouts.iter().filter(|it| ask_to_quit_at(&it.socket));
+        asked.count() > 0
+    }
+
+    /// An older version only knows its own socket.
+    pub(super) fn unless_older(older: Option<&Path>, socket: PathBuf) -> Result<Option<Claim>> {
+        if let Some(older) = older {
+            let _alone = alone_in(older);
+            if is_answered(older) {
+                return Ok(None);
+            }
+        }
+        at(socket)
     }
 
     pub(super) fn ask_to_quit_at(path: &Path) -> bool {
@@ -188,20 +254,50 @@ mod system {
     }
 
     pub(super) fn at(path: PathBuf) -> Result<Option<Claim>> {
-        if UnixStream::connect(&path).is_ok() {
+        folders::create(path.parent().unwrap_or(Path::new("/")))?;
+        let _alone = alone_in(&path);
+        if is_answered(&path) {
             return Ok(None);
         }
-        // Left by one that did not quit properly.
-        let _ = fs::remove_file(&path);
-        fs::create_dir_all(path.parent().unwrap_or(Path::new("/")))?;
         let socket = UnixListener::bind(&path).with_context(|| path.display().to_string())?;
         socket.set_nonblocking(true)?;
-        Ok(Some(Claim { socket, path }))
+        Ok(Some(Claim {
+            socket,
+            path,
+            left: Cell::default(),
+        }))
+    }
+
+    /// Two that open together would each delete the socket of the other, and both be the first.
+    /// Lasts as long as what this returns. Without an answer, better go on.
+    fn alone_in(path: &Path) -> Option<File> {
+        let folder = File::open(path.parent()?).ok()?;
+        folder.lock().ok()?;
+        Some(folder)
+    }
+
+    fn is_answered(path: &Path) -> bool {
+        if UnixStream::connect(path).is_ok() {
+            return true;
+        }
+        // Left by one that did not quit properly.
+        let _ = fs::remove_file(path);
+        false
     }
 
     impl Claim {
+        /// What was asked of `before` is not lost with it.
+        pub fn replace(&mut self, mut before: Self) {
+            // First, so that nobody can ask it anything after it is read.
+            let _ = fs::remove_file(std::mem::take(&mut before.path));
+            self.left = Cell::new(before.asked());
+        }
+
         pub fn asked(&self) -> Option<Asked> {
-            let mut asked = None;
+            let mut asked = self.left.take();
+            if asked == Some(Asked::Quit) {
+                return asked;
+            }
             while let Ok((other, _)) = self.socket.accept() {
                 // The other one closes at once: this never waits that long.
                 let _ = other.set_read_timeout(Some(Duration::from_millis(200)));
@@ -226,7 +322,7 @@ mod system {
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
-    use super::system::{ask_to_quit_at, at};
+    use super::system::{ask_to_quit_at, at, unless_older};
     use crate::tray::Asked;
 
     #[cfg(windows)]
@@ -266,5 +362,92 @@ mod tests {
         std::fs::write(&path, "").unwrap();
         assert!(at(path).unwrap().is_some());
         std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_older_one_is_called_too() {
+        let folder = std::env::temp_dir().join(format!("aaru-older-{}", std::process::id()));
+        let (old, new) = (folder.join("old/aaru.sock"), folder.join("new/1.sock"));
+        let claim = || unless_older(Some(&old), new.clone()).unwrap();
+        let older = at(old.clone()).unwrap().unwrap();
+        assert!(claim().is_none());
+        assert_eq!(older.asked(), Some(Asked::Open));
+        assert!(!new.exists());
+        drop(older);
+        // One that crashed leaves its file, which would keep the old folder from going.
+        std::fs::write(&old, "").unwrap();
+        let first = claim().unwrap();
+        assert!(!old.exists());
+        assert!(claim().is_none());
+        assert_eq!(first.asked(), Some(Asked::Open));
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn what_is_asked_while_the_folders_change_is_not_lost() {
+        use std::os::unix::net::UnixStream;
+
+        let folder = std::env::temp_dir().join(format!("aaru-change-{}", std::process::id()));
+        let (old, new) = (folder.join("old.sock"), folder.join("new.sock"));
+        let show = |path| drop(UnixStream::connect(path).unwrap());
+        let quit = |path| assert!(ask_to_quit_at(path));
+        for (on_old, on_new, asked) in [
+            (None, None, None),
+            (Some(Asked::Open), None, Some(Asked::Open)),
+            (Some(Asked::Quit), None, Some(Asked::Quit)),
+            (None, Some(Asked::Open), Some(Asked::Open)),
+            (Some(Asked::Open), Some(Asked::Quit), Some(Asked::Quit)),
+            (Some(Asked::Quit), Some(Asked::Open), Some(Asked::Quit)),
+        ] {
+            super::CLAIM.set(at(old.clone()).unwrap());
+            let goes_on = super::go_on(at(new.clone()), || {
+                for (path, asked) in [(&old, on_old), (&new, on_new)] {
+                    match asked {
+                        Some(Asked::Open) => show(path),
+                        Some(Asked::Quit) => quit(path),
+                        None => assert!(path.exists()),
+                    }
+                }
+            });
+            assert!(goes_on);
+            assert!(!old.exists());
+            assert_eq!(super::asked(), asked, "{on_old:?}, {on_new:?}");
+            super::release();
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn only_one_is_the_first_of_those_opened_together() {
+        let folder = std::env::temp_dir().join(format!("aaru-together-{}", std::process::id()));
+        for round in 0..50 {
+            let path = folder.join(format!("{round}.sock"));
+            let start = std::sync::Barrier::new(4);
+            let open = || {
+                start.wait();
+                at(path.clone()).unwrap()
+            };
+            let claims: Vec<_> = std::thread::scope(|scope| {
+                let all = [(); 4].map(|()| scope.spawn(open));
+                all.into_iter().map(|one| one.join().unwrap()).collect()
+            });
+            assert_eq!(claims.iter().flatten().count(), 1);
+        }
+        std::fs::remove_dir_all(folder).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn the_folder_of_the_socket_is_closed_to_others() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let folder = std::env::temp_dir().join(format!("aaru-run-{}", std::process::id()));
+        let _claim = at(folder.join("1.sock")).unwrap();
+        let mode = std::fs::metadata(&folder).unwrap().permissions().mode();
+        std::fs::remove_dir_all(&folder).unwrap();
+        assert_eq!(mode & 0o777, 0o700);
     }
 }
