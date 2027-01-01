@@ -12,6 +12,8 @@ use crate::tables::{Attack, Character, Raised, Tables, Token};
 
 /// How long a hit can come after the stats it was made with.
 const KEPT: i64 = 1500;
+/// The same for an attack of the character itself.
+const ON_ITS_WAY: i64 = 200;
 /// The burst takes the special energy a while before its first hit.
 const SPENT: i64 = 4000;
 /// The most particles that the file may leave out between two bursts.
@@ -174,9 +176,14 @@ impl<'a> Member<'a> {
                 places.iter().filter(|place| fits(**place)).count()
             });
             let counts: Vec<_> = counts.collect();
-            let most = counts.iter().max();
-            let best = (0..).zip(&counts).filter(|(_, count)| Some(*count) == most);
-            let best = best.map(|(missed, _)| missed).collect();
+            let most = counts.iter().copied().max().unwrap_or_default();
+            // Damage that is all too high fits here and there with a few more.
+            let best = if most * 2 > places.len() {
+                let best = (0..).zip(&counts).filter(|(_, count)| **count == most);
+                best.map(|(missed, _)| missed).collect()
+            } else {
+                vec![0]
+            };
             self.missed.borrow_mut().insert(burst, best);
         }
     }
@@ -286,10 +293,25 @@ impl<'a> Member<'a> {
         strike.is_some_and(|strike| !self.attacks(strike).0.is_empty())
     }
 
-    /// What is launched can be so a while after the press: each change of the stats in between.
-    fn late_launches(&self, t: i64) -> impl Iterator<Item = i64> {
-        let presses = self.pressed(t).into_iter();
-        presses.flat_map(move |press| self.scene.changes(self.name, press, t.min(press + KEPT)))
+    /// When a hit can have taken its stats, the usual moment first, and how many of them are likely.
+    fn moments(&self, strike: &Strike) -> (Vec<i64>, usize) {
+        let t = strike.t;
+        let changes = |from, to| self.scene.changes(self.name, from, to);
+        let mut moments = vec![t];
+        if !strike.is_launched() {
+            moments.extend(changes(t - ON_ITS_WAY, t));
+            return (moments, usize::MAX);
+        }
+        moments.extend(changes(t - KEPT, t));
+        moments.extend(self.pressed(t));
+        let likely = moments.len();
+        // What is launched can be so a while after the press.
+        for press in self.pressed(t) {
+            let late = changes(press, t.min(press + KEPT)).into_iter();
+            let late: Vec<_> = late.filter(|t| !moments.contains(t)).collect();
+            moments.extend(late);
+        }
+        (moments, likely)
     }
 
     /// Every way to work out a hit, the surest first. `false` if there can be others.
@@ -310,17 +332,10 @@ impl<'a> Member<'a> {
             Some((at, kept)) => (Some(at.unwrap_or(strike.t)), kept),
             None => (None, false),
         };
-        let mut moments = vec![launched.unwrap_or(strike.t)];
-        if launched.is_none() {
-            moments.extend(self.scene.changes(self.name, strike.t - KEPT, strike.t));
-            moments.extend(self.pressed(strike.t));
-        }
-        let sooner = moments.len();
-        if launched.is_none() && strike.is_launched() {
-            let late = self.late_launches(strike.t);
-            let late: Vec<_> = late.filter(|t| !moments.contains(t)).collect();
-            moments.extend(late);
-        }
+        let (moments, sooner) = match launched {
+            Some(at) => (vec![at], 1),
+            None => self.moments(strike),
+        };
         let pinned = self.pinned(place, strike);
         let mut found = Vec::new();
         for (index, at) in moments.into_iter().enumerate() {
@@ -698,8 +713,8 @@ impl<'a> Member<'a> {
         pinned
     }
 
-    /// What the last burst may have taken, and whether it is sure: the file does not tell the
-    /// particles caught with a full bar of Energy.
+    /// What the last burst may have taken, and whether it is sure: the file does not tell what was
+    /// gathered before the fight, and older ones leave out the particles caught with a full bar.
     fn gathered(&self, rule: &Gathered, t: i64) -> Option<(Vec<f64>, bool)> {
         let number = |number: &String| self.number(&Token::Name(number.clone()));
         let burst = self.scene.pressed(self.name, "burst", t)?;
@@ -715,7 +730,8 @@ impl<'a> Member<'a> {
             let change = level.change.unwrap_or_default();
             if level.of == self.name {
                 let apart = last.is_none_or(|last| event.t - last >= rule.every);
-                if change > 0.0 && apart && level.cause.as_deref() != Some("talent") {
+                // Those caught with a full bar count too.
+                if apart && matches!(level.cause.as_deref(), Some("particle" | "orb")) {
                     (caught, last) = (caught + 1, Some(event.t));
                 }
             } else if change < 0.0 && level.cause.as_deref() == Some("burst") {

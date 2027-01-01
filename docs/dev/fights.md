@@ -347,7 +347,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   200 ms, the hit is tried with and without, and can only be `inferred`.
 - What the game sets during the fight (`values`) is not in the file: each value of its list is
   tried. A hit that fits with one of them, or with the stats of up to 1.5 s before or of the last
-  skill or burst, within 0.1%, is `inferred`, apart from `confirmed`. With more than 16
+  skill or burst (0.2 s before, for an attack of the character itself), within 0.1%, is `inferred`, apart from `confirmed`. With more than 16
   different amounts, it is not checked: one would fit by chance.
 - `rules.toml` has what is in neither the data nor the file, with the same few shapes for
   everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
@@ -363,9 +363,10 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Without them, a bonus with `only` is tried with and without, and the hit can only be `inferred`.
 - The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,
   and count as the burst (`move` in the tables). Her Resolve goes by the
-  Energy that the others spent since her last burst (`[[gathered]]`), with up to 5 particles that
-  the file does not tell: the same number for all the hits of a burst, the one that explains the
-  most of them (`settle()`). Without a burst of theirs, it is tried at 0 and 60 only.
+  Energy that the others spent since her last burst (`[[gathered]]`) and the particles, those
+  caught with a full bar too (`change` is 0). Up to 5 more are tried, for what was gathered before
+  the fight: the same number for all the hits of a burst, the one that explains the most of them,
+  if that is more than half (`settle()`). Without a burst of theirs, it is tried at 0 and 60 only.
 - Navia's shots on one enemy are not counted: each amount is tried (`volley`).
 - `given.rs` completes the buffs of the file. What weapons and sets give for good (Golden Troupe,
   Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in
@@ -402,9 +403,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   hits and more than twice as many as without, which are then only `inferred` (`settle_boosts`).
 - Some bosses change all their resistances during the fight (`phases.rs`): +200% then -50%, +120%
   then +70% then -40% were seen. No event tells it. The change is found from the hits of everyone
-  on that boss, by steps of 10%, from -50% to +400%, never by less than 30%: a smaller one would
-  explain hits that somebody raised by 5%. What it explains is only `inferred`. A hit with too many
-  amounts to say anything still has the change of the others around it.
+  on that boss, among those seen in real fights for that boss (`[[phases]]` in `rules.toml`). When
+  any change was tried on any enemy, a file with all its damage raised by 22% had one hit in five
+  accepted as a resistance 30% lower. A boss never starts weaker, for the same reason. A new boss
+  with phases has hits that are not checked until it has its line. What it explains is only
+  `inferred`. A hit with too many amounts to say anything still has the change of the others
+  around it. Left open: a factor that undoes a phase exactly (1.3333 for one boss) looks like a
+  fight without it.
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
   (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
   attack that triggered it, and is known by its element or by the `reaction` event beside it.

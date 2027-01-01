@@ -36,6 +36,7 @@ pub(crate) struct Special {
 pub(crate) struct Enemy {
     #[serde(rename = "ref")]
     pub name: String,
+    pub id: Option<u64>,
     pub level: Option<u32>,
     #[serde(default)]
     pub resistances: HashMap<String, f64>,

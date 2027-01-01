@@ -360,7 +360,10 @@ impl<'a> Scene<'a> {
                 && change.reactions.is_empty()
         };
         let mut sum = 0.0;
-        for (_, buff) in self.on(name, t).filter(|(_, buff)| !shares(buff)) {
+        // `given` tries it with and without.
+        let tried = |buff: &Buff| stat == "crit_damage" && buff.only.is_some();
+        let buffs = self.on(name, t).map(|(_, buff)| buff);
+        for buff in buffs.filter(|buff| !shares(buff) && !tried(buff)) {
             for change in buff.stats.iter().filter(plain) {
                 // It only matters for a hit that the reaction raises.
                 let boosted =
@@ -562,7 +565,10 @@ impl<'a> Scene<'a> {
                 let near = at == ALWAYS && is_maybe(buff);
                 let stat = match change.stat.as_str() {
                     "flat_damage" => Stat::Flat,
-                    "crit_damage" if is_scoped(change) && blow.crit == Some(true) => {
+                    "crit_damage"
+                        if blow.crit == Some(true)
+                            && (buff.only.is_some() || is_scoped(change)) =>
+                    {
                         Stat::CritDamage
                     }
                     "damage" => Stat::Bonus,

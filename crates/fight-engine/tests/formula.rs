@@ -887,13 +887,23 @@ fn a_boss_can_change_its_resistances() {
     let hits = |from: i64, times: f64| {
         (0..10).map(move |n| normal(from + n * 100, "physical", 1, false, 103.5 * times))
     };
-    // 110% of resistance instead of 10%: 1 / (1 + 4 x 1.1) instead of 0.9.
-    let phase = 1.0 / 5.4 / 0.9;
-    let check = formula(&fight(hits(0, 1.0).chain(hits(2000, phase)).collect()));
-    assert_eq!((check.confirmed, check.inferred), (10, 10));
-    // Resistances do not change by so little.
-    let check = formula(&fight(hits(0, 1.0).chain(hits(2000, 1.0 / 0.9)).collect()));
-    assert_eq!((check.confirmed, check.unchecked), (10, 10));
+    // 210% of resistance instead of 10%: 1 / (1 + 4 x 2.1) instead of 0.9.
+    let phase = 1.0 / 9.4 / 0.9;
+    let check = |hits: Vec<Value>, id: u64| {
+        let mut file = fight(hits);
+        file["enemies"][0]["id"] = json!(id);
+        let check = formula(&file);
+        (check.confirmed, check.inferred)
+    };
+    let all: Vec<_> = hits(0, 1.0).chain(hits(2000, phase)).collect();
+    assert_eq!(check(all.clone(), 25_135_207), (10, 10));
+    // Not known for that.
+    assert_eq!(check(all, 1), (10, 0));
+    // Weaker, by 50%: 1.2 instead of 0.9. Only after something else.
+    let weak = 1.2 / 0.9;
+    let all = hits(0, 1.0).chain(hits(2000, weak)).collect();
+    assert_eq!(check(all, 25_135_207), (10, 10));
+    assert_eq!(check(hits(0, weak).collect(), 25_135_207), (0, 0));
 }
 
 #[test]
@@ -1104,7 +1114,7 @@ fn raiden_gathers_the_energy_of_the_others() {
         energy(100, "c2", -80.0, "burst"),
         energy(200, "c1", 3.0, "particle"),
         // Too soon after it.
-        energy(300, "c1", 3.0, "particle"),
+        energy(300, "c1", 0.0, "particle"),
         json!({ "t": 400, "type": "press", "by": "c1", "action": "burst" }),
         // 80 x 0.2 + 2, each worth 0.1: 230 x 1.8 / 2 x 0.9.
         hit(500, 186.3),
@@ -1124,14 +1134,44 @@ fn raiden_gathers_the_energy_of_the_others() {
 
     // One more particle for each: the same for all the hits of a burst.
     let more = |points: f64| 230.0 * points * 0.1 / 2.0 * 0.9;
-    for (damage, inferred) in [([22.0, 22.0, 20.0], 2), ([22.0, 20.0, 20.0], 2)] {
+    // Not when it explains too few of them.
+    for (damage, inferred) in [
+        ([22.0, 22.0, 20.0], 2),
+        ([22.0, 20.0, 20.0], 2),
+        ([22.0, 21.0, 21.0], 0),
+    ] {
         let events = file["events"].as_array_mut().expect("a list");
         events.truncate(4);
         let hits = (500..).step_by(100).zip(damage);
         events.extend(hits.map(|(t, points)| hit(t, more(points))));
         let check = formula_with(&file, &tables);
-        assert_eq!((check.inferred, check.unchecked), (inferred, 1));
+        assert_eq!((check.inferred, check.unchecked), (inferred, 3 - inferred));
     }
+
+    // A particle caught with a full bar is one more, and 18 + 2 is then the usual amount.
+    let events = file["events"].as_array_mut().expect("a list");
+    events.truncate(3);
+    events.push(energy(3300, "c1", 0.0, "particle"));
+    events.push(json!({ "t": 3400, "type": "press", "by": "c1", "action": "burst" }));
+    events.extend([20.0, 18.0, 18.0].map(|points| hit(3500, more(points))));
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.inferred, check.unchecked), (1, 2));
+}
+
+#[test]
+fn an_attack_of_the_character_has_the_stats_of_its_hit() {
+    let mut gone = buff(0, "c1", "atk", 230.0);
+    gone["until"] = json!(1000);
+    // Twice the ATK.
+    let check = |t: i64| {
+        let check = formula(&fight(vec![
+            gone.clone(),
+            normal(t, "physical", 1, false, 207.0),
+        ]));
+        (check.inferred, check.unchecked)
+    };
+    assert_eq!(check(1150), (1, 0));
+    assert_eq!(check(1500), (0, 1));
 }
 
 #[test]
@@ -1239,4 +1279,14 @@ fn hits_added_to_a_buff_count_from_its_start() {
     ];
     let check = formula_with(&fight(events), &tables);
     assert_eq!((check.confirmed, check.unchecked), (4, 0));
+}
+
+#[test]
+fn a_bonus_against_some_enemies_is_tried_with_and_without() {
+    let mut marked = buff(0, "c1", "crit_damage", 1.0);
+    marked["only"] = json!("against");
+    // 230 x 2 / 2 x 0.9, then with 200% CRIT DMG.
+    let hits = [207.0, 310.5, 280.0].map(|damage| normal(5000, "physical", 1, true, damage));
+    let check = formula(&fight([marked].into_iter().chain(hits).collect()));
+    assert_eq!((check.inferred, check.unchecked), (2, 1));
 }

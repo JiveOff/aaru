@@ -569,3 +569,21 @@ of = "Xianyun"
 constellation = 6
 param = "Crane_FallingAttackRatio_03"
 value = "c6%3"
+
+# Bosses whose resistances all change at once, by what was seen in real fights. Without a boss
+# here, a hit that its phase changes is not checked.
+[[phases]]
+of = [251352]
+changes = [2.0, -0.5]
+
+[[phases]]
+of = [263110]
+changes = [1.2, 0.7, -0.4]
+
+[[phases]]
+of = [221002]
+changes = [2.0]
+
+[[phases]]
+of = [240702, 291211]
+changes = [3.0]

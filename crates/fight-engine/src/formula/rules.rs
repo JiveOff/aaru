@@ -41,6 +41,7 @@ pub(super) struct Rules {
     pub count: Vec<Count>,
     pub bonus: Vec<Bonus>,
     pub critical: Vec<Critical>,
+    pub phases: Vec<Phases>,
 }
 
 /// An ability, by its name or its number.
@@ -463,4 +464,13 @@ pub(super) fn at_constellation<T: Copy + PartialOrd>(
     values
         .map(|(_, value)| *value)
         .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// The changes of resistance of a boss, seen in real fights.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Phases {
+    /// The game's IDs, without the last two digits: the variant.
+    pub of: Vec<u64>,
+    pub changes: Vec<f64>,
 }
