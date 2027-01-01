@@ -199,7 +199,6 @@ pub struct MapFilters {
     pub puzzles_aside: Option<(bool, BTreeSet<u64>)>,
     /// The points of the World Quests that the game has not opened yet.
     pub closed_quests: bool,
-    pub names: bool,
     pub trail: bool,
     /// Aaru's own route is wanted even when the site has one, whatever the material.
     pub complete_routes: bool,
@@ -232,7 +231,6 @@ impl Default for MapFilters {
             puzzles_apart: BTreeSet::new(),
             puzzles_aside: None,
             closed_quests: true,
-            names: true,
             trail: true,
             complete_routes: false,
             points: BTreeSet::new(),

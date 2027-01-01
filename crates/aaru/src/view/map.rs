@@ -9,6 +9,7 @@ mod draw;
 mod floors;
 mod import;
 mod ink;
+mod letters;
 mod moves;
 mod names;
 mod players;
@@ -120,7 +121,9 @@ impl Stats {
         self.ask_note(model, cx);
         let trail = self.trail(&camera, model, window, cx);
         let route = self.map_view.drawn_route(model, Instant::now());
-        let scene = self.scene(camera, marks, trail, route, window, cx);
+        let mut scene = self.scene(camera, marks, trail, route, window, cx);
+        let zoom = scene.camera.zoom;
+        scene.shown = self.shown_names(scene.names.as_ref(), zoom, model, window);
         h_flex()
             .size_full()
             .items_start()
@@ -156,9 +159,7 @@ impl Stats {
             _ => {}
         }
         // The player goes back to choosing what shows.
-        if toggle != Toggle::Names {
-            view.only = None;
-        }
+        view.only = None;
         match toggle {
             Toggle::Group(_) | Toggle::Materials(_) | Toggle::Official | Toggle::Floor(_) => {}
             Toggle::Puzzles => {
@@ -166,7 +167,6 @@ impl Stats {
             }
             Toggle::Points(group) => view.turn_points(group, animated),
             Toggle::Trail => filters.trail ^= true,
-            Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => filters.turn_kind(kind),
                 Layer::Points(id) => {
@@ -292,6 +292,7 @@ impl Stats {
         let player = self.map_view.on_map();
         Scene {
             names,
+            shown: Vec::new(),
             camera,
             scale: window.scale_factor(),
             tiles,
@@ -349,6 +350,8 @@ impl Stats {
         self.map_view.only = None;
         self.map_view.site.forget_failures();
         self.map_view.routes.forget_failures();
+        let names = &mut self.map_view.names;
+        names.retain(|_, names| !matches!(names, names::Names::Failed));
         let spots = &mut self.map_view.spots;
         spots.retain(|_, spots| !matches!(spots, Spots::Failed));
         for picture in self.map_view.pictures.drain() {
@@ -396,14 +399,14 @@ impl Stats {
             None => self.map_view.light(Toggle::Trail).on,
         };
         // Those of the surface: not over a floor.
-        let surface = 1. - scene.shade / floors::SHADE;
-        let names = self.map_view.light(Toggle::Names).on * surface;
+        let names = 1. - scene.shade / floors::SHADE;
         let parts = div()
             .absolute()
             .size_full()
             .child(part(Scene::paint_ground))
             .children(plan_layers(&scene))
             .child(part(Scene::paint_trail).opacity(trail))
+            .child(part(Scene::paint_named).opacity(1. - 0.7 * names))
             .child(part(Scene::paint_marks))
             .child(part(Scene::paint_names).opacity(names))
             .child(part(Scene::paint_route).opacity(self.map_view.moves.path()))
@@ -439,15 +442,15 @@ impl Stats {
             .child(self.map_top(model, cx))
             .child(self.beta())
             .children(self.floor_list(model, cx))
-            .children(warning.map(|warning| {
-                floating()
-                    .left_4()
-                    .bottom_4()
-                    .max_w(px(360.))
-                    .p_3()
-                    .text_color(theme::secondary())
-                    .child(warning)
-            }))
+            .children(
+                warning
+                    .map(|warning| {
+                        let warning = div().max_w(px(360.)).p_3().child(warning);
+                        warning.text_color(theme::secondary()).into_any_element()
+                    })
+                    .or_else(|| self.explored_here(model))
+                    .map(|corner| floating().left_4().bottom_4().child(corner)),
+            )
             .children(card)
             .child(self.map_buttons(cx))
             .child(
