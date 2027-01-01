@@ -53,7 +53,7 @@ def real(avatar):
 
 # Same as `RESISTS` in crates/aaru-core/src/account/gear.rs.
 RESISTS = [f"{e}SubHurt" for e in ("physical", "fire", "water", "grass", "elec", "ice", "wind", "rock")]
-# The icon name tells what a button casts.
+# The icon name tells what a variant casts.
 CASTS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}
 
 
@@ -63,9 +63,13 @@ def casts(avatars, depots, skills):
     for a in filter(real, avatars):
         for depot in {a["skillDepotId"], *a.get("candSkillDepotIds", [])}:
             d = depots.get(depot, {})
+            # Not by icon: those of the Cryo and Dendro Travelers are swapped.
+            main = {}
+            if d.get("energySkill") and len(d.get("skills", [])) >= 2:
+                main = {d["skills"][0]: "attack", d["skills"][1]: "skill", d["energySkill"]: "burst"}
             for id_ in [*d.get("skills", []), d.get("energySkill"), *d.get("subSkills", [])]:
                 skill = skills.get(id_, {})
-                kind = CASTS.get((skill.get("skillIcon") or "")[:8])
+                kind = main.get(id_) or CASTS.get((skill.get("skillIcon") or "")[:8])
                 if not skill.get("triggerID"):
                     name = skill.get("abilityName") or ""
                     # The attack button changes icon in some forms.

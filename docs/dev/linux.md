@@ -31,6 +31,11 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   Tried on 2026-12-29 in Xvfb: a build marked 0.1.2 installed the published 0.1.3 with its
   real signature, started again on it, and showed what is new. Then with a stand-in for the
   game open: it waits. Not tried: the password after a real update.
+- An Aaru in `/usr` (not `/usr/local`), `/nix/store`, `/gnu/store`, in `/opt` when it belongs to root,
+  or in a Flatpak was installed by something else (`crates/aaru/src/packager.rs`). It still looks for
+  updates, but the orange dot only says to use the package manager, and a click opens the release
+  notes. Aaru does not offer to install itself either, nor to uninstall itself. The place tells, so a
+  package can hold the published program as it is. No package exists yet: only the choice is tested.
 - The game's environment would tell its Wine prefix, but it is read from its memory. Instead,
   `crates/aaru-core/src/wishes/wish_log/wine.rs` looks at which folders Wine's own server (`wineserver`) has open,
   then in the known folders of launchers.

@@ -388,6 +388,19 @@ mod tests {
     }
 
     #[test]
+    fn every_button_casts_its_own_talent() {
+        let kinds = [Origin::Attack, Origin::Skill, Origin::Burst];
+        for (id, depot) in &TABLE.depots {
+            for (skill, kind) in depot.skills.into_iter().zip(kinds) {
+                // Missing for the characters of tests.
+                if let Some(cast) = cast(skill.into()) {
+                    assert_eq!(cast.kind, kind, "{skill} of {id}");
+                }
+            }
+        }
+    }
+
+    #[test]
     fn enemies_have_an_icon() {
         assert_eq!(
             monster_icon(20011001),

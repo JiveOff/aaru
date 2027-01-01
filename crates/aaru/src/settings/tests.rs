@@ -5,6 +5,23 @@ use crate::listing::{Lengths, Place};
 use crate::overlay::nearby::Shape;
 use crate::presence::Piece;
 
+fn map_filters() -> MapFilters {
+    MapFilters {
+        opened: false,
+        likely_opened: false,
+        trail: false,
+        complete_routes: true,
+        puzzles_apart: [18].into(),
+        puzzles_aside: Some((true, [64].into())),
+        points: [141, 29].into(),
+        gates_off: [3].into(),
+        points_aside: [2].into(),
+        hidden: [Kind::Common, Kind::Oculus(107001)].into(),
+        mora: true,
+        ..MapFilters::default()
+    }
+}
+
 #[test]
 fn survives_a_round_trip() {
     let settings = Settings {
@@ -30,6 +47,7 @@ fn survives_a_round_trip() {
         compact_buffs: true,
         show_walks: true,
         show_energy: false,
+        show_auras: false,
         show_health: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,
@@ -78,20 +96,7 @@ fn survives_a_round_trip() {
             stage: true,
             ..Presence::default()
         },
-        map: MapFilters {
-            opened: false,
-            likely_opened: false,
-            trail: false,
-            complete_routes: true,
-            puzzles_apart: [18].into(),
-            puzzles_aside: Some((true, [64].into())),
-            points: [141, 29].into(),
-            gates_off: [3].into(),
-            points_aside: [2].into(),
-            hidden: [Kind::Common, Kind::Oculus(107001)].into(),
-            mora: true,
-            ..MapFilters::default()
-        },
+        map: map_filters(),
         tools: Tools {
             on: true,
             key: "abc".into(),
@@ -118,6 +123,18 @@ fn missing_and_older_fields_take_the_default() {
     // Up to 0.1.5, the names of the map could be turned off.
     let old = toml::from_str::<Settings>("[map]\nnames = false").unwrap();
     assert_eq!(old, Settings::default());
+}
+
+#[test]
+fn tools_are_on_unless_they_were_turned_off() {
+    let on = |text: &str| Settings::read(text).unwrap().tools.on;
+    assert!(on(""));
+    // Saved up to 0.1.6 by those who never used them.
+    assert!(on("[tools]\non = false\nkey = \"\""));
+    assert!(!on("[tools]\non = false\nkey = \"abc\""));
+    assert!(on("[tools]\non = true\nkey = \"abc\""));
+    let to_ask = |text: &str| Settings::read(text).unwrap().tools.by_default;
+    assert!(to_ask("") && !to_ask("[tools]\non = true\nkey = \"abc\""));
 }
 
 #[test]

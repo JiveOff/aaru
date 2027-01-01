@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- The page can only talk to this computer. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src http://127.0.0.1:* ws://127.0.0.1:*; base-uri 'none'; form-action 'none'"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>Try Aaru's access</title>
+    <link rel="icon" href="icon.svg" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="tool.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Try Aaru's access</h1>
+        <p>
+          This page asks Aaru for access, like any tool can, then shows what it gets. It can only
+          talk to this computer: your data is not sent anywhere.
+        </p>
+      </header>
+
+      <section id="connect">
+        <p id="status" role="status">Open Aaru 0.1.7 or later, then connect.</p>
+        <p id="code" hidden></p>
+        <div class="buttons">
+          <button id="ask" class="main">Connect Aaru</button>
+          <button id="forget" hidden>Forget the key</button>
+        </div>
+      </section>
+
+      <section id="live" hidden>
+        <h2>Live, over the WebSocket</h2>
+        <p id="place">Nothing yet.</p>
+        <p id="dps"></p>
+        <ul id="team"></ul>
+      </section>
+
+      <section id="asked" hidden>
+        <h2>Asked over HTTP</h2>
+        <table>
+          <tbody id="answers"></tbody>
+        </table>
+      </section>
+
+      <section>
+        <h2>Without the key</h2>
+        <p>Every address must refuse to answer, and so must the WebSocket.</p>
+        <button id="check">Check</button>
+        <table>
+          <tbody id="refusals"></tbody>
+        </table>
+      </section>
+
+      <footer>
+        <a href="https://github.com/JiveOff/aaru/blob/main/docs/http.md#asking-for-access">How a tool asks for access</a>
+        <a href="https://github.com/JiveOff/aaru/blob/main/pages/try/tool.js">The code of this page</a>
+      </footer>
+    </main>
+  </body>
+</html>
