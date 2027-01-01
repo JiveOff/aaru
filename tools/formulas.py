@@ -278,6 +278,7 @@ class Formulas:
                 if own := [d for d in dicts(gadget) if d.get("$type") == "ConfigGadgetDamageByAttackValue"]:
                     self.abilities[name] = self.abilities[name] | {"own": own}
         self.avatars = game.root / buffs.AVATARS
+        self.add_missing()
         self.read_modifiers()
         self.read_setters()
         self.changes = {}
@@ -299,6 +300,24 @@ class Formulas:
                     if name and name not in found:
                         found[name], files[name] = ability, path.name
         return found, files
+
+    def add_missing(self):
+        """Some normal attacks are in no file: only the talent that sets their multipliers names
+        them (`Attack_02_02_Normal`)."""
+        for action in (action for actions in self.open.values() for action in actions):
+            name, param = action.get("abilityName") or "", action.get("paramSpecial") or ""
+            if not name.endswith("_AniEvent_Attack") or self.files.get(name, name) != name:
+                continue
+            ability = self.abilities.setdefault(name, {"abilityName": name, "abilityMixins": []})
+            self.files[name] = name
+            if step := re.search(r"Attack_?(\d\d(_\d\d)?)", param):
+                event = f"ATK{step[1]}"
+            elif param == "ExtraAttack":
+                event = param
+            else:
+                continue
+            mixin = {"$type": "ModifyDamageMixin", "animEventNames": [event]}
+            ability["abilityMixins"].append(mixin | {"damagePercentage": param})
 
     def read_modifiers(self):
         """The abilities that name each effect."""
@@ -526,7 +545,7 @@ class Formulas:
         """The effects of a character's file that set the damage of the attacks with this tag, and
         their formula."""
         found = []
-        for other, mixin in self.tags().get((file, tag), []) if buffs.attack(tag) else []:
+        for other, mixin in self.tags().get((file, tag), []) if self.kind(tag) else []:
             if mixin.get("damagePercentage") and not mixin.get("predicates"):
                 found.append((other, self.damage(mixin)))
         return found
@@ -857,6 +876,9 @@ class Formulas:
 
     @staticmethod
     def kind(tag):
+        # Linnea's arrows have tags of their own.
+        if own := re.match(r"Linnea_(?:Arrow_ATK(\d\d)|ExtraAttack_)", tag):
+            tag = f"NormalAttack_{own[1]}" if own[1] else "ExtraAttack"
         kind = buffs.attack(tag)
         hit = {"kind": kind} if kind else {}
         number = tag.rpartition("_")[2]
@@ -911,7 +933,7 @@ class Formulas:
                     for event, own in events.items()
                     if event not in whole and (own.get("attackInfo") or {}).get("attackTag") == tag
                 ]
-                if tagged or buffs.attack(tag) in ("normal", "charged"):
+                if tagged or self.kind(tag).get("kind") in ("normal", "charged"):
                     made += [(*set_by[0][:1], event, tag, set_by[0][1]) for event in tagged or [""]]
         found = []
         for name, event, tag, formula in made:
@@ -919,7 +941,7 @@ class Formulas:
             tag = tag or attack.get("attackTag")
             move = re.search(r"(?:^|_)(ATK(\d\d)|ExtraAttack)", event)
             # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
-            if not tag and re.match(r"ATK\d\d", event):
+            if not tag and re.match(r"(\w*Arrow_)?ATK\d\d", event):
                 tag = f"NormalAttack_{move[2]}"
             hit = self.kind(tag or "") | {"ability": name_hash(name), "formula": formula}
             if reaction := REACTIONS.get(tag):
