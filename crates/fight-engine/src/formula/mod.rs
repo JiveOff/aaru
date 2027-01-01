@@ -63,6 +63,7 @@ pub fn check(file: &File, tables: &Tables) -> Check {
             .filter(|(_, s)| !s.absorbed)
     };
     for member in &members {
+        settle(&scene, member);
         let mut tally = Tally::default();
         for (place, strike) in hits().filter(|(_, s)| member.owns(s.blow)) {
             let (verdict, _) = verdict(&scene, member, place);
@@ -81,6 +82,13 @@ pub fn check(file: &File, tables: &Tables) -> Check {
         });
     }
     check
+}
+
+fn settle(scene: &Scene, member: &Member) {
+    member.settle(|place| {
+        let (verdict, _) = verdict(scene, member, place);
+        matches!(verdict, Verdict::Right | Verdict::Inferred)
+    });
 }
 
 /// The hits of one character.
@@ -137,11 +145,18 @@ impl<'s, 'a> Tally<'s, 'a> {
 /// The amounts that were tried for a hit.
 #[derive(Default)]
 struct Tried {
-    /// The sure ones, then the guesses.
+    /// The sure ones, then the guesses, without the unlikely ones.
     amounts: Vec<f64>,
     closest: Option<f64>,
     sure: usize,
     guessed: usize,
+}
+
+/// Adds an amount, if none is as close.
+fn add(amounts: &mut Vec<f64>, new: f64) {
+    if !amounts.iter().any(|a| (a / new - 1.0).abs() < GUESSED) {
+        amounts.push(new);
+    }
 }
 
 fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
@@ -158,11 +173,7 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let mut guesses: Vec<f64> = Vec::new();
     // With the stats of another moment.
     let mut others: Vec<f64> = Vec::new();
-    let add = |amounts: &mut Vec<f64>, new: f64| {
-        if !amounts.iter().any(|a| (a / new - 1.0).abs() < GUESSED) {
-            amounts.push(new);
-        }
-    };
+    let mut unlikely: Vec<f64> = Vec::new();
     let from = strike.blow.from.as_deref();
     let can_be_blessed = from.is_some_and(|from| scene.can_be_blessed(from));
     let (mut whole, mut is_empty) = (!can_be_blessed, true);
@@ -191,6 +202,8 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
                     &mut known
                 } else if recipe.usual {
                     &mut guesses
+                } else if recipe.unlikely {
+                    &mut unlikely
                 } else {
                     &mut others
                 };
@@ -210,11 +223,13 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         Err(reason) => missing = missing.or(Some(reason)),
     }
     let all = known.iter().chain(&guesses).chain(&others).copied();
-    let tried = Tried {
+    let mut tried = Tried {
         amounts: all.clone().collect(),
-        closest: all.min_by(|a, b| gap(*a).total_cmp(&gap(*b))),
+        closest: all
+            .chain(unlikely.iter().copied())
+            .min_by(|a, b| gap(*a).total_cmp(&gap(*b))),
         sure: known.len(),
-        guessed: guesses.len() + others.len(),
+        guessed: guesses.len() + others.len() + unlikely.len(),
     };
     let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
     if supposed || scene.shift(place) != 0.0 {
@@ -230,12 +245,13 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     if fits(&known, close) {
         return (Verdict::Right, tried);
     }
-    if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
-        return (Verdict::Inferred, tried);
-    }
-    guesses.append(&mut others);
-    if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
-        return (Verdict::Inferred, tried);
+    // The likely ones first: the limit is for those that had to be looked at.
+    for more in [&mut Vec::new(), &mut others, &mut unlikely] {
+        guesses.append(more);
+        if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
+            tried.guessed = guesses.len();
+            return (Verdict::Inferred, tried);
+        }
     }
     let closest = known.into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
     let verdict = match closest {
@@ -266,8 +282,7 @@ fn expected(
     let read = if recipe.kept { recipe.at } else { strike.t };
     let direct = recipe.attack.direct.as_deref();
     // The character's own attacks do not keep their bonuses, without a rule that says so.
-    let is_own = blow.origin.as_deref() == Some("attack") && !blow.summon;
-    let stats = if is_own && !recipe.usual {
+    let stats = if !strike.is_launched() && !recipe.usual {
         strike.t
     } else {
         recipe.at
@@ -312,7 +327,11 @@ fn expected(
     let (mut flat, mut times) = (recipe.added, 1.0);
     if let Some(reaction) = raised {
         let raise = Raise::new(reaction, element).ok_or(Reason::Reaction)?;
-        let mastery = scene.stat("@em", from, strike.t);
+        let read = match raise {
+            Raise::Times(_) => recipe.at,
+            Raise::Plus(_) => strike.t,
+        };
+        let mastery = scene.stat("@em", from, read);
         let mastery = mastery.ok_or(Reason::Amount)?;
         let more = plain(&format!("{reaction}_reaction"))?;
         match raise {

@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 
 use super::member::Member;
 use super::scene::{Scene, Strike};
-use super::{Verdict, verdict};
+use super::{Verdict, settle, verdict};
 use crate::file::{Ability, Buff, Change, File};
 use crate::tables::Tables;
 
@@ -13,6 +13,9 @@ pub(crate) fn explain(file: &File, tables: &Tables) -> Vec<Value> {
     let members = file.team.iter();
     let members = members.filter_map(|member| Some((member, Member::new(&scene, tables, member)?)));
     let members: Vec<_> = members.collect();
+    members
+        .iter()
+        .for_each(|(_, member)| settle(&scene, member));
     let hits = scene.strikes.iter().enumerate();
     let hits = hits.filter(|(_, strike)| !strike.absorbed);
     let hits = hits.filter_map(|(place, strike)| {

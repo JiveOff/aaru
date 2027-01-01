@@ -1,5 +1,6 @@
 //! What the rules and the talents say of one character of the team, and of its hits.
 
+use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, has, number};
@@ -36,6 +37,8 @@ pub(super) struct Member<'a> {
     /// The same with the passive that a quest gives, if there is one.
     complete: Option<HashMap<String, &'a [f64]>>,
     bonuses: Vec<&'a Bonus>,
+    /// By burst, how many particles the file may have left out. Any number, if it is not there.
+    missed: RefCell<HashMap<i64, Vec<u32>>>,
 }
 
 /// What the character's own effects raise in a hit.
@@ -79,6 +82,8 @@ pub(super) struct Recipe<'a> {
     pub at: i64,
     /// The usual moment for that hit.
     pub usual: bool,
+    /// Only tried when nothing else explains the hit.
+    pub unlikely: bool,
     /// The buffs on the hit too.
     pub kept: bool,
     /// Nothing in it is a guess.
@@ -146,7 +151,34 @@ impl<'a> Member<'a> {
             talents: open(false)?,
             complete: later.then(|| open(true)).flatten(),
             bonuses: RULES.bonus.iter().filter(worn).collect(),
+            missed: RefCell::default(),
         })
+    }
+
+    /// The same particles are missing for all the hits of a burst: keeps the numbers of them that
+    /// explain the most hits. `fits` tells if one is explained.
+    pub fn settle(&self, fits: impl Fn(usize) -> bool) {
+        if RULES.gathered.iter().all(|rule| rule.of != self.key) {
+            return;
+        }
+        let mut bursts: HashMap<i64, Vec<usize>> = HashMap::new();
+        let strikes = self.scene.strikes.iter().enumerate();
+        for (place, strike) in strikes.filter(|(_, s)| !s.absorbed && self.owns(s.blow)) {
+            if let Some(burst) = self.scene.pressed(self.name, "burst", strike.t) {
+                bursts.entry(burst).or_default().push(place);
+            }
+        }
+        for (burst, places) in bursts {
+            let counts = (0..=MISSED).map(|missed| {
+                self.missed.borrow_mut().insert(burst, vec![missed]);
+                places.iter().filter(|place| fits(**place)).count()
+            });
+            let counts: Vec<_> = counts.collect();
+            let most = counts.iter().max();
+            let best = (0..).zip(&counts).filter(|(_, count)| Some(*count) == most);
+            let best = best.map(|(missed, _)| missed).collect();
+            self.missed.borrow_mut().insert(burst, best);
+        }
     }
 
     pub fn owns(&self, blow: &Blow) -> bool {
@@ -254,6 +286,12 @@ impl<'a> Member<'a> {
         strike.is_some_and(|strike| !self.attacks(strike).0.is_empty())
     }
 
+    /// What is launched can be so a while after the press: each change of the stats in between.
+    fn late_launches(&self, t: i64) -> impl Iterator<Item = i64> {
+        let presses = self.pressed(t).into_iter();
+        presses.flat_map(move |press| self.scene.changes(self.name, press, t.min(press + KEPT)))
+    }
+
     /// Every way to work out a hit, the surest first. `false` if there can be others.
     pub fn recipes(&self, place: usize) -> (Vec<Recipe<'a>>, bool) {
         let Some(strike) = self.scene.strikes.get(place) else {
@@ -276,6 +314,12 @@ impl<'a> Member<'a> {
         if launched.is_none() {
             moments.extend(self.scene.changes(self.name, strike.t - KEPT, strike.t));
             moments.extend(self.pressed(strike.t));
+        }
+        let sooner = moments.len();
+        if launched.is_none() && strike.is_launched() {
+            let late = self.late_launches(strike.t);
+            let late: Vec<_> = late.filter(|t| !moments.contains(t)).collect();
+            moments.extend(late);
         }
         let pinned = self.pinned(place, strike);
         let mut found = Vec::new();
@@ -340,6 +384,7 @@ impl<'a> Member<'a> {
                                 ignored_def: own.ignored_def,
                                 at,
                                 usual: index == 0,
+                                unlikely: index >= sooner,
                                 kept,
                                 sure: index == 0 && sure && likely && own.sure && !untold,
                             });
@@ -426,9 +471,20 @@ impl<'a> Member<'a> {
             && (raised.reach.is_none() || raised.reach == attack.reach)
             && (raised.stat != "crit_damage" || strike.blow.crit == Some(true))
             && has(&raised.needs, |talent| self.talents.contains_key(talent))
+            && !self.has_rule(raised)
             && !self
                 .scene
                 .ever_tells(raised.ability, &raised.stat, self.name)
+    }
+
+    /// Whether `bonus` already works it out.
+    fn has_rule(&self, raised: &Raised) -> bool {
+        raised.stat == "damage"
+            && RULES.bonus.iter().any(|rule| {
+                let started = rule.started.as_ref().map(|started| &started.buff);
+                let mut buffs = started.into_iter().chain(&rule.told_by);
+                rule.of == self.key && buffs.any(|buff| buff.hash() == raised.ability)
+            })
     }
 
     /// Whether a parameter of an effect compares as it must. `None` if its value is not known.
@@ -626,21 +682,25 @@ impl<'a> Member<'a> {
             }
         }
         for rule in RULES.gathered.iter().filter(|rule| rule.of == self.key) {
-            let levels = self.gathered(rule, strike.t).unwrap_or_default();
+            let (levels, sure) = self.gathered(rule, strike.t).unwrap_or_default();
             for (param, number) in &rule.params {
                 let number = self.number(&Token::Name(number.clone()));
                 if let Some(number) = number.filter(|_| !levels.is_empty()) {
-                    let values = levels.iter().map(|level| level * number).collect();
-                    pinned.insert(param.as_str(), Pinned::Among(values));
+                    let values: Vec<_> = levels.iter().map(|level| level * number).collect();
+                    let value = match values.as_slice() {
+                        [value] if sure => Pinned::Value(*value),
+                        _ => Pinned::Among(values),
+                    };
+                    pinned.insert(param.as_str(), value);
                 }
             }
         }
         pinned
     }
 
-    /// What the last burst may have taken: the file does not tell the particles caught with a full
-    /// bar of Energy.
-    fn gathered(&self, rule: &Gathered, t: i64) -> Option<Vec<f64>> {
+    /// What the last burst may have taken, and whether it is sure: the file does not tell the
+    /// particles caught with a full bar of Energy.
+    fn gathered(&self, rule: &Gathered, t: i64) -> Option<(Vec<f64>, bool)> {
         let number = |number: &String| self.number(&Token::Name(number.clone()));
         let burst = self.scene.pressed(self.name, "burst", t)?;
         let before = self.scene.pressed(self.name, "burst", burst - 1);
@@ -672,12 +732,15 @@ impl<'a> Member<'a> {
         }
         let (spent, particle) = (spent * number(&rule.each)?, number(&rule.particle));
         let Some(particle) = particle else {
-            return Some(vec![spent.min(rule.most)]);
+            return Some((vec![spent.min(rule.most)], true));
         };
-        let levels = (caught..=caught + MISSED).map(|n| spent + f64::from(n) * particle);
-        let mut levels: Vec<_> = levels.map(|level| level.min(rule.most)).collect();
+        let level = |missed: u32| (spent + f64::from(caught + missed) * particle).min(rule.most);
+        let settled = self.missed.borrow();
+        let missed = (0..=MISSED).filter(|n| settled.get(&burst).is_none_or(|all| all.contains(n)));
+        let mut levels: Vec<_> = missed.map(level).collect();
         levels.dedup();
-        Some(levels)
+        // Already the most that it can be.
+        Some((levels, level(0) >= rule.most))
     }
 
     /// The special energy that the burst of a hit took.

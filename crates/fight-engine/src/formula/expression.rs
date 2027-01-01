@@ -27,7 +27,7 @@ pub(super) struct Known<'a> {
 #[derive(Clone)]
 pub(super) enum Pinned {
     Value(f64),
-    /// One of them.
+    /// One of them, or another that is not known, even when there is only one.
     Among(Vec<f64>),
     /// Which of the values that the game gives it.
     Nth(usize),
@@ -97,6 +97,8 @@ struct Way<'a> {
     taken: Vec<((u64, &'a str), usize, usize)>,
     /// Being worked out, as some refer to themselves.
     open: Vec<(u64, &'a str)>,
+    /// One of the values is only likely.
+    supposed: bool,
 }
 
 impl<'a> Way<'a> {
@@ -143,7 +145,7 @@ impl<'a> Known<'a> {
                 None => lost = true,
             }
             if !way.next() {
-                found.sure = found.all.len() <= 1 && !lost;
+                found.sure = found.all.len() <= 1 && !lost && !way.supposed;
                 return found;
             }
         }
@@ -185,8 +187,8 @@ impl<'a> Known<'a> {
     ) -> Option<f64> {
         let open = open.to_vec();
         let mut way = Way {
-            taken: Vec::new(),
             open,
+            ..Way::default()
         };
         let value = self.value(ability, formula, &mut way);
         value.filter(|_| way.taken.is_empty())
@@ -198,6 +200,7 @@ impl<'a> Known<'a> {
             return Some(*value);
         }
         if let Some(Pinned::Among(values)) = pinned {
+            way.supposed = true;
             let taken = way.take((ability, name), values.len());
             return values.get(taken).copied();
         }

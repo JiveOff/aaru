@@ -1121,6 +1121,17 @@ fn raiden_gathers_the_energy_of_the_others() {
     }
     let check = formula_with(&file, &tables);
     assert_eq!((check.inferred, check.unchecked), (1, 1));
+
+    // One more particle for each: the same for all the hits of a burst.
+    let more = |points: f64| 230.0 * points * 0.1 / 2.0 * 0.9;
+    for (damage, inferred) in [([22.0, 22.0, 20.0], 2), ([22.0, 20.0, 20.0], 2)] {
+        let events = file["events"].as_array_mut().expect("a list");
+        events.truncate(4);
+        let hits = (500..).step_by(100).zip(damage);
+        events.extend(hits.map(|(t, points)| hit(t, more(points))));
+        let check = formula_with(&file, &tables);
+        assert_eq!((check.inferred, check.unchecked), (inferred, 1));
+    }
 }
 
 #[test]
@@ -1156,4 +1167,76 @@ fn only_a_summon_keeps_the_bonus_of_an_element() {
     own["summon"] = json!(true);
     let file = fight(vec![gone, own]);
     assert_eq!(formula_with(&file, &tables).inferred, 1);
+}
+
+#[test]
+fn what_a_rule_works_out_is_not_tried_too() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    let extinction: u64 = hash(BURST).parse().expect("a number");
+    for (ability, inferred) in [(2, 1), (extinction, 0)] {
+        tables["characters"]["Skirk"]["own"] = json!([{
+            "ability": ability, "stat": "damage", "formula": [0.5], "tags": ["Star"],
+            "needs": ["a2"], "certain": false,
+        }]);
+        let check = formula_with(&fight(vec![hit(100, 310.5)]), &tables);
+        assert_eq!(check.inferred, inferred);
+    }
+}
+
+#[test]
+fn melt_keeps_the_mastery_of_the_launch() {
+    let gone = |stat: &str| {
+        let mut gone = buff(0, "c1", stat, 1400.0);
+        gone["until"] = json!(1000);
+        gone
+    };
+    let (tables, hit) = with_skill("cryo");
+    let mut melted = hit(1500, 742.095);
+    melted["reaction"] = json!("melt");
+    let check = formula_with(&fight(vec![gone("em"), melted]), &tables);
+    assert_eq!(check.inferred, 1);
+
+    let (mut tables, hit) = with_skill("dendro");
+    tables["reaction_levels"] = json!([100.0]);
+    // (230 x 2 + 1.25 x 100 x (1 + 5 x 1400 / 2600)) / 2 x 0.9.
+    let mut spread = hit(1500, 414.692);
+    spread["reaction"] = json!("spread");
+    let mut file = fight(vec![gone("em"), spread]);
+    file["enemies"][0]["resistances"]["dendro"] = json!(0.1);
+    assert_eq!(formula_with(&file, &tables).unchecked, 1);
+}
+
+#[test]
+fn what_is_launched_can_be_so_after_the_press() {
+    let (tables, hit) = with_skill("cryo");
+    let mut short = buff(600, "c1", "atk", 230.0);
+    short["until"] = json!(900);
+    let press = json!({ "t": 100, "type": "press", "by": "c1", "action": "skill" });
+    // Twice the ATK, for 0.3 s only, long before the hit.
+    let check = formula_with(&fight(vec![press, short, hit(5000, 414.0)]), &tables);
+    assert_eq!(check.inferred, 1);
+}
+
+#[test]
+fn hits_added_to_a_buff_count_from_its_start() {
+    let (tables, hit) = with_skill("cryo");
+    let given = |t: i64, until: i64, hits: u32| {
+        json!({
+            "t": t, "until": until, "type": "buff", "from": "c2", "to": "c1", "hits": hits,
+            "ability": "Shared",
+            "stats": [{ "stat": "flat_damage", "value": 100.0, "attacks": ["skill"] }],
+        })
+    };
+    // (230 x 2 + 100) / 2 x 0.9, then 207.
+    let events = vec![
+        given(0, 250, 2),
+        hit(100, 252.0),
+        hit(200, 252.0),
+        given(250, 9000, 3),
+        hit(300, 252.0),
+        hit(400, 207.0),
+    ];
+    let check = formula_with(&fight(events), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (4, 0));
 }

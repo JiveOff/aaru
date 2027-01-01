@@ -53,6 +53,11 @@ pub(super) struct Strike<'a> {
 }
 
 impl Strike<'_> {
+    /// Whether it is something that the character left behind, and not an attack of its own.
+    pub fn is_launched(&self) -> bool {
+        self.blow.summon || self.blow.origin.as_deref() != Some("attack")
+    }
+
     pub fn kind(&self) -> Option<&str> {
         let origin = self.blow.origin.as_deref();
         self.action
@@ -721,12 +726,20 @@ impl<'a> Scene<'a> {
         let Some(hits) = buff.hits else {
             return false;
         };
+        let at = self.first_given(at, buff, hits);
         let used = self.strikes.iter().take(place).filter(|strike| {
             let (from, element) = (&strike.blow.from, strike.blow.element.as_deref());
             strike.t > at
                 && *from != buff.from
                 && buff.stats.iter().any(|change| {
-                    element.is_some_and(|element| change.elements.iter().any(|e| e == element))
+                    let (attacks, elements) = (&change.attacks, &change.elements);
+                    let of_kind = strike.kind().map(|kind| attacks.iter().any(|a| a == kind));
+                    if elements.is_empty() {
+                        of_kind == Some(true)
+                    } else {
+                        (attacks.is_empty() || of_kind != Some(false))
+                            && element.is_some_and(|own| elements.iter().any(|e| e == own))
+                    }
                 })
                 && from.as_deref().is_some_and(|from| {
                     let on_field = self.is_on_field(from, strike.t);
@@ -734,6 +747,20 @@ impl<'a> Scene<'a> {
                 })
         });
         used.count() >= hits
+    }
+
+    /// Hits added to a buff that goes on: the file then tells all those since its start.
+    fn first_given(&self, mut at: i64, buff: &Buff, mut hits: usize) -> i64 {
+        for (earlier, other) in self.buffs.iter().rev() {
+            let same = other.ability == buff.ability && other.to == buff.to;
+            if same && other.from == buff.from && other.until == Some(at) && *earlier < at {
+                match other.hits {
+                    Some(fewer) if fewer < hits => (at, hits) = (*earlier, fewer),
+                    _ => break,
+                }
+            }
+        }
+        at
     }
 }
 

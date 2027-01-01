@@ -364,7 +364,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - The attacks of Raiden Shogun's and Razor's bursts have the action of a normal attack in the file,
   and count as the burst (`move` in the tables). Her Resolve goes by the
   Energy that the others spent since her last burst (`[[gathered]]`), with up to 5 particles that
-  the file does not tell. Without a burst of theirs, it is tried at 0 and 60 only.
+  the file does not tell: the same number for all the hits of a burst, the one that explains the
+  most of them (`settle()`). Without a burst of theirs, it is tried at 0 and 60 only.
 - Navia's shots on one enemy are not counted: each amount is tried (`volley`).
 - `given.rs` completes the buffs of the file. What weapons and sets give for good (Golden Troupe,
   Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in
@@ -447,10 +448,14 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   the worst case. An ability with more than 4 possible amounts needs 0.1%.
 - A bonus for an element is one of the character's stats, and goes with them: an attack that
   keeps the stats of its launch keeps it. So do the few effects whose damage bonus is a property
-  in the game's data (`damage_stats`). The other damage bonuses, and the Elemental Mastery of
-  Melt, Vaporize, Aggravate and Spread, are those of the impact. Proven on Xiangling's Pyronado and
-  Fischl's raven. Without a rule of `[[launched]]`, only summons and skills are tried that way:
-  the steps of a bonus are close enough to make a raised normal attack fit.
+  in the game's data (`damage_stats`), and the Elemental Mastery of Melt and Vaporize. The other
+  damage bonuses, and the Elemental Mastery of Aggravate and Spread, are those of the impact.
+  Proven on Xiangling's Pyronado, Kazuha's burst and Fischl's raven. Without a rule of
+  `[[launched]]`, only summons and skills are tried that way: the steps of a bonus are close enough
+  to make a raised normal attack fit.
+- Pyronado keeps the stats of a moment about 0.9 s after the press. So what a character leaves
+  behind is also tried with each change of its stats in the 1.5 s after the press, but only when
+  nothing else fits, and the limit of 16 amounts then counts them all.
 - Gear whose bonus depends on the enemy or on a shield (Dragon's Bane, Lavawalker) has `maybe` in
   the tables: the hit is tried with and without, and is only `inferred`.
 - Skirk's blades and charged attacks keep the ATK and CRIT DMG of when they were launched;
@@ -494,7 +499,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
-  it takes none of them.
+  it takes none of them. When hits are added to one that goes on, as with Citlali's first
+  constellation (10, then 13, then 16), `hits` has all those since its start, the used ones too.
 - An ATK buff of Vodyanitsa or of her weapon replaces the one before, even if that one seems to
   last longer.
 - Older files: without `action` on the hits, it is the last one started, by the `move` events;
@@ -506,7 +512,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   On a long fight with Anastasya, Odette, Danica and Alyosha, from 0.1.5: 323 hits confirmed and
   296 inferred, out of 628. With all of them raised by 1%, 4 still fit by chance.
 - Tried the same day on ten fights of five teams that had never been used to write a rule: 2,607
-  hits out of 2,915 fit at the first run (89.4%), none was an alert, and 2,817 after the fixes.
+  hits out of 2,915 fit at the first run (89.4%), none was an alert, and 2,893 after the fixes,
+  once the recordings were read again by a version that tells more bonuses.
 - Her 382 hits in 7 of 159 saved fights, confirmed by code written for Skirk alone, are confirmed
   by this one too. Anastasya's second constellation gives 50% CRIT DMG when she taps her skill:
   files before the version that reads it do not tell.
