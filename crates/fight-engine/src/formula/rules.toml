@@ -26,6 +26,12 @@ ability = "Avatar_Escoffier_Constellation_2"
 stat = "@atk"
 ratio = 2.4
 
+[[follows]]
+ability = "Avatar_Alyosha_PermanentSkill_2"
+stat = "@recharge"
+ratio = 0.35
+most = 0.7
+
 # Older files do not tell this amount.
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
@@ -39,12 +45,59 @@ stat = "@atk"
 share = 0.00007
 most = 0.14
 
-# Multiplies the Stellar damage of the team.
-[[elevation]]
+# What older files leave out.
+[[given]]
 of = "Anastasya"
 constellation = 2
+ability = "Avatar_Anastasya_Constellation_2"
+team = true
+stats = [
+    { stat = "stellar_conduct_elevation", value = 0.05 },
+    { stat = "stellar_swirl_elevation", value = 0.05 },
+]
+
+[[given]]
+of = "Alyosha"
+ascension = 4
+ability = "Avatar_Alyosha_PermanentSkill_2"
+stats = [{ stat = "damage", attacks = ["skill", "burst"] }]
+
+[[unsaid]]
+ability = "Weapon_Bow_Ullr"
+stat = "crit_damage"
 reactions = ["stellar_conduct", "stellar_swirl"]
-factor = 1.05
+values = [0.4, 0.52, 0.64, 0.76, 0.88]
+
+# Each member brings a share. Her burst seals the three others, who leave her theirs: no file
+# tells her own amount.
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_PermanentSkill_1"
+stat = "crit_damage"
+each = 0.12
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
+
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_Constellation_1"
+stat = "atk%"
+each = 0.15
+elements = ["cryo"]
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
+
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_Constellation_1"
+stat = "em"
+each = 60.0
+elements = ["pyro", "hydro", "dendro", "electro", "anemo", "geo"]
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
 
 [[raised]]
 of = "Skirk"
@@ -68,6 +121,15 @@ after = ["charged", "skill", "burst"]
 # When the charged attack lands, not when it starts.
 landed = true
 within = 1500
+
+# His hounds.
+[[launched]]
+of = "Alyosha"
+abilities = ["Avatar_Alyosha_ElementalBurst"]
+after = ["burst"]
+all = true
+wait = 450
+within = 30000
 
 # How many of the others dealt these elements picks the value, in the game's order.
 [[allies]]

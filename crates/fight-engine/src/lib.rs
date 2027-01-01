@@ -17,7 +17,7 @@ mod tables;
 use anyhow::{Result, ensure};
 
 pub use file::{File, VERSION};
-pub use report::{Check, Finding, Problem, Report, Topic};
+pub use report::{Check, Finding, Problem, Reason, Report, Topic};
 pub use tables::Tables;
 
 pub fn read(text: &str) -> Result<File> {

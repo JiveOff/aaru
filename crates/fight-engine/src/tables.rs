@@ -6,6 +6,8 @@ use std::collections::HashMap;
 use anyhow::Result;
 use serde::Deserialize;
 
+use crate::file::Change;
+
 pub(crate) type Stats = HashMap<String, f64>;
 /// In reverse Polish notation.
 pub(crate) type Formula = Vec<Token>;
@@ -22,6 +24,9 @@ pub struct Tables {
     pub(crate) weapons: HashMap<String, Weapon>,
     /// What two pieces give.
     pub(crate) sets: HashMap<String, Stats>,
+    /// The effects that sets give for good, by number of pieces.
+    #[serde(default)]
+    pub(crate) set_effects: HashMap<String, HashMap<usize, Always>>,
     /// The main stat of an artifact, by stars, stat and level.
     artifacts: HashMap<u32, HashMap<String, Vec<f64>>>,
 }
@@ -100,12 +105,32 @@ pub(crate) enum Token {
     Name(String),
 }
 
+/// An effect of a weapon or a set that never ends.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Always {
+    pub ability: u64,
+    /// By refinement. Without an amount, the game sets it during the fight.
+    pub levels: Vec<Vec<Worn>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Worn {
+    #[serde(flatten)]
+    pub change: Change,
+    /// The types of weapons that it needs, if not any.
+    #[serde(default)]
+    pub holders: Vec<String>,
+}
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Weapon {
+    #[serde(default, rename = "type")]
+    pub kind: String,
     stats: Growth,
     pub ascensions: Vec<Stats>,
     /// What it always gives. Empty if that is nothing.
     pub refinements: Vec<Stats>,
+    pub always: Option<Always>,
 }
 
 impl Tables {

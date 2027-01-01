@@ -342,7 +342,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   different amounts, it is not checked: one would fit by chance.
 - `rules.toml` has what is in neither the data nor the file, with the same few shapes for
   everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
-  press. A new character normally needs nothing there.
+  press, effects that older files leave out. A new character normally needs nothing there.
+- `given.rs` completes the buffs of the file. What weapons and sets give for good (Golden Troupe,
+  Disenchantment in Deep Shadow, The Catch) has no event in the file: `always` in
+  `tools/formulas.py` finds it in the game's data, an effect put on its owner at once, without an end
+  nor a condition. If the file has an event for the same effect, that one is used.
+- Each hit that is not checked has a reason (`reasons`): no gear in the file, Melt or Vaporize, a
+  buff without its amount, too many possible amounts...
 - Findings only come for the characters of `tried`, those compared with real fights: Skirk so
   far. They need at least 10 right hits, nine in ten of the character's hits right, and as many
   right as wrong for that ability. If not, a buff is missing from the file, as in older
@@ -355,6 +361,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   damage bonuses, CRIT DMG for an element, flat damage and resistances are those of the impact.
 - In Seven-Phase Flash, her normal attacks use the levels of her skill, which gets one more in
   a team of Hydro and Cryo only.
+- Alyosha's hounds keep everything of the cast, buffs included: stats read 300 to 600 ms after
+  the press gave 124 hits out of 124, those of the hit 11.
+- Anastasya's first passive and constellation are shared by the team, and her burst seals the three
+  others, who leave her their share: 48% CRIT DMG instead of 12%. No file tells her own amount, but
+  the amounts of the others tell when they are sealed.
+- The Stellar normal attacks of a skill go with the `move` of the same step, and only one of
+  Stellar-Conduct and Stellar Swirl has its field at a time: that leaves few possible amounts.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
   it takes none of them.
@@ -364,16 +377,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
   constellation, without an amount, is the 50% of its description.
 - Not worked out: Melt, Vaporize, Aggravate and Spread, less DEF on the enemy, buffs with `only`
-  or without an amount, the Traveler, and the sets and weapons whose bonus is never shown as an
-  effect (Golden Troupe).
-- Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48,
-  and changing one of them by 1% was noticed 32 times out of 32. Two fights with Anastasya,
-  Odette, Danica and Alyosha: 139 of Danica's 147 hits confirmed, 118 of Odette's 217, and few of
-  the others. Anastasya's own buffs have no amount in the file, and Alyosha's second passive is
-  not in it.
-- The code it replaces, written for Skirk alone, had confirmed her 382 hits in 7 of 159 saved
-  fights, without a finding in the others. They were not run again with this one, which
-  gives the same amounts for her burst at 50 to 90 points.
+  or without an amount, the Traveler, and bonuses of gear with a condition that no event tells.
+- Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.
+  On a long fight with Anastasya, Odette, Danica and Alyosha, from 0.1.5: 323 hits confirmed and
+  296 inferred, out of 628. With all of them raised by 1%, 4 still fit by chance.
+- Her 382 hits in 7 of 159 saved fights, confirmed by code written for Skirk alone, are confirmed
+  by this one too. Anastasya's second constellation gives 50% CRIT DMG when she taps her skill:
+  files before the version that reads it do not tell.
 
 ## Enemy resistances
 

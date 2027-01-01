@@ -2,6 +2,7 @@
 
 use std::collections::HashMap;
 
+use super::given;
 use super::rules::RULES;
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
@@ -15,7 +16,7 @@ pub(super) struct Scene<'a> {
     sheets: HashMap<&'a str, Sheet<'a>>,
     /// The hits of the team.
     pub strikes: Vec<Strike<'a>>,
-    buffs: Vec<(i64, &'a Buff)>,
+    buffs: Vec<(i64, Buff)>,
     swaps: Vec<(i64, &'a str)>,
 }
 
@@ -28,6 +29,8 @@ pub(super) struct Strike<'a> {
     /// `normal`, `charged` or `plunge`.
     pub action: Option<&'a str>,
     pub step: Option<usize>,
+    /// For a skill or a burst, that of the last normal attack: it can be one that they change.
+    pub near: Option<usize>,
 }
 
 impl Strike<'_> {
@@ -72,6 +75,8 @@ impl<'a> Scene<'a> {
                     let told = blow.action.as_deref().map(|action| (action, blow.step));
                     let last = blow.from.as_deref().and_then(|from| started.get(from));
                     let last = last.filter(|_| blow.origin.as_deref() == Some("attack"));
+                    let near = blow.from.as_deref().and_then(|from| started.get(from));
+                    let near = near.filter(|(action, _)| *action == "normal" && told.is_none());
                     let (action, step) = told.or(last.copied()).unzip();
                     scene.strikes.push(Strike {
                         index,
@@ -80,9 +85,9 @@ impl<'a> Scene<'a> {
                         absorbed,
                         action,
                         step: step.flatten(),
+                        near: near.and_then(|(_, step)| *step),
                     });
                 }
-                What::Buff(buff) => scene.buffs.push((t, buff)),
                 What::Swap { to } => scene.swaps.push((t, to)),
                 What::Move { by, action, step }
                     if matches!(action.as_str(), "normal" | "charged" | "plunge") =>
@@ -95,6 +100,7 @@ impl<'a> Scene<'a> {
         if scene.swaps.is_empty() {
             scene.swaps = actors(file);
         }
+        scene.buffs = given::buffs(file, tables, &scene.sheets);
         scene
     }
 
@@ -117,8 +123,8 @@ impl<'a> Scene<'a> {
     }
 
     /// The buffs on someone, and when they were given.
-    fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &'a Buff)> {
-        let active = |(at, buff): &&(i64, &Buff)| {
+    fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
+        let active = |(at, buff): &(i64, &Buff)| {
             buff.to == name
                 && *at < t
                 && buff.until.is_none_or(|until| t <= until + late(buff))
@@ -126,7 +132,8 @@ impl<'a> Scene<'a> {
                     .on_field
                     .is_none_or(|on| on == self.is_on_field(name, t))
         };
-        let active: Vec<_> = self.buffs.iter().filter(active).copied().collect();
+        let all = self.buffs.iter().map(|(at, buff)| (*at, buff));
+        let active: Vec<_> = all.filter(active).collect();
         let latest = |ability| {
             let same = active.iter().filter(|(_, buff)| step(buff) == ability);
             same.map(|(at, _)| *at).max()
@@ -146,7 +153,10 @@ impl<'a> Scene<'a> {
     /// With `untold` instead of an amount that the file does not have.
     fn sum(&self, stat: &str, name: &str, t: i64, untold: Option<f64>) -> Option<f64> {
         let plain = |change: &&Change| {
-            change.stat == stat && change.attacks.is_empty() && change.elements.is_empty()
+            change.stat == stat
+                && change.attacks.is_empty()
+                && change.elements.is_empty()
+                && change.reactions.is_empty()
         };
         let mut sum = 0.0;
         for (_, buff) in self.on(name, t) {
@@ -213,19 +223,31 @@ impl<'a> Scene<'a> {
         Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
     }
 
-    /// What is read when the hit lands.
-    pub fn on_hit(&self, place: usize, kind: Option<&str>) -> Option<Given> {
+    /// What buffs give to the hit itself. `reaction` is the one whose damage it deals.
+    pub fn on_hit(
+        &self,
+        place: usize,
+        t: i64,
+        kind: Option<&str>,
+        reaction: Option<&str>,
+    ) -> Option<Given> {
         let strike = self.strikes.get(place)?;
         let blow = strike.blow;
         let (from, element) = (blow.from.as_deref()?, blow.element.as_deref()?);
         let own = format!("{element}_damage");
         let mut given = Given::default();
-        for (at, buff) in self.on(from, strike.t) {
+        for (at, buff) in self.on(from, t) {
             if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
                 continue;
             }
-            for change in buff.stats.iter().filter(|c| applies(c, kind, element)) {
-                let scoped = !change.attacks.is_empty() || !change.elements.is_empty();
+            for change in buff
+                .stats
+                .iter()
+                .filter(|c| applies(c, kind, element, reaction))
+            {
+                let scoped = !change.attacks.is_empty()
+                    || !change.elements.is_empty()
+                    || !change.reactions.is_empty();
                 let total = match change.stat.as_str() {
                     "flat_damage" => &mut given.flat,
                     "crit_damage" if scoped => &mut given.crit_damage,
@@ -241,7 +263,8 @@ impl<'a> Scene<'a> {
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
                 *total += match (follows, untold) {
                     (Some(rule), _) => {
-                        self.stat(&rule.stat, buff.from.as_deref()?, strike.t)? * rule.ratio
+                        let amount = self.stat(&rule.stat, buff.from.as_deref()?, t)? * rule.ratio;
+                        rule.most.map_or(amount, |most| amount.min(most))
                     }
                     (_, Some(rule)) => change.value.unwrap_or(rule.value),
                     _ => change.value?,
@@ -303,7 +326,12 @@ fn lowers_defense(buff: &Buff) -> bool {
         .any(|change| change.stat.starts_with("def"))
 }
 
-fn applies(change: &Change, kind: Option<&str>, element: &str) -> bool {
+fn applies(change: &Change, kind: Option<&str>, element: &str, reaction: Option<&str>) -> bool {
     (change.attacks.is_empty() || change.attacks.iter().any(|a| Some(a.as_str()) == kind))
         && (change.elements.is_empty() || change.elements.iter().any(|e| e == element))
+        && (change.reactions.is_empty()
+            || change
+                .reactions
+                .iter()
+                .any(|r| Some(r.as_str()) == reaction))
 }

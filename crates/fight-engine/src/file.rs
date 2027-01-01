@@ -93,13 +93,20 @@ pub(crate) struct Blow {
     pub step: Option<usize>,
 }
 
-#[derive(Debug, Default, PartialEq, Deserialize)]
+#[derive(Debug, Default, Clone, PartialEq, Deserialize)]
 pub(crate) struct Ability {
     ability: Option<String>,
     ability_hash: Option<u64>,
 }
 
 impl Ability {
+    pub fn numbered(hash: u64) -> Self {
+        Self {
+            ability: None,
+            ability_hash: Some(hash),
+        }
+    }
+
     /// The same whether the name is known or not.
     pub fn hash(&self) -> Option<u64> {
         self.ability.as_deref().map(hash).or(self.ability_hash)
@@ -120,7 +127,7 @@ pub(crate) struct Level {
     pub cause: Option<String>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Default, Clone, Deserialize)]
 pub(crate) struct Buff {
     pub until: Option<i64>,
     pub from: Option<String>,
@@ -138,7 +145,7 @@ pub(crate) struct Buff {
     pub stats: Vec<Change>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub(crate) struct Change {
     pub stat: String,
     pub value: Option<f64>,
@@ -146,6 +153,9 @@ pub(crate) struct Change {
     pub attacks: Vec<String>,
     #[serde(default)]
     pub elements: Vec<String>,
+    /// Only for the damage that these reactions deal by themselves.
+    #[serde(default)]
+    pub reactions: Vec<String>,
 }
 
 /// A GOOD object.

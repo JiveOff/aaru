@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use crate::file::{Build, Character};
+use crate::file::{Build, Character, Weapon};
 use crate::tables::{Stats, Tables};
 
 /// What everyone has.
@@ -10,6 +10,7 @@ const CRIT_DAMAGE: f64 = 0.5;
 
 pub(super) struct Sheet<'a> {
     pub character: &'a Character,
+    pub weapon: &'a Weapon,
     stats: Stats,
     worn: HashMap<&'a str, usize>,
 }
@@ -21,6 +22,7 @@ impl<'a> Sheet<'a> {
         let weapon = build.weapons.iter().find(|w| w.location == key)?;
         let mut sheet = Self {
             character,
+            weapon,
             stats: Stats::from([("critDMG_".into(), CRIT_DAMAGE), ("enerRech_".into(), 1.0)]),
             worn: HashMap::new(),
         };

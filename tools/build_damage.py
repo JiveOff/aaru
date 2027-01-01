@@ -12,7 +12,7 @@ import json
 import sys
 
 import build_buffs as buffs
-from formulas import FOLDERS, Formulas, name_hash, names
+from formulas import FOLDERS, WORN, Formulas, name_hash, names
 from source import source, text_files, write
 
 FILES = {
@@ -67,7 +67,7 @@ STATS = {
     "ICE_ADD_HURT": "cryo_dmg_",
 }
 FOLDERS_READ = [
-    *(buffs.ABILITIES + folder for folder in FOLDERS),
+    *(buffs.ABILITIES + folder for folder in (*FOLDERS, WORN)),
     buffs.TALENTS,
     buffs.GADGETS,
     buffs.AVATARS,
@@ -146,8 +146,9 @@ def talents(character, avatar, t, formulas):
     return found, raised
 
 
-def attacks(formulas):
-    """The attacks by ability, with all the parameters that their formulas need."""
+def attacks(formulas, animated):
+    """The attacks by ability, with all the parameters that their formulas need, and those of the
+    `animated` ones."""
     found, wanted = {}, []
 
     def entry(name):
@@ -164,6 +165,9 @@ def attacks(formulas):
                 entry(name)["left"] = True
         for hit in hits:
             want(name, hit["formula"] + hit.get("crit_damage", []))
+    names_by_hash = {name_hash(name): name for name in formulas.abilities}
+    for hit in animated:
+        want(names_by_hash[hit["ability"]], hit["formula"])
     while wanted:
         name, param = wanted.pop()
         params = entry(name)["params"]
@@ -225,14 +229,20 @@ def build(commit, t, text, formulas):
 
     affixes = {}
     for a in sorted(t["EquipAffix"], key=lambda a: a.get("level", 0)):
-        affixes.setdefault(a["id"], []).append(given(a["addProps"]))
+        affixes.setdefault(a["id"], []).append(a)
+
+    def always(rows):
+        return rows and formulas.always(rows[0].get("openConfig"), [a["paramList"] for a in rows])
+
     ascensions = steps(t["WeaponPromote"], "weaponPromoteId", "promoteLevel")
     weapons = {}
     for w in t["Weapon"]:
-        passive = next((affixes[i] for i in w["skillAffix"] if i in affixes), [])
+        levels = next((affixes[i] for i in w["skillAffix"] if i in affixes), [])
+        passive = [given(a["addProps"]) for a in levels]
         props = [p for p in w["weaponProp"] if p.get("propType") and p.get("initValue")]
         if named(w) and w["weaponPromoteId"] in ascensions:
             weapons[named(w)] = {
+                "type": w["weaponType"],
                 "stats": {
                     STATS[name]: [p["initValue"], p["type"]]
                     for p in props
@@ -241,13 +251,17 @@ def build(commit, t, text, formulas):
                 "ascensions": ascensions[w["weaponPromoteId"]],
                 "refinements": passive if any(passive) else [],
             }
-    sets = {}
+            if effect := always(levels):
+                weapons[named(w)]["always"] = effect
+    sets, effects = {}, {}
     for s in t["ReliquarySet"]:
-        rows = [a for a in t["EquipAffix"] if a["id"] == s.get("equipAffixId")]
+        rows = affixes.get(s.get("equipAffixId"))
         # The first level is for two pieces. The name is that of the effect.
         if rows and s["setNeedNum"][0] == 2:
-            first = min(rows, key=lambda a: a.get("level", 0))
-            sets[named(first)] = given(first["addProps"])
+            sets[named(rows[0])] = given(rows[0]["addProps"])
+            for pieces, row in zip(s["setNeedNum"], rows):
+                if effect := always([row]):
+                    effects.setdefault(named(rows[0]), {})[pieces] = effect
     artifacts = {}
     for row in sorted(t["ReliquaryLevel"], key=lambda r: (r.get("rank", 0), r["level"])):
         if row.get("rank"):
@@ -258,7 +272,7 @@ def build(commit, t, text, formulas):
     levels = {name: c for name, c in curves(t["AvatarCurve"]).items() if name in wanted}
     wanted = {curve for w in weapons.values() for _, curve in w["stats"].values()}
     levels |= {name: c for name, c in curves(t["WeaponCurve"]).items() if name in wanted}
-    abilities = attacks(formulas)
+    abilities = attacks(formulas, [h for c in characters.values() for h in c.get("animated", [])])
     gadgets = {}
     for i, made in formulas.gadgets.items():
         if made := [h for h in map(name_hash, made) if abilities.get(h, {}).get("attacks")]:
@@ -271,6 +285,7 @@ def build(commit, t, text, formulas):
         "gadgets": gadgets,
         "weapons": weapons,
         "sets": sets,
+        "set_effects": effects,
         "artifacts": artifacts,
     }
     print({k: len(v) for k, v in table.items() if k != "commit"})

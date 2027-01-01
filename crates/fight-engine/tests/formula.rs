@@ -1,6 +1,6 @@
 //! Made-up numbers, with the expected damage worked out by hand.
 
-use fight_engine::{Check, Problem, Tables, Topic};
+use fight_engine::{Check, Problem, Reason, Tables, Topic};
 use serde_json::{Value, json};
 
 /// 150 base ATK, 230 in all, 100% CRIT DMG. Half of the damage is left by DEF.
@@ -130,8 +130,12 @@ fn fight(events: Vec<Value>) -> Value {
 }
 
 fn formula(file: &Value) -> Check {
+    formula_with(file, &tables())
+}
+
+fn formula_with(file: &Value, tables: &Value) -> Check {
     let file = fight_engine::read(&file.to_string()).expect("a valid file");
-    let tables = Tables::read(&tables().to_string()).expect("valid tables");
+    let tables = Tables::read(&tables.to_string()).expect("valid tables");
     let report = fight_engine::check_with(&file, &tables);
     let checks = report.checks.into_iter();
     checks
@@ -375,9 +379,130 @@ fn stellar_damage_ignores_def() {
     ]);
     file["build"] = serde_json::from_str(&build).unwrap();
     file["team"] = json!([{ "ref": "c1", "key": "Danica" }]);
-    let file = fight_engine::read(&file.to_string()).unwrap();
-    let tables = Tables::read(&tables.to_string()).unwrap();
-    let report = fight_engine::check_with(&file, &tables);
-    let check = report.topic(Topic::Formula).unwrap();
+    let check = formula_with(&file, &tables);
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+/// The same fight and tables with another character.
+fn played_by(key: &str, file: &Value, tables: &Value) -> (Value, Value) {
+    let renamed = |value: &Value| {
+        let text = value
+            .to_string()
+            .replace("\"Skirk\"", &format!("\"{key}\""));
+        serde_json::from_str::<Value>(&text).expect("still JSON")
+    };
+    (renamed(file), renamed(tables))
+}
+
+#[test]
+fn bonuses_for_a_reaction_only_raise_its_own_damage() {
+    let mut blow = attack("skill", 0, "cryo", "star");
+    blow["direct"] = json!("stellar_conduct");
+    let usual = attack("skill", 0, "cryo", "star");
+    let mut tables = tables();
+    let params = json!({ "star": { "start": 2.0 } });
+    tables["abilities"]["2"] = json!({ "attacks": [blow], "params": params });
+    tables["abilities"]["3"] = json!({ "attacks": [usual], "params": params });
+    let mut scoped = buff(0, "c1", "crit_damage", 1.0);
+    scoped["stats"][0]["reactions"] = json!(["stellar_conduct"]);
+    let hit = |ability: u32, damage: f64| {
+        json!({
+            "t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": true,
+            "element": "cryo", "origin": "skill", "ability_hash": ability,
+        })
+    };
+    let mut file = fight(vec![
+        scoped,
+        buff(0, "c1", "stellar_conduct_elevation", 0.1),
+        // 230 x 2 x (2 + 1) x 1.1 x 0.9, then 230 x 2 x 2 / 2 x 0.9.
+        hit(2, 1366.2),
+        hit(3, 414.0),
+    ]);
+    // Another member could raise it: its gear would be needed.
+    file["team"].as_array_mut().unwrap().truncate(1);
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+}
+
+#[test]
+fn gear_gives_bonuses_that_no_event_tells() {
+    let mut tables = tables();
+    let bonus = json!({ "stat": "damage", "value": 0.2, "attacks": ["normal"] });
+    let other = json!({ "stat": "damage", "value": 5.0, "holders": ["BOW"] });
+    tables["weapons"]["Sword"]["type"] = json!("SWORD");
+    tables["weapons"]["Sword"]["always"] = json!({ "ability": 9, "levels": [[bonus, other]] });
+    let untold = json!({ "stat": "damage", "value": null, "attacks": ["burst"] });
+    tables["set_effects"] = json!({ "Set": {
+        "2": { "ability": 8, "levels": [[untold]] },
+        "4": { "ability": 7, "levels": [[{ "stat": "damage", "value": 5.0 }]] },
+    } });
+    // 230 x 1.2 / 2 x 0.9.
+    let hit = normal(100, "physical", 1, false, 124.2);
+    let check = formula_with(&fight(vec![hit.clone(), burst(200, 300.0)]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
+    assert_eq!(check.reasons[&Reason::Amount], 1);
+    // The file tells it: not twice.
+    let mut told = buff(0, "c1", "damage", 0.2);
+    told["ability_hash"] = json!(9);
+    let check = formula_with(&fight(vec![told, hit]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn a_summon_keeps_the_stats_and_the_buffs_of_its_launch() {
+    let hit = |t, damage| {
+        let mut hit = burst(t, damage);
+        hit["ability"] = json!("Avatar_Alyosha_ElementalBurst");
+        hit
+    };
+    let mut tables = tables();
+    let params = json!({ "hound": { "start": 2.0 } });
+    let hound = json!({ "kind": "burst", "element": "cryo", "formula": ["hound", "@atk", "*"] });
+    tables["abilities"][hash("Avatar_Alyosha_ElementalBurst")] =
+        json!({ "attacks": [hound], "params": params });
+    let events = vec![
+        hit(-500, 207.0),
+        json!({ "t": 0, "type": "press", "by": "c1", "action": "burst" }),
+        buff(100, "c1", "damage", 1.0),
+        buff(1000, "c1", "damage", 1.0),
+        buff(1000, "c1", "atk", 70.0),
+        // 230 x 2 x 2 / 2 x 0.9.
+        hit(8000, 414.0),
+    ];
+    let (file, tables) = played_by("Alyosha", &fight(events), &tables);
+    let check = formula_with(&file, &tables);
+    // The press of the first one is not in the file.
+    assert_eq!((check.confirmed, check.unchecked), (1, 1));
+}
+
+#[test]
+fn whoever_gives_a_shared_effect_gets_what_the_others_leave() {
+    let given = |t: i64, until: i64, to: &str, value: Option<f64>| {
+        json!({
+            "t": t, "until": until, "type": "buff", "from": "c1", "to": to,
+            "ability": "Avatar_Anastasya_PermanentSkill_1",
+            "stats": [{ "stat": "crit_damage", "value": value }],
+        })
+    };
+    let events = vec![
+        given(0, 9000, "c1", None),
+        given(0, 1000, "c2", Some(0.12)),
+        // 230 x (2 + 0.12) / 2 x 0.9.
+        normal(500, "physical", 1, true, 219.42),
+        given(1000, 1000, "c3", Some(0.16)),
+        given(1000, 1000, "c4", Some(0.24)),
+        given(1000, 5000, "c2", Some(0.12)),
+        // Four times the share.
+        normal(3000, "physical", 1, true, 256.68),
+        given(5000, 5000, "c2", Some(0.24)),
+        given(5000, 5000, "c3", Some(0.16)),
+        normal(6000, "physical", 1, true, 219.42),
+    ];
+    let (mut file, tables) = played_by("Anastasya", &fight(events), &tables());
+    for ally in ["c3", "c4"] {
+        let team = file["team"].as_array_mut().unwrap();
+        team.push(json!({ "ref": ally, "key": "Furina" }));
+    }
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (3, 0));
 }

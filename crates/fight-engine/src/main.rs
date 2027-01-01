@@ -37,6 +37,11 @@ fn main() -> Result<ExitCode> {
                 check.unchecked,
                 check.findings.len()
             );
+            if !check.reasons.is_empty() {
+                let reasons = check.reasons.iter();
+                let reasons: Vec<_> = reasons.map(|(why, n)| format!("{why:?} {n}")).collect();
+                println!("    not checked: {}", reasons.join(", "));
+            }
             for finding in &check.findings {
                 println!("    {finding}");
             }

@@ -2,6 +2,7 @@
 //! enemy, with the game's own formulas.
 
 mod expression;
+mod given;
 mod member;
 mod rules;
 mod scene;
@@ -10,7 +11,7 @@ mod stats;
 use std::collections::HashMap;
 
 use crate::file::{Blow, File};
-use crate::report::{Check, Problem, Topic};
+use crate::report::{Check, Problem, Reason, Topic};
 use crate::tables::Tables;
 use member::{Member, Recipe};
 use rules::RULES;
@@ -35,7 +36,7 @@ enum Verdict {
     Right,
     Inferred,
     Wrong(f64),
-    Unknown,
+    Unknown(Reason),
 }
 
 pub fn check(file: &File, tables: &Tables) -> Check {
@@ -65,7 +66,15 @@ pub fn check(file: &File, tables: &Tables) -> Check {
         tally.judge(&mut check, member.is_tried() && !unread);
     }
     let known = |blow: &Blow| members.iter().any(|member| member.owns(blow));
-    check.unchecked += hits().filter(|(_, s)| !known(s.blow)).count();
+    for (_, strike) in hits().filter(|(_, s)| !known(s.blow)) {
+        let from = strike.blow.from.as_deref();
+        let has_gear = from.is_some_and(|from| scene.sheet(from).is_some());
+        check.leave_out(if has_gear {
+            Reason::Character
+        } else {
+            Reason::Gear
+        });
+    }
     check
 }
 
@@ -88,7 +97,7 @@ impl<'s, 'a> Tally<'s, 'a> {
             }
             Verdict::Inferred => self.inferred += 1,
             Verdict::Wrong(expected) => self.wrong.push((strike, expected)),
-            Verdict::Unknown => check.unchecked += 1,
+            Verdict::Unknown(reason) => check.leave_out(reason),
         }
     }
 
@@ -114,7 +123,7 @@ impl<'s, 'a> Tally<'s, 'a> {
                 let problem = Problem::WrongDamage { expected, damage };
                 check.note(Some((strike.index, strike.t)), Some(problem));
             } else {
-                check.unchecked += 1;
+                check.leave_out(Reason::Mismatch);
             }
         }
     }
@@ -122,23 +131,32 @@ impl<'s, 'a> Tally<'s, 'a> {
 
 fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     let Some(strike) = scene.strikes.get(place) else {
-        return Verdict::Unknown;
+        return Verdict::Unknown(Reason::Attack);
     };
     let damage = strike.blow.damage;
     let gap = |expected: f64| (damage / expected - 1.0).abs();
     let (recipes, mut whole) = member.recipes(place);
+    let mut missing = (strike.blow.reaction.is_some()).then_some(Reason::Reaction);
     let mut known: Vec<f64> = Vec::new();
     let mut guesses: Vec<f64> = Vec::new();
+    // With the stats of another moment.
+    let mut others: Vec<f64> = Vec::new();
     for recipe in &recipes {
-        let Some(expected) = expected(scene, member, place, recipe) else {
-            whole = false;
-            continue;
+        let expected = match expected(scene, member, place, recipe) {
+            Ok(expected) => expected,
+            Err(reason) => {
+                missing = missing.or(Some(reason));
+                whole = false;
+                continue;
+            }
         };
-        whole &= recipe.sure || recipe.at != recipes[0].at;
+        whole &= recipe.sure || !recipe.usual;
         let amounts = if recipe.sure {
             &mut known
-        } else {
+        } else if recipe.usual {
             &mut guesses
+        } else {
+            &mut others
         };
         if !amounts.iter().any(|a| (a / expected - 1.0).abs() < GUESSED) {
             amounts.push(expected);
@@ -156,57 +174,66 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
     if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
         return Verdict::Inferred;
     }
+    guesses.append(&mut others);
+    if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
+        return Verdict::Inferred;
+    }
     let closest = known.into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
     match closest {
         Some(expected) if whole && !fits(&guesses, TOLERANCE) => Verdict::Wrong(expected),
-        _ => Verdict::Unknown,
+        _ if !member.knows(place) => Verdict::Unknown(missing.unwrap_or(Reason::Attack)),
+        // None of its stats could be worked out.
+        _ if recipes.is_empty() => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),
+        _ => Verdict::Unknown(missing.unwrap_or(Reason::Guess)),
     }
 }
 
-/// `None` if something is not known.
-fn expected(scene: &Scene, member: &Member, place: usize, recipe: &Recipe) -> Option<f64> {
-    let strike = scene.strikes.get(place)?;
+fn expected(scene: &Scene, member: &Member, place: usize, recipe: &Recipe) -> Result<f64, Reason> {
+    let strike = scene.strikes.get(place).ok_or(Reason::Attack)?;
     let blow = strike.blow;
-    let element = blow.element.as_deref()?;
-    let from = blow.from.as_deref()?;
-    let sheet = scene.sheet(from)?;
+    let element = blow.element.as_deref().ok_or(Reason::Attack)?;
+    let from = blow.from.as_deref().ok_or(Reason::Character)?;
+    let sheet = scene.sheet(from).ok_or(Reason::Gear)?;
     let kind = strike.action.or(recipe.attack.kind.as_deref());
-    let given = scene.on_hit(place, kind)?;
-    let crit = if blow.crit? {
-        1.0 + sheet.get("critDMG_")
-            + scene.plain("crit_damage", from, recipe.at)?
-            + given.crit_damage
-            + recipe.crit_damage
+    let read = if recipe.kept { recipe.at } else { strike.t };
+    let direct = recipe.attack.direct.as_deref();
+    let given = scene.on_hit(place, read, kind, direct);
+    let given = given.ok_or(Reason::Amount)?;
+    let plain = |stat: &str| scene.plain(stat, from, recipe.at).ok_or(Reason::Amount);
+    let crit = if blow.crit.ok_or(Reason::Attack)? {
+        1.0 + sheet.get("critDMG_") + plain("crit_damage")? + given.crit_damage + recipe.crit_damage
     } else {
         1.0
     };
-    let resisted = resisted(scene.resistance(&blow.to, element, strike.t)?);
-    if let Some(reaction) = &recipe.attack.direct {
-        let mastery = scene.stat("@em", from, recipe.at)?;
+    let resisted = resisted(
+        scene
+            .resistance(&blow.to, element, strike.t)
+            .ok_or(Reason::Enemy)?,
+    );
+    if let Some(reaction) = direct {
+        let mastery = scene.stat("@em", from, recipe.at);
+        let mastery = mastery.ok_or(Reason::Amount)?;
         let multiplier = scene.latest(&format!("{reaction}_multiplier"), from, strike.t);
-        let bonus = 1.0
-            + 6.0 * mastery / (mastery + 2000.0)
-            + scene.plain(&format!("{reaction}_reaction"), from, recipe.at)?;
-        return Some(
-            recipe.base
-                * multiplier.unwrap_or(1.0)
-                * bonus
-                * crit
-                * resisted
-                * member.team_factor(reaction, strike.t)?,
-        );
-    }
-    if blow.reaction.is_some() {
-        return None;
-    }
-    let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
-    Some(
-        (recipe.base + given.flat)
+        let bonus =
+            1.0 + 6.0 * mastery / (mastery + 2000.0) + plain(&format!("{reaction}_reaction"))?;
+        return Ok(recipe.base
+            * multiplier.unwrap_or(1.0)
             * bonus
             * crit
-            * defense(scene, blow, f64::from(sheet.character.level))?
-            * resisted,
-    )
+            * resisted
+            * member
+                .team_factor(reaction, strike.t)
+                .ok_or(Reason::Amount)?);
+    }
+    if blow.reaction.is_some() {
+        return Err(Reason::Reaction);
+    }
+    let bonus = 1.0 + sheet.get(&format!("{element}_dmg_")) + given.bonus + recipe.bonus;
+    Ok((recipe.base + given.flat)
+        * bonus
+        * crit
+        * defense(scene, blow, f64::from(sheet.character.level)).ok_or(Reason::Enemy)?
+        * resisted)
 }
 
 fn defense(scene: &Scene, blow: &Blow, level: f64) -> Option<f64> {

@@ -10,6 +10,8 @@ import re
 import build_buffs as buffs
 
 FOLDERS = ("AvatarAbilities/", "TeamAbilities/", "GadgetAbilities/")
+# Those of weapons and artifacts.
+WORN = "EquipAbilities/"
 # Of the one who attacks. The names are those of crates/fight-engine/src/formula/expression.rs.
 STATS = {
     "CUR_ATTACK": "@atk",
@@ -21,6 +23,14 @@ STATS = {
     "HEAL_ADD": "@heal",
 }
 OPERATIONS = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MAX": "max", "MIN": "min"}
+DO = {
+    "+": lambda a, b: a + b,
+    "-": lambda a, b: a - b,
+    "*": lambda a, b: a * b,
+    "/": lambda a, b: a / b,
+    "max": max,
+    "min": min,
+}
 # Lunar and Stellar damage, dealt without another element. The block has its own formula.
 DIRECT = "MIELAPGOMPE"
 DIRECT_FORMULA = "JMHEIPMAIEF"
@@ -80,19 +90,61 @@ def names(formula):
             yield t
 
 
+def work_out(formula, named):
+    stack = []
+    for t in formula:
+        if t in OPERATIONS.values():
+            second, first = stack.pop(), stack.pop()
+            stack.append(DO[t](first, second))
+        else:
+            stack.append(named(t) if isinstance(t, str) else t)
+    return stack.pop()
+
+
+def lasting(ability):
+    """What an ability gives its owner at once and for good, and to the holders of which weapons."""
+    yield {"modifierMixins": ability.get("abilityMixins")}, None
+    for action in ability.get("onAdded") or []:
+        modifier = (ability.get("modifiers") or {}).get(action.get("modifierName")) or {}
+        tests = action.get("predicates") or []
+        holders = [w for test in tests for w in test.get("weaponTypes") or []]
+        if (
+            action.get("$type") in ("AttachModifier", "ApplyModifier")
+            and all(test["$type"] == "ByAvatarWeaponType" for test in tests)
+            and action.get("target", "Self") in ("", "Self")
+            and not modifier.get("duration")
+        ):
+            yield modifier, holders
+
+
+def plain_changes(modifier):
+    """What an effect changes without a condition, in the shape of a file's buff."""
+    found = []
+    for prop, value in (modifier.get("properties") or {}).items():
+        if (stat := buffs.stat(prop)) and not stat.endswith(("speed", "resist")) and value:
+            found.append({"stat": stat, "value": value})
+    for mixin in modifier.get("modifierMixins") or []:
+        tests = {test["$type"] for test in mixin.get("predicates") or []}
+        if mixin.get("$type") != "ModifyDamageMixin" or tests - {"ByEntityTypes"}:
+            continue
+        tags = mixin.get("attackTags") or []
+        limit = {
+            "attacks": buffs.attacks(tags),
+            "reactions": sorted({REACTIONS[tag] for tag in tags if tag in REACTIONS}),
+        }
+        if mixin.get("animEventNames") or tags and not any(limit.values()):
+            continue
+        for name, stat in buffs.BONUSES.items():
+            if value := mixin.get(name):
+                found.append({"stat": stat, "value": value, **{k: v for k, v in limit.items() if v}})
+    return [change for i, change in enumerate(found) if change not in found[:i]]
+
+
 class Formulas:
     def __init__(self, game):
         root = game.root / buffs.ABILITIES
-        self.abilities, self.files = {}, {}
-        for folder in FOLDERS:
-            for path in sorted((root / folder).rglob("*.json")):
-                rows = buffs.json.loads(path.read_text("utf-8"))
-                for entry in rows if isinstance(rows, list) else []:
-                    for ability in entry.values():
-                        name = isinstance(ability, dict) and ability.get("abilityName")
-                        if name and name not in self.abilities:
-                            self.abilities[name] = ability
-                            self.files[name] = path.name
+        self.abilities, self.files = self.read([root / folder for folder in FOLDERS])
+        self.worn, _ = self.read([root / WORN])
         self.open = {}
         for config in buffs.configs(game.root / buffs.TALENTS):
             for name, actions in config.items() if isinstance(config, dict) else ():
@@ -113,6 +165,19 @@ class Formulas:
         self.avatars = game.root / buffs.AVATARS
         self.read_setters()
         self.changes = {}
+
+    @staticmethod
+    def read(folders):
+        """The abilities by name, and the file of each."""
+        found, files = {}, {}
+        for path in (path for folder in folders for path in sorted(folder.rglob("*.json"))):
+            rows = buffs.json.loads(path.read_text("utf-8"))
+            for entry in rows if isinstance(rows, list) else []:
+                for ability in entry.values():
+                    name = isinstance(ability, dict) and ability.get("abilityName")
+                    if name and name not in found:
+                        found[name], files[name] = ability, path.name
+        return found, files
 
     def read_setters(self):
         """Who sets what: `local` by ability and name, `shared` by name."""
@@ -168,6 +233,7 @@ class Formulas:
     def hits(self, name):
         """The attacks of an ability, and whether some of them are left out."""
         found, left = [], False
+        steps = self.steps(self.abilities[name])
         for d in dicts(self.abilities[name]):
             p = d.get("attackProperty")
             if not isinstance(p, dict):
@@ -175,11 +241,68 @@ class Formulas:
             hit = self.hit(d.get("attackTag", ""), p)
             if hit is None:
                 continue
+            if step := steps.get(id(d)):
+                hit["step"] = step
             if p.get("ignoreAttackerProperty") or p.get("trueDamage") or not hit["formula"]:
                 left = True
             elif hit not in found:
                 found.append(hit)
         return found, left
+
+    def steps(self, ability):
+        """Stellar and Lunar hits have a tag without the step of the normal attack they stand for,
+        unlike the usual hit beside them."""
+        found = {}
+        for modifier in (ability.get("modifiers") or {}).values():
+            made = [d for d in dicts(modifier) if isinstance(d.get("attackProperty"), dict)]
+            steps = {self.kind(d.get("attackTag", "")).get("step") for d in made} - {None}
+            if len(steps) == 1:
+                step = steps.pop()
+                found |= {id(d): step for d in made if d["attackProperty"].get(DIRECT)}
+        return found
+
+    def always(self, config, rows):
+        """What a weapon or a set gives for good, by the numbers of each of its levels. Without an
+        amount for what the game sets during the fight."""
+        actions = self.open.get(config or "", [])
+        changes = {}
+        for action in actions:
+            if action.get("$type") == "ModifyAbility" and action.get("paramSpecial"):
+                change = [tokens(action.get(k)) for k in ("paramRatio", "paramDelta")]
+                changes[action.get("abilityName"), action["paramSpecial"]] = change
+
+        def value(name, formula, numbers):
+            specials = self.worn[name].get("abilitySpecials") or {}
+
+            def numbered(token):
+                return numbers[int(token.removeprefix("%")) - 1]
+
+            def param(token):
+                start = specials.get(token) or 0
+                if (name, token) in changes:
+                    ratio, delta = (f and work_out(f, numbered) for f in changes[name, token])
+                    return start * (1 + (ratio or 0)) + (delta or 0)
+                if not start:
+                    raise KeyError(token)
+                return start
+
+            try:
+                return round(work_out(tokens(formula), param), 6)
+            except KeyError:
+                return None
+
+        for name in (a["abilityName"] for a in actions if a.get("$type") == "AddAbility"):
+            found = []
+            for modifier, holders in lasting(self.worn.get(name) or {}):
+                holders = {"holders": holders} if holders else {}
+                found += [(change, holders) for change in plain_changes(modifier)]
+            levels = [
+                [{**c, "value": value(name, c["value"], numbers), **holders} for c, holders in found]
+                for numbers in rows
+            ]
+            if found:
+                return {"ability": name_hash(name), "levels": levels}
+        return None
 
     def hit(self, tag, p):
         direct = p.get(DIRECT) or {}

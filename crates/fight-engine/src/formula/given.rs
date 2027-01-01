@@ -1,0 +1,214 @@
+//! The buffs of a file, with what it does not tell: the effects of gear that never end, and what
+//! `rules.toml` adds.
+
+use std::collections::HashMap;
+
+use super::rules::{Given, RULES, Shared};
+use super::stats::Sheet;
+use crate::file::{Ability, Buff, Change, File, Member, What};
+use crate::tables::{Always, Tables};
+
+/// Steps that replace each other at once.
+const AT_ONCE: i64 = 100;
+const ALWAYS: i64 = i64::MIN;
+
+pub(super) fn buffs(
+    file: &File,
+    tables: &Tables,
+    sheets: &HashMap<&str, Sheet>,
+) -> Vec<(i64, Buff)> {
+    let mut all: Vec<_> = file
+        .events
+        .iter()
+        .filter_map(|event| match &event.what {
+            What::Buff(buff) => Some((event.t, buff.clone())),
+            _ => None,
+        })
+        .collect();
+    let mut more = Vec::new();
+    for member in &file.team {
+        let Some(sheet) = sheets.get(member.name.as_str()) else {
+            continue;
+        };
+        for (always, refinement) in worn(sheet, tables) {
+            more.extend(endless(always, refinement, sheet, tables, member));
+        }
+        for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
+            let to = file
+                .team
+                .iter()
+                .filter(|to| rule.team || to.name == member.name);
+            more.extend(to.map(|to| Buff {
+                from: Some(member.name.clone()),
+                to: to.name.clone(),
+                ability: Ability::numbered(rule.ability.hash()),
+                stats: rule.stats.clone(),
+                ..Buff::default()
+            }));
+        }
+    }
+    more.retain(|buff| {
+        let told = |(_, known): &(i64, Buff)| {
+            known.to == buff.to && known.ability.hash() == buff.ability.hash()
+        };
+        !all.iter().any(told)
+    });
+    all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
+    for (_, buff) in &mut all {
+        let from = buff.from.as_deref().and_then(|from| sheets.get(from));
+        add_unsaid(buff, from);
+    }
+    for rule in &RULES.shared {
+        share(&mut all, file, tables, sheets, rule);
+    }
+    all.sort_by_key(|(t, _)| *t);
+    all
+}
+
+fn applies(rule: &Given, sheet: &Sheet) -> bool {
+    let character = sheet.character;
+    rule.of == character.key
+        && character.constellation >= rule.constellation
+        && character.ascension >= rule.ascension
+}
+
+fn worn<'a>(sheet: &Sheet, tables: &'a Tables) -> Vec<(&'a Always, u32)> {
+    let weapon = tables.weapons.get(&sheet.weapon.key);
+    let weapon = weapon.and_then(|weapon| weapon.always.as_ref());
+    let mut found: Vec<_> = weapon
+        .map(|always| (always, sheet.weapon.refinement))
+        .into_iter()
+        .collect();
+    for (set, effects) in &tables.set_effects {
+        let active = effects
+            .iter()
+            .filter(|(pieces, _)| sheet.wears(set, **pieces));
+        found.extend(active.map(|(_, always)| (always, 1)));
+    }
+    found
+}
+
+fn endless(
+    always: &Always,
+    refinement: u32,
+    sheet: &Sheet,
+    tables: &Tables,
+    member: &Member,
+) -> Option<Buff> {
+    let level = (refinement as usize).checked_sub(1)?;
+    let kind = &tables.weapons.get(&sheet.weapon.key)?.kind;
+    let stats = always.levels.get(level)?.iter();
+    let stats = stats.filter(|worn| worn.holders.is_empty() || worn.holders.contains(kind));
+    Some(Buff {
+        from: Some(member.name.clone()),
+        to: member.name.clone(),
+        ability: Ability::numbered(always.ability),
+        stats: stats.map(|worn| worn.change.clone()).collect(),
+        ..Buff::default()
+    })
+}
+
+fn add_unsaid(buff: &mut Buff, from: Option<&Sheet>) {
+    for rule in RULES.unsaid.iter().filter(|r| r.ability.is(&buff.ability)) {
+        let level = from.and_then(|from| (from.weapon.refinement as usize).checked_sub(1));
+        if !buff.stats.iter().any(|change| change.stat == rule.stat) {
+            buff.stats.push(Change {
+                stat: rule.stat.clone(),
+                value: level.and_then(|level| rule.values.get(level).copied()),
+                attacks: Vec::new(),
+                elements: Vec::new(),
+                reactions: rule.reactions.clone(),
+            });
+        }
+    }
+}
+
+/// Fills what the giver keeps of an effect shared by the team, told for the others only.
+fn share(
+    all: &mut Vec<(i64, Buff)>,
+    file: &File,
+    tables: &Tables,
+    sheets: &HashMap<&str, Sheet>,
+    rule: &Shared,
+) {
+    let giver = file.team.iter().find(|m| m.key.as_ref() == Some(&rule.of));
+    let Some(giver) = giver.filter(|giver| {
+        let sheet = sheets.get(giver.name.as_str());
+        file.team.len() == 4 && sheet.is_some_and(|s| s.character.constellation < rule.before)
+    }) else {
+        return;
+    };
+    let Some(sealed) = sealed(all, &giver.name, rule) else {
+        return;
+    };
+    let brings = |member: &Member| {
+        let kind = member
+            .key
+            .as_ref()
+            .and_then(|key| tables.characters.get(key));
+        let element = kind.and_then(|kind| kind.element.as_ref());
+        rule.elements.is_empty() || element.is_some_and(|e| rule.elements.contains(e))
+    };
+    let own = if brings(giver) { rule.each } else { 0.0 };
+    let whole = file.team.iter().filter(|m| brings(m)).count() as f64 * rule.each;
+    let (kept, others): (Vec<_>, Vec<_>) =
+        std::mem::take(all).into_iter().partition(|(_, buff)| {
+            let untold = |change: &Change| change.stat == rule.stat && change.value.is_none();
+            !(buff.to == giver.name
+                && rule.ability.is(&buff.ability)
+                && buff.stats.iter().any(untold))
+        });
+    *all = kept;
+    for (from, buff) in others {
+        let until = buff.until.unwrap_or(i64::MAX);
+        let inside = sealed.iter().flat_map(|(start, end)| [*start, *end]);
+        let mut cuts: Vec<_> = inside.filter(|t| (from + 1..until).contains(t)).collect();
+        cuts.insert(0, from);
+        cuts.push(until);
+        for pair in cuts.windows(2) {
+            let mut part = buff.clone();
+            let alone = sealed.iter().any(|s| (s.0..s.1).contains(&pair[0]));
+            part.until = Some(pair[1]);
+            for change in part.stats.iter_mut().filter(|c| c.stat == rule.stat) {
+                change.value = Some(if alone { whole } else { own });
+            }
+            all.push((pair[0], part));
+        }
+    }
+}
+
+/// When the giver alone has it all. The amounts of the others rise one after the other just
+/// before, and fall just after. `None` for what was not seen yet.
+fn sealed(all: &[(i64, Buff)], giver: &str, rule: &Shared) -> Option<Vec<(i64, i64)>> {
+    let mut groups: Vec<(i64, f64, f64)> = Vec::new();
+    for (t, buff) in all {
+        if buff.to == giver
+            || buff.from.as_deref() != Some(giver)
+            || !rule.told_by.is(&buff.ability)
+        {
+            continue;
+        }
+        let amount = buff.stats.first()?.value?;
+        // Lasting, it is the giver who is away, with the usual amount.
+        if amount <= rule.usual || buff.until.is_none_or(|until| until - t > AT_ONCE) {
+            continue;
+        }
+        match groups.last_mut().filter(|(last, ..)| t - *last <= AT_ONCE) {
+            Some(group) => (group.0, group.2) = (*t, amount),
+            None => groups.push((*t, amount, amount)),
+        }
+    }
+    let mut found = Vec::new();
+    let mut start = None;
+    for (t, first, last) in groups {
+        if last > first && start.is_none() {
+            start = Some(t);
+        } else if last < first {
+            found.push((start.take().unwrap_or(i64::MIN), t));
+        } else {
+            return None;
+        }
+    }
+    found.extend(start.map(|start| (start, i64::MAX)));
+    Some(found)
+}

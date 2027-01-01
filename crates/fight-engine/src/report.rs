@@ -1,5 +1,6 @@
 //! What the checks found.
 
+use std::collections::BTreeMap;
 use std::fmt;
 
 use serde::Serialize;
@@ -42,6 +43,28 @@ pub enum Topic {
     Formula,
 }
 
+/// What keeps the damage of a hit from being worked out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Reason {
+    /// The file has no gear for this character.
+    Gear,
+    /// The Traveler, or a character that the tables do not have.
+    Character,
+    /// Melt, Vaporize and the other reactions that raise a hit, or damage that the reaction deals.
+    Reaction,
+    /// The tables have no formula for it.
+    Attack,
+    /// Less DEF, or an enemy without its level or resistances.
+    Enemy,
+    /// A buff without its amount.
+    Amount,
+    /// Too many amounts are possible, or none of those of a guess fits.
+    Guess,
+    /// It does not add up, but too little of the character's damage does for that to be telling.
+    Mismatch,
+}
+
 #[derive(Debug, Serialize)]
 pub struct Check {
     pub topic: Topic,
@@ -50,6 +73,9 @@ pub struct Check {
     pub inferred: usize,
     /// What the file does not say enough about. It is not suspicious.
     pub unchecked: usize,
+    /// Why, for the damage.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub reasons: BTreeMap<Reason, usize>,
     pub findings: Vec<Finding>,
 }
 
@@ -60,8 +86,14 @@ impl Check {
             confirmed: 0,
             inferred: 0,
             unchecked: 0,
+            reasons: BTreeMap::new(),
             findings: Vec::new(),
         }
+    }
+
+    pub(crate) fn leave_out(&mut self, reason: Reason) {
+        self.unchecked += 1;
+        *self.reasons.entry(reason).or_default() += 1;
     }
 
     /// Confirmed, unless there is a problem.

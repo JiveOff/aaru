@@ -43,6 +43,10 @@ pub(super) struct Recipe<'a> {
     pub crit_damage: f64,
     /// When the stats were read.
     pub at: i64,
+    /// The usual moment for that hit.
+    pub usual: bool,
+    /// The buffs on the hit too.
+    pub kept: bool,
     /// Nothing in it is a guess.
     pub sure: bool,
 }
@@ -125,7 +129,7 @@ impl<'a> Member<'a> {
                 found.extend(effect.attacks.iter().map(|attack| (hash, attack)));
             }
         }
-        if found.is_empty() && whole {
+        if found.is_empty() {
             let animated = self.kind.animated.iter();
             found.extend(animated.filter_map(|attack| Some((attack.ability?, attack))));
         }
@@ -137,6 +141,25 @@ impl<'a> Member<'a> {
                         || attack.step == strike.step)
             })
         });
+        // The normal attacks that a skill changes.
+        let count = found.len();
+        if let Some(near) = strike.near.filter(|_| strike.action.is_none()) {
+            let here = |attack: &Attack| attack.step == Some(near);
+            if found.iter().any(|(_, attack)| here(attack)) {
+                found.retain(|(_, attack)| attack.step.is_none() || here(attack));
+            }
+        }
+        // Only one of these reactions can have its field at a time.
+        let fielded = |attack: &Attack| {
+            let direct = attack.direct.as_deref()?;
+            let name = strike.blow.from.as_deref()?;
+            self.scene
+                .latest(&format!("{direct}_multiplier"), name, strike.t)
+        };
+        if found.iter().any(|(_, attack)| fielded(attack).is_some()) {
+            found.retain(|(_, attack)| attack.direct.is_none() || fielded(attack).is_some());
+        }
+        whole &= found.len() == count;
         let same = |attack: &Attack| attack.element == blow.element;
         if found.iter().any(|(_, attack)| same(attack)) {
             found.retain(|(_, attack)| same(attack));
@@ -153,6 +176,12 @@ impl<'a> Member<'a> {
         (found, whole)
     }
 
+    /// Whether the tables have an attack that the hit can be.
+    pub fn knows(&self, place: usize) -> bool {
+        let strike = self.scene.strikes.get(place);
+        strike.is_some_and(|strike| !self.attacks(strike).0.is_empty())
+    }
+
     /// Every way to work out a hit, the surest first. `false` if there can be others.
     pub fn recipes(&self, place: usize) -> (Vec<Recipe<'a>>, bool) {
         let Some(strike) = self.scene.strikes.get(place) else {
@@ -162,12 +191,15 @@ impl<'a> Member<'a> {
         let steps = attacks.iter().map(|(_, attack)| attack.step);
         // Any attack of the character would do.
         let untold = strike.action.is_none() && steps.collect::<HashSet<_>>().len() > 1;
-        let launched = RULES.launched.iter().filter(|rule| {
+        let rule = RULES.launched.iter().find(|rule| {
             rule.of == self.key && rule.abilities.iter().any(|a| a.is(&strike.blow.ability))
         });
-        let launched = launched
-            .map(|rule| self.launch(rule, strike.t).unwrap_or(strike.t))
-            .next();
+        let launched = rule.map(|rule| (self.launch(rule, strike.t), rule.all));
+        let (launched, kept) = match launched {
+            Some((None, true)) => return (Vec::new(), false),
+            Some((at, kept)) => (Some(at.unwrap_or(strike.t)), kept),
+            None => (None, false),
+        };
         let mut moments = vec![launched.unwrap_or(strike.t)];
         if launched.is_none() {
             moments.extend(self.scene.changes(self.name, strike.t - KEPT, strike.t));
@@ -199,6 +231,8 @@ impl<'a> Member<'a> {
                                 bonus,
                                 crit_damage,
                                 at,
+                                usual: index == 0,
+                                kept,
                                 sure: index == 0 && sure && !untold,
                             });
                         }
@@ -314,7 +348,7 @@ impl<'a> Member<'a> {
             let landed = self.scene.strikes.iter().find(lands);
             Some(match landed.filter(|_| rule.landed && !pressed) {
                 Some(strike) => strike.t,
-                None => event.t + i64::from(pressed || rule.landed),
+                None => event.t + rule.wait + i64::from(pressed || rule.landed),
             })
         })
     }
@@ -431,7 +465,6 @@ impl<'a> Member<'a> {
         }
         let raises = |reactions: &[String]| reactions.iter().any(|known| known == reaction);
         let mut base = 1.0;
-        let mut factor = 1.0;
         for member in &self.scene.file.team {
             let sheet = self.scene.sheet(&member.name)?;
             let key = sheet.character.key.as_str();
@@ -445,17 +478,9 @@ impl<'a> Member<'a> {
                     };
                 }
             }
-            for rule in RULES
-                .elevation
-                .iter()
-                .filter(|rule| raises(&rule.reactions))
-            {
-                if rule.of == key && sheet.character.constellation >= rule.constellation {
-                    factor *= rule.factor;
-                }
-            }
         }
-        Some(base * factor)
+        let elevation = format!("{reaction}_elevation");
+        Some(base * (1.0 + self.scene.plain(&elevation, self.name, t)?))
     }
 }
 

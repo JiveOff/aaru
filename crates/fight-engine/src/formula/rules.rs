@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::file::{Ability, hash};
+use crate::file::{Ability, Change, hash};
 use crate::tables::Token;
 
 pub(super) static RULES: LazyLock<Rules> =
@@ -19,8 +19,10 @@ pub(super) struct Rules {
     pub replaced: Vec<Named>,
     pub follows: Vec<Follows>,
     pub untold: Vec<Untold>,
+    pub given: Vec<Given>,
+    pub unsaid: Vec<Unsaid>,
+    pub shared: Vec<Shared>,
     pub base: Vec<Base>,
-    pub elevation: Vec<Elevation>,
     pub raised: Vec<Raised>,
     pub launched: Vec<Launched>,
     pub allies: Vec<Allies>,
@@ -41,7 +43,7 @@ impl Named {
         ability.hash() == Some(self.hash())
     }
 
-    fn hash(&self) -> u64 {
+    pub fn hash(&self) -> u64 {
         match self {
             Self::Name(name) => hash(name),
             Self::Hash(hash) => *hash,
@@ -55,6 +57,7 @@ pub(super) struct Follows {
     pub ability: Named,
     pub stat: String,
     pub ratio: f64,
+    pub most: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,13 +77,48 @@ pub(super) struct Base {
     pub most: f64,
 }
 
+/// An effect that never ends, used when the file does not have it.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Elevation {
+pub(super) struct Given {
     pub of: String,
+    #[serde(default)]
     pub constellation: u32,
+    #[serde(default)]
+    pub ascension: u32,
+    pub ability: Named,
+    /// To everyone, or only to who gives it.
+    #[serde(default)]
+    pub team: bool,
+    pub stats: Vec<Change>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Unsaid {
+    pub ability: Named,
+    pub stat: String,
     pub reactions: Vec<String>,
-    pub factor: f64,
+    /// By refinement.
+    pub values: Vec<f64>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Shared {
+    pub of: String,
+    pub ability: Named,
+    pub stat: String,
+    /// What each member brings.
+    pub each: f64,
+    /// Those who bring it, if not everyone.
+    #[serde(default)]
+    pub elements: Vec<String>,
+    /// The constellation that changes it.
+    pub before: u32,
+    /// The effect that tells who has it, and its amount when everyone does.
+    pub told_by: Named,
+    pub usual: f64,
 }
 
 #[derive(Debug, Deserialize)]
@@ -100,6 +138,12 @@ pub(super) struct Launched {
     pub after: Vec<String>,
     #[serde(default)]
     pub landed: bool,
+    /// Keeps the buffs too, and never uses the stats of the hit.
+    #[serde(default)]
+    pub all: bool,
+    /// From the press to the launch.
+    #[serde(default)]
+    pub wait: i64,
     pub within: i64,
 }
 
