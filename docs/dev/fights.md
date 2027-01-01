@@ -326,7 +326,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   that revives. It is shown as "Other".
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
   stage.
-- Not known: who made a particle, other reasons than those listed. Mavuika
+- Who makes a particle is in `[particle]`, one of the combat actions, kept in
+  `Fight::particles`: the character, the effect and the place. The object appears at that
+  place up to 47 ms later. An enemy's drop has no such action, but its object names the
+  enemy. Checked on 2027-01-01 on the same DPS test: 14 particles by characters, 6 drops,
+  and every pickup leads to one of these 20, 0 to 20 ms before its object goes away.
+  Only solo: nothing recorded in co-op.
+- The shields of the team are not read: a hit that a character takes says nothing of them yet.
+- Not known: other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without

@@ -15,7 +15,7 @@ pub use self::hit::{Applied, Cast, Element, Hit, Move, Source, Triggered};
 pub use self::motion::{Count, Distance, Gait, Motion, Position, Stop, Timer};
 use self::tally::shares;
 pub use self::tally::{Share, Tally};
-pub use self::vital::{Cause, Gauge, Special, Vital};
+pub use self::vital::{Cause, Gauge, Particle, Special, Vital};
 use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
 use crate::combat::buffs::Buff;
@@ -118,6 +118,8 @@ pub struct Fight {
     pub bonds: Vec<Vital>,
     /// Empty for the fights saved before this was kept.
     pub heals: Vec<Heal>,
+    /// Empty for the fights saved before this was kept.
+    pub particles: Vec<Particle>,
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
     pub gear: Option<Roster>,
@@ -188,6 +190,7 @@ impl Fight {
             vitals: self.vitals.clone(),
             bonds: self.bonds.clone(),
             heals: self.heals.clone(),
+            particles: self.particles.clone(),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -247,6 +250,8 @@ impl Fight {
         self.bonds.retain(|v| v.at < at);
         next.heals.retain(|h| h.at >= at);
         self.heals.retain(|h| h.at < at);
+        next.particles.retain(|p| p.at >= at);
+        self.particles.retain(|p| p.at < at);
         self.casts.retain(|c| c.at < at);
         self.motions.retain(|m| m.at < at);
         self.distances.retain(|d| d.at < at);

@@ -83,6 +83,8 @@ impl Combat {
             if kind == Some(p.effect.kind) {
                 self.buff(at, target, entry, data);
                 self.effect_step(at, target, entry, data);
+            } else if kind == Some(p.particle.made) {
+                self.makes_energy(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
                 self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);

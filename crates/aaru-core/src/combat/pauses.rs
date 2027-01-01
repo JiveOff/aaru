@@ -99,6 +99,10 @@ impl Fight {
         let told = fight.fps.iter_mut().chain(&mut fight.pings);
         told.for_each(|(at, _)| sooner(at));
         fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
+        for particle in &mut fight.particles {
+            sooner(&mut particle.at);
+            particle.taken.iter_mut().for_each(sooner);
+        }
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);
             buff.end.iter_mut().for_each(sooner);

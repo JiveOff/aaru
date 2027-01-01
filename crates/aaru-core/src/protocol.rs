@@ -152,6 +152,7 @@ pub struct Protocol {
     pub seelie: Seelie,
     pub rocks: Rocks,
     pub disappear: Disappear,
+    pub particle: Particle,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub first_effects: FirstEffects,
@@ -589,6 +590,16 @@ pub struct Disappear {
     pub entities: u32,
     pub reason: u32,
     pub taken: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Particle {
+    pub made: u64,
+    pub position: u32,
+    pub ball: u32,
+    pub info: u32,
+    pub item: u32,
 }
 
 #[derive(Debug, Deserialize)]

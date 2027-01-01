@@ -7,7 +7,9 @@ use serde_json::{Value, json};
 use super::element;
 use super::event::{Change, Event, Level, Refs, point};
 use crate::combat::reactions::Reaction;
-use crate::combat::{Cause, Element, Fight, Gait, Gauge, OPENING_MS, Timer, buffs};
+use crate::combat::{
+    Cause, Element, Fight, Gait, Gauge, OPENING_MS, Particle, Source, Timer, buffs, origins,
+};
 
 /// The server tells the HP left this soon after a hit.
 const LAST_HP_MS: i64 = 1_000;
@@ -60,6 +62,7 @@ pub(super) fn state_events(
             max: vital.max.map(round),
             change: vital.change.map(round),
             cause: cause.map(|(cause, _)| cause),
+            from: vital.maker.and_then(|maker| refs.target(maker)),
             element: cause.and_then(|(_, element)| element),
         };
         let event = match vital.gauge {
@@ -70,6 +73,7 @@ pub(super) fn state_events(
         };
         add(vital.at, event);
     }
+    support_events(fight, refs, start, end, add);
     for (at, value) in fight.fps.iter().copied().filter(|(at, _)| *at <= end) {
         add(
             at,
@@ -127,6 +131,46 @@ pub(super) fn positions(
             let at = point(position.here);
             add(position.at, Event::Position { of, at });
         }
+    }
+}
+
+/// What the characters do for each other: healing and energy.
+fn support_events(
+    fight: &Fight,
+    refs: &mut Refs,
+    start: i64,
+    end: i64,
+    add: &mut impl FnMut(i64, Event),
+) {
+    let round = |value: f32| (f64::from(value) * 100.0).round() / 100.0;
+    for heal in fight.heals.iter().filter(|h| h.at <= end + LAST_HP_MS) {
+        if let Some(to) = refs.target(heal.target) {
+            let event = Event::Heal {
+                from: refs.character(heal.source),
+                to,
+                amount: round(heal.amount),
+                gained: round(heal.gained),
+                food: heal.food,
+            };
+            add(heal.at, event);
+        }
+    }
+    let there = |p: &&Particle| p.at <= end + LAST_HP_MS;
+    for particle in fight.particles.iter().filter(there) {
+        let (cause, element) = cause_fields(particle.what);
+        let ability = particle.ability.and_then(origins::name);
+        let event = Event::Particle {
+            until: particle.taken.map(|at| at - start),
+            from: match particle.source {
+                Source::Monster(_) => particle.maker.and_then(|id| refs.target(id)),
+                source => refs.character(source),
+            },
+            element,
+            orb: cause == "orb",
+            ability,
+            ability_hash: particle.ability.filter(|_| ability.is_none()),
+        };
+        add(particle.at, event);
     }
 }
 

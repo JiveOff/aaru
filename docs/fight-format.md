@@ -153,6 +153,7 @@ an aura from before the writer saw the enemy can be missing.
 | `change` | no | What was gained, or lost if negative. Missing if the game does not say |
 | `cause` | no | Why, see below |
 | `element` | no | For a particle or an orb: an element of `hit`, or `clear` for those without one |
+| `from` | no | For a particle or an orb: `ref` of the character who made it, or of the enemy that dropped it. Missing if it is not known |
 
 One event with the amount at the start of the fight, or at the first hit on an enemy, then
 one for each change. An enemy at 0 is dead. These are the server's amounts: they come a
@@ -186,6 +187,34 @@ particle was worth when it filled the gauge. That is how to find energy that was
 
 HP that changes without a `change` comes with a new maximum, or from a cause that the game
 did not tell. The damage of a hit is in its `hit`.
+
+### `heal`: a character was healed
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who heals, also through something they placed, `"ally"`, or `null` if it is nobody's or if the game does not say |
+| `to` | yes | `ref` of the character |
+| `amount` | yes | HP given, whether or not there was room for them |
+| `gained` | yes | HP really gained, 0 at full HP |
+| `food` | no | `true` for food |
+
+The same HP are also in an `hp` event with `healing` as its `cause`, at about the same `t`: do
+not add both. `amount` minus `gained` is what was lost, or what the character makes something
+else of, such as Arlecchino. A file without any may come from a writer that does not record
+them.
+
+### `particle`: energy to pick up appeared
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who made it, also through something they placed, or of the enemy that dropped it, `"ally"`, or `null` if the game does not say |
+| `element` | yes | An element of `hit`, or `clear` |
+| `orb` | no | `true` for an orb, worth three particles |
+| `until` | no | When it was picked up, counted like `t`. Missing if it was not, or not before the end of the fight |
+| `ability`, `ability_hash` | no | The effect that made it, as in `hit`: a talent, or a weapon such as those of the Favonius series |
+
+One event for each particle or orb. What it gave is in the `energy` events, which have the same
+`from`. A file without any may come from a writer that does not record them.
 
 ### `buff`: an effect changed stats
 
@@ -320,8 +349,7 @@ A file is made to be shared. Writers:
 
 ## Not covered yet
 
-Who healed whom, who made a particle, and the shields of the team. These can be added
-without changing `version`.
+The shields of the team. They can be added without changing `version`.
 
 ## License
 

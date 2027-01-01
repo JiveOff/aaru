@@ -425,5 +425,13 @@ message Event {
   // position, with of: the two axes of the ground around the height
   repeated double at = 36;
 
-  // application uses from, to and element; swap uses to
+  // heal, with from and to
+  optional double amount = 40;
+  optional double gained = 41;
+  optional bool food = 42;
+
+  // particle, with from, until, element, ability and ability_hash
+  optional bool orb = 43;
+
+  // application uses from, to and element; swap uses to; energy uses from
 }
