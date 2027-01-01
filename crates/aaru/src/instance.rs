@@ -52,7 +52,7 @@ mod system {
         CreateEventW, EVENT_MODIFY_STATE, OpenEventW, SetEvent, WaitForSingleObject,
     };
 
-    use crate::settings;
+    use crate::folders;
     use crate::tray::Asked;
 
     pub struct Claim {
@@ -73,7 +73,7 @@ mod system {
     fn name() -> Result<String> {
         // Another folder of data is another Aaru, as in tests.
         let mut folder = DefaultHasher::new();
-        settings::file("")
+        folders::config("")
             .context("no user folder")?
             .hash(&mut folder);
         Ok(format!("Local\\Aaru-{:016x}", folder.finish()))
@@ -165,7 +165,7 @@ mod system {
 
     use anyhow::{Context as _, Result};
 
-    use crate::settings;
+    use crate::folders;
     use crate::tray::Asked;
 
     const QUIT: &[u8] = b"quit";
@@ -176,11 +176,11 @@ mod system {
     }
 
     pub fn claim() -> Result<Option<Claim>> {
-        at(settings::file("aaru.sock").context("no user folder")?)
+        at(folders::socket().context("no user folder")?)
     }
 
     pub fn ask_to_quit() -> bool {
-        settings::file("aaru.sock").is_some_and(|path| ask_to_quit_at(&path))
+        folders::socket().is_some_and(|path| ask_to_quit_at(&path))
     }
 
     pub(super) fn ask_to_quit_at(path: &Path) -> bool {

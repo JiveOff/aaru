@@ -62,15 +62,16 @@ fn fight(at: i64) -> Summary {
 fn the_first_launch_is_the_one_without_any_data() {
     let user = std::env::temp_dir().join(format!("aaru-first-{}", std::process::id()));
     let _ = fs::remove_dir_all(&user);
-    assert!(nothing_saved(&user));
+    let nothing_saved = || nothing_saved(&user.join(settings::FILE), &user);
+    assert!(nothing_saved());
     // The images are there from the first minute, and are not the player's.
     fs::create_dir_all(user.join("images")).unwrap();
-    assert!(nothing_saved(&user));
+    assert!(nothing_saved());
     for name in [settings::FILE, "123/characters.json", HISTORY] {
         let path = user.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
         fs::write(&path, "").unwrap();
-        assert!(!nothing_saved(&user), "{name}");
+        assert!(!nothing_saved(), "{name}");
         fs::remove_file(path).unwrap();
     }
     fs::remove_dir_all(&user).unwrap();

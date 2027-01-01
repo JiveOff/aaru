@@ -18,7 +18,7 @@ use serde::de::DeserializeOwned;
 use super::{ACCOUNT, ALERTS, ALL, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
 use crate::alerts::{Alert, Said};
 use crate::engine::KEPT_HISTORY;
-use crate::settings;
+use crate::{folders, settings};
 
 /// End of the name of a folder that is being deleted.
 const DELETED: &str = ".deleted";
@@ -33,7 +33,7 @@ pub struct Saved {
 
 /// A file of this account; see `Saved::uid`.
 pub fn file(uid: Option<u64>, name: &str) -> Option<PathBuf> {
-    settings::file(&within(uid, name))
+    Some(folders::accounts()?.join(within(uid, name)))
 }
 
 fn within(uid: Option<u64>, name: &str) -> String {
@@ -195,11 +195,12 @@ pub(super) fn delete_set_aside(folder: &Path) {
 
 /// Nothing was ever saved here: neither settings nor an account.
 pub fn first_launch() -> bool {
-    folder().is_some_and(|folder| nothing_saved(&folder))
+    let paths = folders::config(settings::FILE).zip(folder());
+    paths.is_some_and(|(settings, accounts)| nothing_saved(&settings, &accounts))
 }
 
-pub(super) fn nothing_saved(folder: &Path) -> bool {
-    !folder.join(settings::FILE).exists() && list(folder).is_empty()
+pub(super) fn nothing_saved(settings: &Path, accounts: &Path) -> bool {
+    !settings.exists() && list(accounts).is_empty()
 }
 
 pub(super) fn list(folder: &Path) -> Vec<Saved> {
@@ -246,5 +247,5 @@ pub(super) fn adopt(folder: &Path, uid: u64, nickname: Option<&str>, roster: &Ro
 }
 
 pub(super) fn folder() -> Option<PathBuf> {
-    Some(settings::file(ACCOUNT)?.parent()?.to_owned())
+    folders::accounts()
 }

@@ -13,7 +13,7 @@ use aaru_core::map::tracker::Shown;
 use anyhow::Result;
 
 use crate::engine::{Model, lock};
-use crate::{assets, settings};
+use crate::{assets, folders};
 
 const FILE: &str = "stages.json";
 
@@ -27,7 +27,7 @@ pub struct Stages {
 
 impl Stages {
     pub fn load(&mut self) {
-        let saved = settings::file(FILE).and_then(|path| fs::read(path).ok());
+        let saved = folders::data(FILE).and_then(|path| fs::read(path).ok());
         let names = saved.and_then(|saved| serde_json::from_slice(&saved).ok());
         self.names = names.unwrap_or_default();
     }
@@ -43,7 +43,7 @@ impl Stages {
     }
 
     fn save(&self) -> Result<()> {
-        if let Some(path) = settings::file(FILE) {
+        if let Some(path) = folders::data(FILE) {
             fs::write(path, serde_json::to_vec(&self.names)?)?;
         }
         Ok(())

@@ -30,7 +30,7 @@ use serde_json::{Value, json};
 use self::events::{Follower, Gains, Numbers, Words};
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
-use crate::{accounts, settings};
+use crate::{accounts, folders};
 
 /// Its name among the secrets kept by the system.
 const MASTER: &str = "tools-identity";
@@ -116,7 +116,7 @@ impl Tools {
 
 /// The secret behind what Aaru proves to tools, made the first time that it is needed.
 fn master() -> Option<Master> {
-    let folder = settings::file("")?;
+    let folder = folders::data("")?;
     let kept = secret::read(MASTER, &folder).and_then(|text| Master::from_text(&text).ok());
     kept.or_else(|| {
         let made = Master::new().and_then(|master| {
@@ -220,7 +220,10 @@ impl Running {
 pub fn open(model: &Mutex<Model>) {
     let mut model = lock(model);
     if model.persistent {
-        model.tools.access = Arc::new(Access::open(settings::file("tools.toml"), Box::new(master)));
+        model.tools.access = Arc::new(Access::open(
+            folders::config("tools.toml"),
+            Box::new(master),
+        ));
     }
 }
 

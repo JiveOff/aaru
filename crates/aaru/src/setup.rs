@@ -25,7 +25,7 @@ use aaru_core::online::updates;
 use anyhow::{Context as _, Result, ensure};
 
 use crate::view::OFFICIAL;
-use crate::{accounts, instance, restart, settings};
+use crate::{accounts, folders, instance, restart};
 
 /// Whether Aaru can install itself on this system.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
@@ -242,7 +242,7 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
 
 pub fn images() -> Option<PathBuf> {
     if place() == Place::Anywhere {
-        return settings::file(IMAGES);
+        return folders::cache(IMAGES);
     }
     Some(restart::program().ok()?.parent()?.join(IMAGES))
 }
@@ -258,7 +258,7 @@ pub fn follow_images() {
 
 /// Nothing is lost if it fails: images are downloaded again.
 fn take_images(folder: &Path) {
-    let Some(before) = settings::file(IMAGES).filter(|before| before.is_dir()) else {
+    let Some(before) = folders::cache(IMAGES).filter(|before| before.is_dir()) else {
         return;
     };
     if let Err(e) = move_images(&before, &folder.join(IMAGES)) {
@@ -382,7 +382,7 @@ pub fn uninstall(data: bool) -> Result<()> {
         return Ok(());
     }
     let program = restart::program()?;
-    let data = settings::file("").filter(|folder| data && folder.exists());
+    let data = folders::config("").filter(|folder| data && folder.exists());
     close(program, data.is_some())?;
     if let Some(data) = &data {
         crate::teyvat::forget_secrets(data)?;
@@ -443,7 +443,7 @@ pub fn follow_update() {
 
 /// Whether the player chose to use this very program without installing it.
 fn kept_as_is(program: &Path) -> bool {
-    let known = settings::file(KEPT_AS_IS).and_then(|file| fs::read_to_string(file).ok());
+    let known = folders::state(KEPT_AS_IS).and_then(|file| fs::read_to_string(file).ok());
     known.is_some_and(|known| Some(known.as_str()) == program.to_str())
 }
 
@@ -455,7 +455,7 @@ pub fn keep_as_is() -> Result<()> {
     let program = restart::program()?
         .to_str()
         .context("the path is not in Unicode")?;
-    let file = settings::file(KEPT_AS_IS).context("user folder not found")?;
+    let file = folders::state(KEPT_AS_IS).context("user folder not found")?;
     fs::create_dir_all(file.parent().context("no folder")?)?;
     fs::write(&file, program).with_context(|| file.display().to_string())
 }
