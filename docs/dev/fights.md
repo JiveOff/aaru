@@ -347,8 +347,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   200 ms, the hit is tried with and without, and can only be `inferred`.
 - What the game sets during the fight (`values`) is not in the file: each value of its list is
   tried. A hit that fits with one of them, or with the stats of up to 1.5 s before or of the last
-  skill or burst (0.2 s before, for an attack of the character itself), within 0.1%, is `inferred`, apart from `confirmed`. With more than 16
-  different amounts, it is not checked: one would fit by chance.
+  skill or burst (0.2 s before, for an attack of the character itself), within 0.02%, is
+  `inferred`, apart from `confirmed`. With more than 16 different amounts, it is not checked: one
+  would fit by chance.
 - `rules.toml` has what is in neither the data nor the file, with the same few shapes for
   everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
   press, effects that older files leave out. A new character normally needs nothing there.
@@ -449,11 +450,15 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   fights, or the rules are wrong: the hits count as not checked. So a file with every hit raised
   shows nothing confirmed, and no finding. The same goes with a teammate of `unread`, whose
   buffs Aaru does not read in full.
-- A hit within 0.5% of the only amount it can have is confirmed. GOOD rounds the substats: 0.041%
-  at most was seen, 0.3% is the worst case. When the data does not tell which attack of an ability
-  it is, the hit can only be `inferred`, within 0.1%: with two amounts 1.2 times apart, damage
-  raised or lowered by that much would be confirmed. It still counts as one without a guess for
-  the findings.
+- GOOD rounds the substats, so they are first brought back to what their rolls give
+  (`before_rounding()`): 33 Elemental Mastery is 32.64. Before that, hits were 0.02% off in the
+  middle, and up to 0.1% with Melt or Vaporize and little Elemental Mastery. Now half of them are
+  within 0.002%, and 99 in 100 within 0.01%.
+- A hit within 0.05% of the only amount it can have is confirmed. When the data does not tell
+  which attack of an ability it is, the hit can only be `inferred`, within 0.02%: with two
+  amounts 1.2 times apart, damage raised or lowered by that much would be confirmed. It still
+  counts as one without a guess for the findings. Damage without decimals, as read on the screen,
+  is cut: up to 1 more is accepted.
 - A bonus for an element is one of the character's stats, and goes with them: an attack that
   keeps the stats of its launch keeps it. So do the few effects whose damage bonus is a property
   in the game's data (`damage_stats`), and the Elemental Mastery of Melt and Vaporize. The other

@@ -1308,3 +1308,21 @@ fn what_comes_after_the_press_does_not_raise_the_burst() {
     let check = formula(&fight(events));
     assert_eq!((check.inferred, check.unchecked), (1, 1));
 }
+
+#[test]
+fn substats_are_those_of_the_rolls_and_not_the_rounded_ones() {
+    let (tables, hit) = with_skill("cryo");
+    let check = |mastery: f64, damage: f64| {
+        let mut melted = hit(100, damage);
+        melted["reaction"] = json!("melt");
+        let mut file = fight(vec![melted]);
+        let worn = &mut file["build"]["artifacts"][1]["substats"];
+        *worn = json!([{ "key": "eleMas", "value": mastery }]);
+        formula_with(&file, &tables).confirmed
+    };
+    let melt = |em: f64| 230.0 * 2.0 / 2.0 * 0.9 * 1.5 * (1.0 + 2.78 * em / (em + 1400.0));
+    // Two rolls of 16.32.
+    assert_eq!((check(33.0, melt(32.64)), check(33.0, melt(33.0))), (1, 0));
+    // Written in full.
+    assert_eq!(check(33.1, melt(33.1)), 1);
+}

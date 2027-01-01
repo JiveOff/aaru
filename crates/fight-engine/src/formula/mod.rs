@@ -22,10 +22,10 @@ use member::{Member, Recipe};
 use rules::RULES;
 use scene::{Given, Scene, Strike};
 
-/// The substats of a GOOD object are rounded: 0.3% in the worst case.
-const TOLERANCE: f64 = 0.005;
-/// When part of the formula is a guess among a few values: 0.04% is the most that was seen.
-const GUESSED: f64 = 0.001;
+/// Real hits are within 0.01% of their amount, once the substats are those of their rolls.
+const TOLERANCE: f64 = 0.0005;
+/// When part of the formula is a guess among a few values.
+const GUESSED: f64 = 0.0002;
 /// With more different amounts than that, one would fit by chance.
 const MOST_GUESSES: usize = 16;
 /// Share of a character's hits that must be right before the others say something. Below it,

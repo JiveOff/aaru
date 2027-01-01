@@ -28,7 +28,7 @@
     {"key": "StarcallersWatch", "level": 90, "ascension": 6, "refinement": 1, "location": "Nahida"}
    ],
    "artifacts": [
-    {"setKey": "DeepwoodMemories", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Nahida", "substats": [{"key": "atk", "value": 70.85}, {"key": "critDMG_", "value": 94}, {"key": "eleMas", "value": 172.3}]},
+    {"setKey": "DeepwoodMemories", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Nahida", "substats": [{"key": "atk", "value": 71.3}, {"key": "critDMG_", "value": 94}, {"key": "eleMas", "value": 172.3}]},
     {"setKey": "DeepwoodMemories", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Nahida", "substats": []},
     {"setKey": "DeepwoodMemories", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "eleMas", "location": "Nahida", "substats": []},
     {"setKey": "DeepwoodMemories", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "dendro_dmg_", "location": "Nahida", "substats": []},

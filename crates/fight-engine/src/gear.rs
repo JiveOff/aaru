@@ -28,6 +28,9 @@ const ROLLS: [(&str, [u32; 4], [u32; 4]); 10] = [
     ("critDMG_", [435, 497, 560, 622], [544, 622, 699, 777]),
 ];
 
+/// Of one substat.
+const MOST_ROLLS: usize = 6;
+
 pub fn check(file: &File) -> Check {
     let mut check = Check::new(Topic::Gear);
     let Some(build) = &file.build else {
@@ -176,24 +179,55 @@ fn reaches(subs: &[Sub], rarity: u32, rolls: usize) -> bool {
     totals.contains(&rolls)
 }
 
-fn roll_counts(sub: &Sub, rarity: u32, most: usize) -> Vec<usize> {
-    let Some((key, four, five)) = ROLLS.iter().find(|(key, ..)| *key == sub.key) else {
+/// What the rolls give, in hundredths of what is shown, and the step of what is shown.
+fn tiers(key: &str, rarity: u32) -> Option<(&'static [u32; 4], u32)> {
+    let (key, four, five) = ROLLS.iter().find(|(known, ..)| *known == key)?;
+    let tiers = match rarity {
+        4 => four,
+        5 => five,
+        _ => return None,
+    };
+    // Shown in tenths of a percent, or in whole points.
+    Some((tiers, if key.ends_with('_') { 10 } else { 100 }))
+}
+
+/// By number of rolls, from one, the sums that are shown as this value.
+fn sums(sub: &Sub, rarity: u32, most: usize) -> Vec<Vec<u32>> {
+    let Some((tiers, step)) = tiers(&sub.key, rarity) else {
         return Vec::new();
     };
-    let tiers = if rarity == 5 { five } else { four };
-    // Shown in tenths of a percent, or in whole points.
-    let step = if key.ends_with('_') { 10 } else { 100 };
     let shown = (sub.value * 100.0 / f64::from(step)).round() as u32;
     let mut sums = BTreeSet::from([0]);
-    let mut counts = Vec::new();
-    for count in 1..=most {
-        sums = sums
+    let by_count = (0..most).map(|_| {
+        let more = sums
             .iter()
-            .flat_map(|sum| tiers.iter().map(move |tier| sum + tier))
-            .collect();
-        if sums.iter().any(|sum| (sum + step / 2) / step == shown) {
-            counts.push(count);
-        }
+            .flat_map(|sum| tiers.iter().map(move |t| sum + t));
+        sums = more.collect();
+        let same = sums.iter().filter(|sum| (*sum + step / 2) / step == shown);
+        same.copied().collect()
+    });
+    by_count.collect()
+}
+
+fn roll_counts(sub: &Sub, rarity: u32, most: usize) -> Vec<usize> {
+    let sums = (1..).zip(sums(sub, rarity, most));
+    let some = sums.filter(|(_, sums)| !sums.is_empty());
+    some.map(|(count, _)| count).collect()
+}
+
+/// A substat before GOOD rounded it: the middle of what its rolls can give.
+pub(crate) fn before_rounding(sub: &Sub, rarity: u32) -> f64 {
+    let step = tiers(&sub.key, rarity).map_or(1.0, |(_, step)| f64::from(step) / 100.0);
+    // Written in full.
+    if (sub.value / step - (sub.value / step).round()).abs() > 1e-6 {
+        return sub.value;
     }
-    counts
+    let sums: BTreeSet<u32> = sums(sub, rarity, MOST_ROLLS)
+        .into_iter()
+        .flatten()
+        .collect();
+    match (sums.first(), sums.last()) {
+        (Some(least), Some(most)) => f64::from(least + most) / 200.0,
+        _ => sub.value,
+    }
 }

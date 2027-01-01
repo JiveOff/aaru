@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use crate::file::{Build, Character, Weapon};
+use crate::gear::before_rounding;
 use crate::tables::{Stats, Tables};
 
 /// What everyone has.
@@ -54,7 +55,7 @@ impl<'a> Sheet<'a> {
             for sub in &artifact.substats {
                 // GOOD writes 12.3 for 12.3%.
                 let unit = if sub.key.ends_with('_') { 0.01 } else { 1.0 };
-                sheet.add(&sub.key, sub.value * unit);
+                sheet.add(&sub.key, before_rounding(sub, artifact.rarity) * unit);
             }
             *sheet.worn.entry(&artifact.set_key).or_default() += 1;
         }
