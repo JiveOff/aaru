@@ -137,7 +137,13 @@ impl Text {
             Origin::Constellation(rank) => return Some(format!("C{rank}")),
             Origin::Weapon(_) => self.weapon,
             Origin::Set(_) => self.stats.artifact_set,
-            Origin::Resonance | Origin::Reaction | Origin::Moonsign => return None,
+            Origin::Resonance
+            | Origin::Reaction
+            | Origin::Moonsign
+            | Origin::LeyLine
+            | Origin::Benediction(_) => {
+                return None;
+            }
         };
         Some(known.into())
     }

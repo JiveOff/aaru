@@ -49,6 +49,10 @@ pub enum Origin {
     Resonance,
     Reaction,
     Moonsign,
+    /// Of a domain, the Spiral Abyss or an event.
+    LeyLine,
+    /// Chosen by the player in the Spiral Abyss.
+    Benediction(u64),
 }
 
 impl Origin {
@@ -58,6 +62,7 @@ impl Origin {
             return match kind {
                 "weapon" => Some(Self::Weapon(id)),
                 "set" => Some(Self::Set(id)),
+                "benediction" => Some(Self::Benediction(id)),
                 _ => None,
             };
         }
@@ -69,6 +74,7 @@ impl Origin {
             "resonance" => Self::Resonance,
             "reaction" => Self::Reaction,
             "moonsign" => Self::Moonsign,
+            "ley_line" => Self::LeyLine,
             _ => Self::Constellation(key.strip_prefix('c')?.parse().ok()?),
         })
     }
@@ -437,5 +443,37 @@ mod tests {
         for from in steps.filter_map(|step| step.from.as_deref()) {
             assert!(Origin::new(from).is_some(), "{from}");
         }
+    }
+
+    #[test]
+    fn names_a_ley_line_disorder() {
+        let buff = |name| Buff {
+            at: 0,
+            end: None,
+            target: 1,
+            number: 1,
+            source: Source::Unattributed,
+            effect: Some(hash(name)),
+            step: 2,
+            stats: vec![],
+            bonus: None,
+            lasts: None,
+        };
+        let domain = buff("LevelBuff_LoopDungeon_StarRection_7_3");
+        // As in a fight recorded on 7.3.
+        assert_eq!(domain.effect, Some(3433884917));
+        assert_eq!(domain.origin(), Some(Origin::LeyLine));
+        assert_eq!(domain.name(Lang::English), Some("Ley Line Disorder"));
+        assert_eq!(domain.name(Lang::French), Some("Anomalie énergétique"));
+        let stats = computed(hash("LevelBuff_LoopDungeon_StarRection_7_3"), 2, |_| None);
+        assert!(stats.unwrap().contains(&(Stat::AtkRatio, Some(0.2))));
+        let step = |step| Buff {
+            step,
+            ..buff("Atk_Dungeon")
+        };
+        assert_eq!(step(6).origin(), Some(Origin::Benediction(701001)));
+        assert_eq!(step(6).name(Lang::English), Some("Character ATK +20%"));
+        // Given by another step, below half HP.
+        assert_eq!(step(2).origin(), Some(Origin::Benediction(701026)));
     }
 }
