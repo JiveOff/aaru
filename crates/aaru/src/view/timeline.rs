@@ -3,6 +3,7 @@
 use aaru_core::combat::Tally;
 use aaru_core::export::gcsim::{self, Stay};
 
+use super::auras::{Choice, Track};
 use super::buffs::{self, Axis, HitKey};
 use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
@@ -79,6 +80,7 @@ impl Stats {
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
+            let (enemies, tracks) = self.tracks(fight);
             let buffs = self.buffs(fight, model, axis, cx);
             let strikes = if each_hit {
                 self.strikes(tally, axis, &curves)
@@ -133,6 +135,7 @@ impl Stats {
                 .child(above)
                 .child(field)
                 .children(self.gauges(Section::Energy, &energy, axis, cx))
+                .children(self.auras(&enemies, &tracks, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
                 .child(across().child(self.follow_mouse(stops.clone(), keys, axis, cx)))
@@ -143,7 +146,14 @@ impl Stats {
                         self.slice(&drawn, i).into_any_element()
                     };
                     let gauges = [&energy[..], &health];
-                    across().child(self.at_mouse(stops[i], axis, &stays, values, gauges))
+                    across().child(self.at_mouse(
+                        stops[i],
+                        axis,
+                        &stays,
+                        values,
+                        gauges,
+                        (&enemies, &tracks),
+                    ))
                 }))
         });
         div().flex_shrink_0().px_5().pt_4().child(
@@ -322,6 +332,7 @@ impl Stats {
         stays: &[Stay],
         values: AnyElement,
         [energy, health]: [&[Row]; 2],
+        (enemies, tracks): (&[Choice], &[Track]),
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let Stop { from, to, place } = stop;
@@ -367,6 +378,7 @@ impl Stats {
             .children(played.map(small_text))
             .child(values)
             .children(self.gauge_news(Section::Energy, energy, from, to))
+            .children(self.aura_news(enemies, tracks, from, to))
             .children(self.gauge_news(Section::Health, health, from, to))
     }
 }
