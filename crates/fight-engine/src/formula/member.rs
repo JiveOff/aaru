@@ -148,7 +148,7 @@ impl<'a> Member<'a> {
             let animated = self.kind.animated.iter();
             found.extend(animated.filter_map(|attack| Some((attack.ability?, attack))));
         }
-        found.retain(|(_, attack)| {
+        let fits = |attack: &Attack| {
             strike.action.is_none_or(|action| {
                 // The Stellar and Lunar hits of a normal attack have no kind.
                 let kind = attack.kind.as_deref();
@@ -157,7 +157,11 @@ impl<'a> Member<'a> {
                         || strike.step.is_none()
                         || attack.step == strike.step)
             })
-        });
+        };
+        // A summon can attack with its owner, as another talent: Fischl's raven.
+        if blow.gadget.is_none() || found.iter().any(|(_, attack)| fits(attack)) {
+            found.retain(|(_, attack)| fits(attack));
+        }
         // The normal attacks that a skill changes.
         let count = found.len();
         if let Some(near) = strike.near.filter(|_| strike.action.is_none()) {
@@ -234,7 +238,7 @@ impl<'a> Member<'a> {
                 if crit.all.is_empty() {
                     crit.all.push(0.0);
                 }
-                let kind = strike.action.or(attack.kind.as_deref());
+                let kind = attack.kind.as_deref().or(strike.action);
                 let bonus = match attack.direct {
                     Some(_) => Values::one(0.0),
                     None => self.bonus(place, strike, kind),

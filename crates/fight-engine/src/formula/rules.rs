@@ -21,6 +21,7 @@ pub(super) struct Rules {
     pub untold: Vec<Untold>,
     pub resonance: Vec<Resonance>,
     pub given: Vec<Given>,
+    pub near: Vec<Near>,
     pub unsaid: Vec<Unsaid>,
     pub shared: Vec<Shared>,
     pub raised: Vec<Raised>,
@@ -61,6 +62,9 @@ pub(super) struct Follows {
     pub stat: String,
     pub ratio: f64,
     pub most: Option<f64>,
+    /// The amount never changes, but the file may not have it: the stat is that of the start.
+    #[serde(default)]
+    pub untold: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -68,6 +72,8 @@ pub(super) struct Follows {
 pub(super) struct Untold {
     pub ability: Named,
     pub value: f64,
+    /// Only away from the field, and that long after coming back.
+    pub off_field: Option<i64>,
 }
 
 /// What two characters of an element give a full team, used when the file does not have it.
@@ -96,6 +102,17 @@ pub(super) struct Given {
     /// The amount with one element in the team, then with two...
     #[serde(default)]
     pub by_elements: Vec<f64>,
+}
+
+/// A weapon's damage bonus that lasts as long as an enemy is near, used when the file does not
+/// have it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Near {
+    pub weapon: String,
+    pub ability: Named,
+    /// By refinement.
+    pub values: Vec<f64>,
 }
 
 #[derive(Debug, Deserialize)]

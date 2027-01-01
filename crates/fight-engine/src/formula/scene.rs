@@ -144,6 +144,15 @@ impl<'a> Scene<'a> {
         last.is_some_and(|(_, on)| *on == name)
     }
 
+    /// How long someone has been on the field.
+    fn time_on_field(&self, name: &str, t: i64) -> Option<i64> {
+        let mut since = None;
+        for (at, on) in self.swaps.iter().take_while(|(at, _)| *at <= t) {
+            since = (*on == name).then(|| since.unwrap_or(*at));
+        }
+        since.map(|since| t - since)
+    }
+
     /// The buffs on someone, and when they were given.
     fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
         let active = |(at, buff): &(i64, &Buff)| {
@@ -301,11 +310,19 @@ impl<'a> Scene<'a> {
                 let follows = RULES.follows.iter().find(|r| r.ability.is(&buff.ability));
                 let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
                 *total += match (follows, untold) {
+                    (Some(rule), _) if rule.untold => match change.value {
+                        Some(value) => value,
+                        None => self.stat(&rule.stat, buff.from.as_deref()?, at)? * rule.ratio,
+                    },
                     (Some(rule), _) => {
                         let amount = self.stat(&rule.stat, buff.from.as_deref()?, t)? * rule.ratio;
                         rule.most.map_or(amount, |most| amount.min(most))
                     }
-                    (_, Some(rule)) => change.value.unwrap_or(rule.value),
+                    (_, Some(rule)) => change.value.unwrap_or_else(|| {
+                        let back = rule.off_field.zip(self.time_on_field(from, strike.t));
+                        let gone = back.is_some_and(|(kept, time)| time > kept);
+                        if gone { 0.0 } else { rule.value }
+                    }),
                     _ => match &change.formula {
                         Some(formula) => work_out(formula, |stat| self.stat(stat, from, t))?,
                         None => change.value?,

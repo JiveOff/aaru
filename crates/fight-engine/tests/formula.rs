@@ -806,3 +806,44 @@ fn what_the_game_counts_is_inferred() {
         (0, 1, 1)
     );
 }
+
+#[test]
+fn a_bonus_can_end_a_while_after_coming_back() {
+    let mut told = buff(0, "c1", "damage", 0.0);
+    told["ability_hash"] = json!(hash("Relic_OffStageArtDamageUp").parse::<u64>().unwrap());
+    told["stats"] = json!([{ "stat": "damage", "attacks": ["normal"] }]);
+    // 230 x 1.25 / 2 x 0.9, then without the bonus.
+    let check = formula(&fight(vec![
+        swap(0, "c2"),
+        told,
+        swap(1000, "c1"),
+        normal(1500, "physical", 1, false, 129.375),
+        normal(3500, "physical", 1, false, 103.5),
+    ]));
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+}
+
+#[test]
+fn a_summon_can_attack_as_another_talent() {
+    let (mut tables, _) = with_skill("cryo");
+    tables["gadgets"] = json!({ "5": [2] });
+    let mut told = buff(0, "c1", "damage", 0.2);
+    told["stats"][0]["attacks"] = json!(["skill"]);
+    let mut hit = normal(100, "cryo", 1, false, 248.4);
+    hit["ability"] = json!("Untold");
+    hit["gadget"] = json!(5);
+    // 230 x 2 x 1.2 / 2 x 0.9.
+    let check = formula_with(&fight(vec![told, hit]), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn a_weapon_can_raise_damage_near_an_enemy() {
+    let mut tables = tables();
+    tables["weapons"]["AquaSimulacra"] = tables["weapons"]["Sword"].clone();
+    let mut file = fight(vec![normal(100, "physical", 1, false, 124.2)]);
+    file["build"]["weapons"][0]["key"] = json!("AquaSimulacra");
+    // 230 x 1.2 / 2 x 0.9.
+    let check = formula_with(&file, &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}

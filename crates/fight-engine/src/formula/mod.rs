@@ -208,7 +208,7 @@ fn expected(
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
     let from = blow.from.as_deref().ok_or(Reason::Character)?;
     let sheet = scene.sheet(from).ok_or(Reason::Gear)?;
-    let kind = strike.action.or(recipe.attack.kind.as_deref());
+    let kind = recipe.attack.kind.as_deref().or(strike.action);
     let read = if recipe.kept { recipe.at } else { strike.t };
     let direct = recipe.attack.direct.as_deref();
     let given = scene.on_hit(place, read, kind, recipe.attack);

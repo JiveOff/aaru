@@ -40,6 +40,7 @@ pub(super) fn buffs(
         for (always, refinement) in worn(sheet, tables).into_iter().chain(passives) {
             more.extend(endless(always, refinement, sheet, tables, member));
         }
+        more.extend(near(sheet, member));
         for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
             let to = file
                 .team
@@ -185,6 +186,27 @@ fn endless(
         to: member.name.clone(),
         ability: Ability::numbered(always.ability),
         stats: stats.map(Worn::change).collect(),
+        ..Buff::default()
+    })
+}
+
+fn near(sheet: &Sheet, member: &Member) -> Option<Buff> {
+    let weapon = &sheet.weapon;
+    let rule = RULES.near.iter().find(|rule| rule.weapon == weapon.key)?;
+    let level = (weapon.refinement as usize).checked_sub(1)?;
+    Some(Buff {
+        from: Some(member.name.clone()),
+        to: member.name.clone(),
+        ability: Ability::numbered(rule.ability.hash()),
+        stats: vec![Change {
+            stat: "damage".to_owned(),
+            value: Some(*rule.values.get(level)?),
+            attacks: Vec::new(),
+            elements: Vec::new(),
+            reactions: Vec::new(),
+            formula: None,
+            reach: None,
+        }],
         ..Buff::default()
     })
 }

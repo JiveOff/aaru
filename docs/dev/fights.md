@@ -413,6 +413,11 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Some attacks have a placeholder in their ability, and their numbers in another one that knows them
   by a name of their own (Nefer's shadows): `handled()` joins them. Her Veils of Falsehood are not
   told: 0 to 3 are tried, 5 from her second constellation.
+- Some amounts that older files leave out are in `rules.toml`: Kazuha's share of his EM and the
+  second half of Golden Troupe, which ends 2 s after coming back to the field (`[[untold]]`,
+  `[[follows]]`), and the bonus of Aqua Simulacra, never told and always counted (`[[near]]`).
+- A summon can attack when its owner does, but as another talent (Fischl's raven at C6): when no
+  attack fits the `action` of the hit, those of its `gadget` are kept.
 - Flat damage that an effect adds to an attack known by its animation (Ayato's, Cyno's,
   Arlecchino's, Emilie's, Mavuika's) or by such a name (Xilonen's, Mizuki's, Kinich's, Zibai's) is
   in `added`, by ability: it is not an attack of its own. The file does not tell if

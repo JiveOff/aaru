@@ -37,10 +37,22 @@ stat = "@recharge"
 ratio = 0.35
 most = 0.7
 
-# Older files do not tell this amount.
+# Older files do not tell these amounts.
+[[follows]]
+ability = "Avatar_Kazuha_PermanentSkill_2"
+stat = "@em"
+ratio = 0.0004
+untold = true
+
 [[untold]]
 ability = "Bullet_Vodyanitsa_ElementalArt"
 value = 0.5
+
+# Four pieces of Golden Troupe.
+[[untold]]
+ability = "Relic_OffStageArtDamageUp"
+value = 0.25
+off_field = 2000
 
 # What older files leave out.
 [[resonance]]
@@ -87,6 +99,11 @@ ascension = 1
 ability = "Avatar_Yelan_PermanentSkill_1"
 stats = [{ stat = "hp%" }]
 by_elements = [0.06, 0.12, 0.18, 0.3]
+
+[[near]]
+weapon = "AquaSimulacra"
+ability = "Weapon_Bow_Kirin"
+values = [0.2, 0.25, 0.3, 0.35, 0.4]
 
 [[unsaid]]
 ability = "Weapon_Bow_Ullr"
