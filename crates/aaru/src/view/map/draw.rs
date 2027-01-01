@@ -85,7 +85,6 @@ pub(super) struct Scene {
     pub names: Option<Rc<[Label]>>,
     /// How much of each of them.
     pub shown: Vec<Shown>,
-    pub letters: Font,
 }
 
 /// The icons of the teleport points, and in gray for those that are locked.

@@ -20,12 +20,6 @@ Inter everywhere, on Windows and Linux, in the overlay and on its page for OBS. 
 draws the others, and all digits as wide as each other, so no feature has to be asked for.
 Four weights: 400, 500, 600 and 700. For another one, add its file. They have no hinting.
 
-One exception: the names on the map are in the game's own letters, which `fonts::of_the_game` reads where the
-game is installed (`StreamingAssets/MiHoYoSDKRes/HttpServerResources/font/zh-cn.ttf`, family
-`SDK_SC_Web`, weight 400, seen on 2026-12-31; it has the accents of French). It is HYWenHei 85W, by HanYi, whose
-licence charges for putting it in a program: never in the repository, a test, a build or a
-release, never copied nor downloaded. Without the game, the names are in Inter.
-
 ## Buttons
 
 A `Button` takes one of four looks, from `crates/aaru/src/view/look.rs`, and never another variant or

@@ -121,7 +121,7 @@ pub fn finds_game() -> bool {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub(crate) fn installed() -> Option<PathBuf> {
+fn installed() -> Option<PathBuf> {
     let user = PathBuf::from(std::env::var_os("USERPROFILE")?);
     logs(&user)
         .filter_map(|log| fs::read(log).ok())
@@ -130,7 +130,7 @@ pub(crate) fn installed() -> Option<PathBuf> {
 
 /// The game's folder, wherever the player's launcher put it.
 #[cfg(target_os = "linux")]
-pub(crate) fn installed() -> Option<PathBuf> {
+fn installed() -> Option<PathBuf> {
     wine::installed()
 }
 

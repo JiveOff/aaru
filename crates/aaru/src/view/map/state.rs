@@ -11,7 +11,6 @@ use aaru_core::map::{Kind as ChestKind, MAPS, Map, Place, Puzzle, Spot};
 use super::camera::{Camera, farthest};
 use super::draw::{Mark, Picture, Scene, What};
 use super::floors::FloorView;
-use super::letters::Letters;
 use super::moves::{Layer, Light, Moves, Toggle};
 use super::names::Names;
 use super::routes::RouteView;
@@ -91,7 +90,6 @@ pub(in crate::view) struct MapView {
     /// By scene, with the names of the puzzles in this language.
     pub(super) spots: HashMap<u64, Spots>,
     pub(super) names: HashMap<u64, Names>,
-    pub(super) letters: Letters,
     pub(super) lang: Option<Lang>,
     pub(super) site: Site,
     pub(super) floors: FloorView,
@@ -121,7 +119,6 @@ impl Default for MapView {
             trail: TrailView::default(),
             spots: HashMap::new(),
             names: HashMap::new(),
-            letters: Letters::default(),
             lang: None,
             site: Site::default(),
             floors: FloorView::default(),

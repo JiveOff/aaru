@@ -22,6 +22,8 @@ const FIGURE_LETTER: f32 = 6.8;
 
 pub(super) enum Names {
     Asked,
+    /// Until the page is left: asked again next time.
+    Failed,
     Found(Vec<Name>),
     Laid(Rc<[Label]>),
 }
@@ -116,11 +118,11 @@ fn lines(text: &str, limit: usize) -> Vec<String> {
 }
 
 impl Label {
-    fn new(name: &Name, letters: &Font, window: &mut Window) -> Self {
+    fn new(name: &Name, window: &mut Window) -> Self {
         let lines = cut(&name.text);
         let widths = lines.iter().map(|line| {
             let line = [(line.clone(), white())];
-            let line = shape(&line, style(name.rank).0, letters, window);
+            let line = shape(&line, style(name.rank).0, window);
             line.width.as_f32()
         });
         let width = widths.fold(0., f32::max);
@@ -203,12 +205,9 @@ fn give_room(labels: &mut [Label]) {
     }
 }
 
-fn lay(names: &mut [Name], letters: &Font, window: &mut Window) -> Rc<[Label]> {
+fn lay(names: &mut [Name], window: &mut Window) -> Rc<[Label]> {
     names.sort_by(|a, b| a.rank.cmp(&b.rank).then(b.area.total_cmp(&a.area)));
-    let mut labels: Vec<Label> = names
-        .iter()
-        .map(|n| Label::new(n, letters, window))
-        .collect();
+    let mut labels: Vec<Label> = names.iter().map(|n| Label::new(n, window)).collect();
     give_room(&mut labels);
     labels.into()
 }
@@ -216,14 +215,9 @@ fn lay(names: &mut [Name], letters: &Font, window: &mut Window) -> Rc<[Label]> {
 impl MapView {
     /// Those of the map shown, once they are known.
     pub(super) fn names(&mut self, window: &mut Window) -> Option<Rc<[Label]>> {
-        // Laid out once: with the letters that they keep.
-        if !self.letters.ready() {
-            return None;
-        }
-        let letters = self.letters.font();
         let names = self.names.get_mut(&self.map.scene)?;
         if let Names::Found(found) = names {
-            *names = Names::Laid(lay(found, &letters, window));
+            *names = Names::Laid(lay(found, window));
         }
         match names {
             Names::Laid(labels) => Some(labels.clone()),
@@ -334,7 +328,10 @@ impl Stats {
                     cx.notify();
                 }
                 Ok(_) => {}
-                Err(e) => eprintln!("no names for the map: {e:#}"),
+                Err(e) => {
+                    eprintln!("no names for the map: {e:#}");
+                    this.map_view.names.insert(map.scene, Names::Failed);
+                }
             });
         })
         .detach();
@@ -345,7 +342,7 @@ impl Scene {
     pub(super) fn paint_names(&self, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
         window.with_content_mask(Some(ContentMask { bounds }), |window| {
             for (label, shown, place) in self.names_in(bounds) {
-                label.paint(place, shown, &self.letters, window, cx);
+                label.paint(place, shown, window, cx);
             }
         });
     }
@@ -380,14 +377,7 @@ impl Label {
         )
     }
 
-    fn paint(
-        &self,
-        place: Bounds<Pixels>,
-        shown: &Shown,
-        letters: &Font,
-        window: &mut Window,
-        cx: &mut App,
-    ) {
+    fn paint(&self, place: Bounds<Pixels>, shown: &Shown, window: &mut Window, cx: &mut App) {
         let (size, height) = style(self.rank);
         let mut top = point(place.center().x, place.origin.y);
         for line in &self.lines {
@@ -398,7 +388,7 @@ impl Label {
                 height,
                 on: shown.on,
             };
-            line.paint(top, letters, window, cx);
+            line.paint(top, window, cx);
             top.y += px(height);
         }
         if let Some(figure) = &shown.figure {
@@ -412,7 +402,7 @@ impl Label {
                 height: FIGURE.1,
                 on: shown.on.min(figure.on),
             };
-            line.paint(top, letters, window, cx);
+            line.paint(top, window, cx);
         }
     }
 }

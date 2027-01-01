@@ -105,7 +105,6 @@ impl Stats {
             window.request_animation_frame();
         }
         self.ask_spots(cx);
-        self.ask_letters(cx);
         self.ask_names(cx);
         self.ask_places(cx);
         self.map_view.look_at_gates(model);
@@ -286,7 +285,6 @@ impl Stats {
         Scene {
             names,
             shown: Vec::new(),
-            letters: self.map_view.letters.font(),
             camera,
             scale: window.scale_factor(),
             tiles,
@@ -344,6 +342,8 @@ impl Stats {
         self.map_view.only = None;
         self.map_view.site.forget_failures();
         self.map_view.routes.forget_failures();
+        let names = &mut self.map_view.names;
+        names.retain(|_, names| !matches!(names, names::Names::Failed));
         for picture in self.map_view.pictures.drain() {
             forget(picture.1, cx);
         }

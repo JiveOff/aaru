@@ -235,11 +235,10 @@
   game each had one region on the 7 maps, in both languages. One that no longer matches stays without a figure.
 - With `true_exploration`, the highest known follows ("109.2 / 112.4%"). That of a nation is the mean
   of its areas', left out when one of them has none or is exceeded by the player.
-- They are written like in the game: large, without a background, its "Exploration Progress:" in
-  white and the figure in yellow, at 100% too. `crates/aaru/src/view/map/letters.rs` takes the game's own letters, read once
-  from its folder when the map opens: see "Font" in [interface.md](interface.md). Names are laid out only
-  once the letters are there, as their width depends on them. The bar at the bottom left belongs to
-  the window: Inter, and green once complete.
+- They are laid out like in the game: large, without a background, its "Exploration Progress:" in
+  white and the figure in yellow, at 100% too. In Inter, thick (`crates/aaru/src/view/map/letters.rs`): the
+  game's own font is under a commercial licence, and letters that only look like it were refused by
+  the maintainer on 2027-01-01. The bar at the bottom left belongs to the window: green once complete.
 - What makes them easy to read, compared with a capture of the game on 2026-12-31: their size and
   weight, not an outline. The game shows fewer pins, though, as white as the letters: the teleport
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
