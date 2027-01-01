@@ -48,6 +48,7 @@ pub struct MapText {
     pub show_seen: &'static str,
     /// Before the name of what is left alone on the map, then the button to show the rest again.
     pub only: &'static str,
+    pub more_kinds: &'static str,
     pub show_all: &'static str,
     pub none_left: &'static str,
     pub none_left_detail: &'static str,
@@ -168,6 +169,7 @@ pub static ENGLISH: MapText = MapText {
     left_elsewhere: "Aaru also detected things to take in other worlds",
     show_seen: "Show only these on the map",
     only: "Only:",
+    more_kinds: "kinds",
     show_all: "Show everything again",
     none_left: "Nothing in sight",
     none_left_detail: "The chests, challenges and Seelies around you show up here while you play.",
@@ -177,7 +179,7 @@ pub static ENGLISH: MapText = MapText {
     opened: "Opened",
     likely_opened: "Probably opened",
     likely_opened_detail: "You went by, and the game did not send it.",
-    unseen: "Not checked yet",
+    unseen: "Chests not seen in game",
     unseen_detail: "On the official map, but the game has not shown it to Aaru yet. You may have opened it already.",
     mark: "Mark as found",
     unmark: "Undo",
@@ -297,6 +299,7 @@ pub static FRENCH: MapText = MapText {
     left_elsewhere: "Aaru a aussi détecté des choses à prendre dans d'autres mondes",
     show_seen: "Voir seulement ceux-ci",
     only: "Seulement :",
+    more_kinds: "types",
     show_all: "Tout réafficher",
     none_left: "Rien en vue",
     none_left_detail: "Les coffres, défis et Fées autour de toi s'affichent ici pendant que tu joues.",
@@ -306,7 +309,7 @@ pub static FRENCH: MapText = MapText {
     opened: "Ouverts",
     likely_opened: "Probablement ouverts",
     likely_opened_detail: "Tu es passé à côté, et le jeu ne l'a pas envoyé.",
-    unseen: "Pas encore vérifiés",
+    unseen: "Coffres pas vus en jeu",
     unseen_detail: "Sur la carte officielle, mais le jeu ne l'a pas encore montré à Aaru. Tu l'as peut-être déjà ouvert.",
     mark: "Marquer comme trouvé",
     unmark: "Annuler",
@@ -410,6 +413,10 @@ impl MapText {
     pub fn world(&self, map: &Map) -> &'static str {
         let place = MAPS.iter().position(|m| m == map);
         place.map_or("", |place| self.worlds[place])
+    }
+
+    pub fn kinds_more(&self, count: usize) -> String {
+        format!("{count} {}", self.more_kinds)
     }
 
     pub fn period(&self, place: usize) -> &'static str {

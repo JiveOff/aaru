@@ -182,14 +182,18 @@
   "Detected by Aaru" above the list, and a badge on the map from any height (`Mark::is_to_take`). A click
   on a number leaves only them on the map (`MapView::only`), all in the window, without touching the
   settings. The rest comes back with a second click, the label beside the world's name, a switch of
-  the list, another page, or once they are all taken.
+  the list of states, another page, or once they are all taken.
   Those that would cover each other make a pile (`pile_up`): the picture of their kind when they
   share it, else a yellow number alone. A click on a pile zooms in.
 - The list of worlds has the yellow number of each other world, on all its floors
   (`left_elsewhere`). Its button only has a tooltip: a dot that stays there would nag. It counts what
   the number that is on counts, which stays on in the world picked if that one has some of it
   (`change_world`). One map for all worlds was left out: their coordinates have nothing in common.
-- "Not checked yet" turned off hides the puzzles of the site too: only what was seen in game is left.
+- "Chests not seen in game" (`unseen`) is for the chests and the oculi of the site. Never for its puzzles:
+  many had turned it off long before, and their kinds seemed on with nothing on the map.
+- While a yellow number is on, a click on a kind, or on the eye of a category, adds all of it, found or not,
+  and a second one takes it away (`MapView::more`), without touching the settings. Rows and tiles are
+  lit for what was added (`is_shown`). A click on a switch of "Show" brings the rest back.
 - The ordinary Seelies have a single model in the game's data, blue, in the desert too. The Electro and
   the warming ones are other objects, and other kinds on the site.
 - `crates/aaru/src/view/map.rs` decodes the images in sight, 256 KB each, and paints them itself: not
