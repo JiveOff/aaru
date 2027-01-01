@@ -22,9 +22,12 @@ auto-artifactarium = { path = "../../vendor/auto-artifactarium" }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"
+# Proves to a tool that this is the same Aaru as before.
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 etherparse = "0.16"
 flate2 = "1.1"
 getrandom = "0.4"
+hmac = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 # Checks who signed an update.
 pgp = { version = "0.23", default-features = false }

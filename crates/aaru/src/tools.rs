@@ -7,6 +7,7 @@ mod gear;
 pub mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
@@ -17,9 +18,11 @@ use aaru_core::combat::history::Summary;
 use aaru_core::combat::{Count, Fight, Kind, Source, fight_store};
 use aaru_core::export::{fight_file, good};
 use aaru_core::local::access::Access;
+use aaru_core::local::access::identity::Master;
 use aaru_core::local::server;
 use aaru_core::local::server::{Ask, Library, Packets, Server};
 use aaru_core::names::Names;
+use aaru_core::online::secret;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -29,6 +32,8 @@ use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
 use crate::{accounts, settings};
 
+/// Its name among the secrets kept by the system.
+const MASTER: &str = "tools-identity";
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 
 /// Messages kept of each type, to show them in the settings.
@@ -88,6 +93,24 @@ impl Tools {
             Err(e) => Err(format!("{e:#}")),
         }
     }
+}
+
+/// The secret behind what Aaru proves to tools, made the first time that it is needed.
+fn master() -> Option<Master> {
+    let folder = settings::file("")?;
+    let kept = secret::read(MASTER, &folder).and_then(|text| Master::from_text(&text).ok());
+    kept.or_else(|| {
+        let made = Master::new().and_then(|master| {
+            secret::write(MASTER, &folder, &master.to_text())?;
+            Ok(master)
+        });
+        made.inspect_err(|e| eprintln!("no identity for the tools: {e:#}"))
+            .ok()
+    })
+}
+
+pub fn forget_identity(folder: &Path) -> anyhow::Result<()> {
+    secret::delete(MASTER, folder)
 }
 
 #[derive(Clone)]
@@ -178,7 +201,7 @@ impl Running {
 pub fn open(model: &Mutex<Model>) {
     let mut model = lock(model);
     if model.persistent {
-        model.tools.access = Arc::new(Access::open(settings::file("tools.toml")));
+        model.tools.access = Arc::new(Access::open(settings::file("tools.toml"), Box::new(master)));
     }
 }
 

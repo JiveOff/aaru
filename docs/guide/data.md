@@ -40,3 +40,5 @@ exploration. Never your UID nor your nickname. Only give it to tools you trust.
 A tool that asks for access gets a key of its own once you accept. Its name is what it says of
 itself, which Aaru cannot check. For a web site, Aaru also shows its address, which is sure, and
 the key works nowhere else. A site you accept can send what it reads over the Internet.
+Each of these tools can recognise your Aaru by an identity made for it alone, which says nothing of
+you, and two tools cannot compare theirs. The secret behind it is kept like the key for Teyvat.me.

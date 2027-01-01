@@ -70,8 +70,38 @@ curl http://127.0.0.1:22780/access -H "Content-Type: application/json" \
 - Before 0.1.7, 405: the player copies the address by hand.
 - Connection refused: Aaru is closed, or its tools are off.
 
-What this does not prove: any program can give the name of another, and any program can answer on
-this port in place of Aaru. The code only shows that both windows speak of the same request.
+What this does not prove: any program can give the name of another. The code only shows that both
+windows speak of the same request.
+
+## Is it the same Aaru?
+
+While Aaru is closed, another program can answer on its port and wait for your key. To check
+before giving it:
+
+1. Keep the `identity` that comes with the `key`.
+2. `GET /identity?id=<identity>&challenge=<challenge>`, without the key. The challenge is random
+   and new each time: 16 to 128 letters, digits, `-` or `_`.
+3. Check the `signature`: Ed25519, with `identity` as the public key, both in base64url. What is
+   signed is `aaru-identity-v1`, the identity and the challenge, separated by a line feed.
+
+```js
+const bytes = (text) => Uint8Array.from(atob(text.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+const challenge = crypto.randomUUID();
+const answer = await fetch(`http://127.0.0.1:22780/identity?id=${identity}&challenge=${challenge}`);
+const { signature } = await answer.json();
+const key = await crypto.subtle.importKey("raw", bytes(identity), "Ed25519", false, ["verify"]);
+const signed = new TextEncoder().encode(`aaru-identity-v1\n${identity}\n${challenge}`);
+const same = answer.ok && await crypto.subtle.verify("Ed25519", key, bytes(signature), signed);
+```
+
+The identity is different for each tool, so that two tools cannot tell that they have the same
+player. It follows the address of a site, or the name that a program gives: it stays the same when
+the player takes the access back and accepts again. It changes with the computer, or when Aaru's
+data is deleted. 404: the access was taken back, or this is not the same Aaru.
+
+It proves that it is the same Aaru as when the player accepted, and nothing else. Not that it is an
+official one: its source is public, and the first one could already be a copy. Nor that what it
+says is true: the player has the secret on their computer.
 
 ## `/fights`
 

@@ -272,7 +272,7 @@ fn every_answer_over_http_follows_its_description() {
         fight["mode"] = state["mode"].clone();
         server.publish("fight", fight.to_string());
         for (path, about) in api["paths"].as_object().unwrap() {
-            if path == "/access" {
+            if ["/access", "/identity"].contains(&path.as_str()) {
                 continue;
             }
             let answer = server.ask(&path.replace("{started}", "1000000"));

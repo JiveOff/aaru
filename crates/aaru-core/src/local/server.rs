@@ -24,7 +24,7 @@ use tungstenite::{Error, Message, Utf8Bytes, WebSocket};
 
 use crate::capture::decoder::Decoded;
 use crate::capture::recorder::Line;
-use crate::local::access::{self, Access, Answer, Refusal, Source};
+use crate::local::access::{self, Access, Answer, Refusal, Source, identity};
 use crate::local::http::{self, Request};
 use crate::local::protobuf;
 use crate::protocol::{self, Command};
@@ -55,6 +55,8 @@ pub const EVENTS: [&str; 14] = [
 const USUAL: [&str; 3] = ["state", "fight", "fight_end"];
 /// Where a tool asks for a key of its own.
 const ACCESS: &str = "/access";
+/// Where a tool checks that this is the Aaru it knows.
+const IDENTITY: &str = "/identity";
 const JSON: &str = "aaru.json";
 const PROTOBUF: &str = "aaru.protobuf";
 const MAX_CONNECTIONS: usize = 32;
@@ -411,6 +413,14 @@ fn answer(stream: &mut TcpStream, shared: &Shared, request: &Request, port: u16)
         };
         return http::send(stream, status, &headers, body.as_bytes());
     }
+    if request.path == IDENTITY {
+        let (status, body) = if request.host(port).is_none() {
+            ("400 Bad Request", error("wrong host"))
+        } else {
+            prove_identity(shared, request, origin)
+        };
+        return http::send(stream, status, &headers, body.as_bytes());
+    }
     let key = bearer.or(request.value("key"));
     let has_key = key == Some(&shared.key)
         || key.is_some_and(|key| shared.access.admits(key, origin).is_some());
@@ -477,11 +487,37 @@ fn follow_access(
     let answer = token.and_then(|token| shared.access.follow(token, origin));
     let answer = match answer {
         Some(Answer::Pending) => json!({ "status": "pending" }),
-        Some(Answer::Allowed(key)) => json!({ "status": "allowed", "key": key }),
+        Some(Answer::Allowed { key, identity }) => {
+            let mut answer = json!({ "status": "allowed", "key": key });
+            if !identity.is_empty() {
+                answer["identity"] = json!(identity);
+            }
+            answer
+        }
         Some(Answer::Denied) => json!({ "status": "denied" }),
         None => return ("404 Not Found", error("not found")),
     };
     ("200 OK", answer.to_string())
+}
+
+/// Without a key: the tool must not give its own before it knows who answers.
+fn prove_identity(
+    shared: &Shared,
+    request: &Request,
+    origin: Option<&str>,
+) -> (&'static str, String) {
+    let identity = request.value("id").unwrap_or_default();
+    let challenge = request.value("challenge").unwrap_or_default();
+    if !identity::is_challenge(challenge) {
+        return ("400 Bad Request", error("wrong challenge"));
+    }
+    match shared.access.prove(identity, challenge, origin) {
+        Some(signature) => {
+            let answer = json!({ "identity": identity, "signature": signature });
+            ("200 OK", answer.to_string())
+        }
+        None => ("404 Not Found", error("not found")),
+    }
 }
 
 fn error(what: &str) -> String {

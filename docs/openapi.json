@@ -471,6 +471,71 @@
           }
         }
       }
+    },
+    "/identity": {
+      "get": {
+        "operationId": "proveIdentity",
+        "summary": "Check that it is the same Aaru as before",
+        "description": "No key is needed: a tool checks the answer before it gives its key. See http.md.",
+        "security": [
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "`identity`, given with the key.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "challenge",
+            "in": "query",
+            "required": true,
+            "description": "Random, and new each time.",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProof"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The challenge is missing or not as described.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tool with an access has this identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1768,6 +1833,26 @@
           "key": {
             "type": "string",
             "description": "Only when allowed. Given until it is first used."
+          },
+          "identity": {
+            "type": "string",
+            "description": "Who this Aaru is for the tool: an Ed25519 public key, in base64url. Missing if Aaru could not keep its secret."
+          }
+        }
+      },
+      "IdentityProof": {
+        "type": "object",
+        "required": [
+          "identity",
+          "signature"
+        ],
+        "properties": {
+          "identity": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Ed25519, in base64url, of `aaru-identity-v1`, the identity and the challenge, separated by a line feed."
           }
         }
       },

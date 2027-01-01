@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 
 use aaru_core::capture::decoder::{Decoded, Direction};
 use aaru_core::local::access::Access;
+use aaru_core::local::access::identity::Master;
 use aaru_core::local::protobuf;
 use aaru_core::local::server::{self, Ask, Library, Packets, Server, http_address};
 use aaru_core::protocol;
@@ -454,7 +455,9 @@ fn ask_access(server: &Server, headers: &str, body: &str) -> (u16, Value) {
 
 #[test]
 fn a_tool_asks_for_access_and_loses_it() {
-    let access = Arc::new(Access::default());
+    let text = Master::new().unwrap().to_text();
+    let master = move || Master::from_text(&text).ok();
+    let access = Arc::new(Access::open(None, Box::new(master)));
     let library: Library = Box::new(|_| Some("[]".into()));
     let server = Server::start(0, "secret", false, false, library, access.clone()).unwrap();
     server.publish("state", json!({ "type": "state" }).to_string());
@@ -480,6 +483,13 @@ fn a_tool_asks_for_access_and_loses_it() {
     assert_eq!(answer["status"], "allowed");
     let key = answer["key"].as_str().unwrap();
     assert_eq!(get("/fights", key, "").0, 200);
+    let identity = answer["identity"].as_str().unwrap();
+    let prove = |challenge: &str| {
+        let path = format!("GET /identity?id={identity}&challenge={challenge}");
+        ask(&server, &path, "").0
+    };
+    assert_eq!(prove("0123456789abcdef"), 200);
+    assert_eq!(prove("short"), 400);
     let mut socket = connect(&server, key, "").unwrap();
     assert_eq!(next(&mut socket)["packets"], false);
     assert_eq!(next(&mut socket)["type"], "state");
@@ -490,6 +500,7 @@ fn a_tool_asks_for_access_and_loses_it() {
     server.disconnect(&app);
     assert!(socket.read().unwrap().is_close());
     assert_eq!(get("/fights", key, "").0, 401);
+    assert_eq!(prove("0123456789abcdef"), 404);
 }
 
 #[test]

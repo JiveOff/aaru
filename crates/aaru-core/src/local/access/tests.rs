@@ -18,9 +18,18 @@ fn allowed(access: &Access, source: Source, origin: Option<&str>) -> String {
     let asked = access.ask("Tool", "", source).unwrap();
     accept_last(access);
     match access.follow(&asked.request, origin) {
-        Some(Answer::Allowed(key)) => key,
+        Some(Answer::Allowed { key, .. }) => key,
         other => panic!("{other:?}"),
     }
+}
+
+/// Always the same one.
+fn master() -> FindMaster {
+    Box::new(|| Some(Master::from_text(&"A".repeat(43)).unwrap()))
+}
+
+fn identities(access: &Access) -> Vec<String> {
+    access.apps().into_iter().map(|app| app.identity).collect()
 }
 
 fn accept_last(access: &Access) {
@@ -40,7 +49,7 @@ fn a_key_only_comes_with_the_agreement() {
 
     access.accept(waiting.number).unwrap();
     assert!(access.waiting().is_empty());
-    let Some(Answer::Allowed(key)) = access.follow(&asked.request, None) else {
+    let Some(Answer::Allowed { key, .. }) = access.follow(&asked.request, None) else {
         panic!("not allowed");
     };
     // The first answer may have been lost.
@@ -163,7 +172,7 @@ fn texts_cannot_deceive() {
 fn accepted_tools_are_kept_without_their_key() {
     let folder = std::env::temp_dir().join(format!("aaru-access-{}", std::process::id()));
     let path = folder.join("access.toml");
-    let access = Access::open(Some(path.clone()));
+    let access = Access::open(Some(path.clone()), master());
     let page = allowed(&access, site(), Some(SITE));
     let script = allowed(&access, program(), None);
     access
@@ -173,10 +182,60 @@ fn accepted_tools_are_kept_without_their_key() {
     let saved = fs::read_to_string(&path).unwrap();
     assert!(!saved.contains(&page) && !saved.contains(&script));
 
-    let again = Access::open(Some(path));
+    let again = Access::open(Some(path), master());
     assert_eq!(again.apps(), access.apps());
     assert_eq!(again.blocked(), ["https://b.example"]);
     assert!(again.admits(&page, Some(SITE)).is_some());
     assert!(again.admits(&script, None).is_some());
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[test]
+fn proves_that_it_is_the_same_aaru() {
+    let challenge = "0123456789abcdef";
+    let access = Access::open(None, master());
+    allowed(&access, site(), Some(SITE));
+    let identity = identities(&access).remove(0);
+    let signature = access.prove(&identity, challenge, Some(SITE)).unwrap();
+    assert!(identity::is_signed(&identity, challenge, &signature));
+    assert!(!identity::is_signed(
+        &identity,
+        "fedcba9876543210",
+        &signature
+    ));
+    assert_eq!(access.prove(&identity, challenge, None), None);
+    assert_eq!(access.prove("", challenge, Some(SITE)), None);
+
+    // Accepted again after losing its access.
+    access.revoke(&access.apps()[0].hash);
+    assert_eq!(access.prove(&identity, challenge, Some(SITE)), None);
+    allowed(&access, site(), Some(SITE));
+    assert_eq!(identities(&access), [identity.as_str()]);
+
+    // Another tool, then another Aaru.
+    allowed(&access, program(), None);
+    assert_ne!(identities(&access)[1], identity);
+    let other = Access::open(None, Box::new(|| Master::new().ok()));
+    allowed(&other, site(), Some(SITE));
+    assert_ne!(identities(&other)[0], identity);
+}
+
+#[test]
+fn a_lost_secret_proves_nothing() {
+    let access = Access::open(None, Box::new(|| Master::new().ok()));
+    allowed(&access, program(), None);
+    let identity = identities(&access).remove(0);
+    assert_eq!(access.prove(&identity, "0123456789abcdef", None), None);
+
+    let without = Access::default();
+    allowed(&without, program(), None);
+    assert_eq!(identities(&without), [""]);
+}
+
+#[test]
+fn only_signs_challenges() {
+    assert!(identity::is_challenge("abcDEF-_01234567"));
+    for wrong in ["short", "with a space in it", &"a".repeat(129)] {
+        assert!(!identity::is_challenge(wrong), "{wrong}");
+    }
 }

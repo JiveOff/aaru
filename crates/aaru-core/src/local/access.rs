@@ -3,6 +3,7 @@
 //!
 //! What a tool says of itself is never checked: only the address of a web page is known for sure.
 
+pub mod identity;
 mod peer;
 #[cfg(test)]
 mod tests;
@@ -17,6 +18,7 @@ use chrono::Local;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use self::identity::Master;
 pub use self::peer::program;
 use super::server::new_key;
 
@@ -81,6 +83,9 @@ pub struct App {
     pub seen: i64,
     /// Of its key, which is not kept.
     pub hash: String,
+    /// What Aaru proves to it, see `identity`. Empty if the secret behind it could not be kept.
+    #[serde(default)]
+    pub identity: String,
     pub source: Source,
 }
 
@@ -113,8 +118,7 @@ pub enum Refusal {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Answer {
     Pending,
-    /// With its key.
-    Allowed(String),
+    Allowed { key: String, identity: String },
     Denied,
 }
 
@@ -148,16 +152,20 @@ struct State {
     version: u64,
 }
 
+/// Gives the secret behind the identities, and makes it the first time.
+pub type FindMaster = Box<dyn Fn() -> Option<Master> + Send + Sync>;
+
 /// Outlives the server, which starts again with each setting.
 #[derive(Default)]
 pub struct Access {
     path: Option<PathBuf>,
+    master: Option<FindMaster>,
     state: Mutex<State>,
 }
 
 impl Access {
     /// Without a path, nothing is kept.
-    pub fn open(path: Option<PathBuf>) -> Self {
+    pub fn open(path: Option<PathBuf>, master: FindMaster) -> Self {
         let text = path.as_ref().and_then(|path| fs::read_to_string(path).ok());
         let kept = text.map(|text| toml::from_str(&text));
         let kept = kept.transpose().unwrap_or_else(|e| {
@@ -166,6 +174,7 @@ impl Access {
         });
         Self {
             path,
+            master: Some(master),
             state: Mutex::new(State {
                 kept: kept.unwrap_or_default(),
                 ..Default::default()
@@ -268,13 +277,34 @@ impl Access {
             app.seen = now;
         }
         // It has its key: no need to give it again.
-        let used = |r: &Request| matches!(&r.answer, Answer::Allowed(given) if given == key);
+        let used =
+            |r: &Request| matches!(&r.answer, Answer::Allowed { key: given, .. } if given == key);
         state.requests.retain(|request| !used(request));
         if late {
             state.version += 1;
             self.save(&state.kept);
         }
         Some(hash)
+    }
+
+    /// Signs the challenge of a tool that knows Aaru under this identity. `None` if no accepted
+    /// tool does.
+    pub fn prove(&self, identity: &str, challenge: &str, origin: Option<&str>) -> Option<String> {
+        let (source, name) = {
+            let state = self.state();
+            let mut apps = state.kept.apps.iter();
+            let app = apps.find(|app| {
+                !identity.is_empty() && app.identity == identity && app.source.is_from(origin)
+            })?;
+            (app.source.clone(), app.name.clone())
+        };
+        let key = self.master()?.key_for(&source, &name);
+        // The secret is not the one of that time.
+        (identity::of(&key) == identity).then(|| identity::sign(&key, challenge))
+    }
+
+    fn master(&self) -> Option<Master> {
+        self.master.as_ref().and_then(|find| find())
     }
 
     pub fn has(&self, hash: &str) -> bool {
@@ -319,13 +349,20 @@ impl Access {
             ..
         } = request.waiting.clone();
         let hash = hash(&key);
-        request.answer = Answer::Allowed(key);
+        let master = self.master();
+        let identity = master.map(|master| identity::of(&master.key_for(&source, &name)));
+        let identity = identity.unwrap_or_default();
+        request.answer = Answer::Allowed {
+            key,
+            identity: identity.clone(),
+        };
         state.kept.apps.push(App {
             name,
             description,
             since: now,
             seen: now,
             hash,
+            identity,
             source,
         });
         state.version += 1;
