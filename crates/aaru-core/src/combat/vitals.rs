@@ -68,6 +68,9 @@ impl Combat {
     }
 }
 
+/// The reason of a change can come this long after the new value.
+const LATE_REASON_MS: i64 = 50;
+
 impl Combat {
     pub(super) fn heal(&mut self, at: i64, message: Message) {
         let p = &protocol::current().heal;
@@ -142,21 +145,34 @@ impl Combat {
             return;
         }
         let mut vitals = fight.vitals.iter_mut().rev();
-        let Some(last) = vitals.find(|v| (v.entity, v.gauge) == (id, gauge)) else {
+        let mut same = vitals
+            .by_ref()
+            .filter(|v| (v.entity, v.gauge) == (id, gauge));
+        let Some(last) = same.next() else {
             return;
         };
+        let max = last.max.unwrap_or(f32::MAX);
+        let counted = last.at == at
+            || at - last.at <= LATE_REASON_MS
+                && same.next().is_some_and(|before| {
+                    let value = (before.value + amount).clamp(0.0, max);
+                    (value - last.value).abs() <= 0.01 + last.value * 1e-6
+                });
         let explained = Vital {
-            at,
             change: Some(amount),
             cause,
             ..*last
         };
-        if last.at == at && last.change.is_none() && amount != 0.0 {
+        if counted && last.change.is_none() && amount != 0.0 {
             *last = explained;
         } else {
             // Without the new value, which should have come just before.
-            let value = (last.value + amount).clamp(0.0, last.max.unwrap_or(f32::MAX));
-            fight.vitals.push(Vital { value, ..explained });
+            let value = (last.value + amount).clamp(0.0, max);
+            fight.vitals.push(Vital {
+                at,
+                value,
+                ..explained
+            });
         }
     }
 }
