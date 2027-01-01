@@ -1,7 +1,9 @@
 //! Follows fights: who hits, who gets hit, how hard.
 
 mod active;
+mod auras;
 pub mod buffs;
+mod client;
 mod effects;
 pub mod endgame;
 mod entities;
@@ -86,6 +88,7 @@ pub struct Combat {
     buffs: Vec<Buff>,
     /// Cryo and Frozen on enemies: the game's numbers for them.
     cryo: HashMap<EntityId, Vec<u64>>,
+    auras: auras::Auras,
     /// When each step of an effect was last put on someone, by caster and effect.
     started: HashMap<(EntityId, u64, u64), Started>,
     /// Since when a menu stops the game.
@@ -118,6 +121,7 @@ pub struct Combat {
     domain_end: Option<i64>,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
+    client: client::Client,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -272,6 +276,8 @@ impl Combat {
             | Command::Stage
             | Command::Loading
             | Command::StageTimer
+            | Command::Heartbeat
+            | Command::Pings
             | Command::Cast => {}
             _ => return false,
         }
@@ -493,6 +499,8 @@ impl Combat {
                 }
             }
             Command::StageTimer => self.stage_timer(at, message),
+            Command::Heartbeat => self.heartbeat(at, message),
+            Command::Pings => self.pings(at, message),
             Command::Team if self.lobby => {}
             Command::Team => self.new_team(at, message),
             Command::Props => self.changed_props(at, message),

@@ -95,6 +95,9 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   tool would count them twice. The page says so on each of them, and above the
   figures how many there are and what to do. An item unknown to Aaru leaves the
   whole result out until the next update.
+- `Wish::radiance` keeps what the result of a 5-star said of Capturing Radiance (`radiance` in
+  `[wish]`), and passes to the game's own record. Nothing shows it yet: a 5-star that says no is
+  still to be seen. It is about the whole result, so two 5-stars of one ten-pull share it.
 - UIGF: compared with v4.2 on 2026-12-28. Its Genshin part has the same fields as
   v4.1. The standard asks the application to link to https://uigf.org: the link is in
   the settings (`config/credits.toml`). Wishes imported without the game's ID leave with

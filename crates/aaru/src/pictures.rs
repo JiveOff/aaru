@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use gpui_kit::*;
 
 use crate::arrival::{Arriving, State};
-use crate::assets::{has_image, image, is_coming};
+use crate::assets::{damages, has_image, image, is_coming};
 
 /// Decoded images kept once they are no longer shown: the overview takes about 20 MB.
 const KEPT_BYTES: usize = 32 * 1024 * 1024;
@@ -18,8 +18,12 @@ const SAME_PAGE: Duration = Duration::from_millis(500);
 
 type Loaded = Option<Result<Arc<RenderImage>, ImageCacheError>>;
 
+/// Its path, and how many times its file was found damaged: once downloaded again, it is
+/// another image, and the failure of the first one is not its own.
+type Key = (SharedString, usize);
+
 #[derive(Default)]
-struct Pictures(HashMap<SharedString, Decoded>);
+struct Pictures(HashMap<Key, Decoded>);
 
 impl Global for Pictures {}
 
@@ -30,15 +34,20 @@ struct Decoded {
     bytes: usize,
 }
 
+fn key(name: &str) -> Key {
+    let damaged = damages(name);
+    (image(name).into(), damaged)
+}
+
 /// One of the game's images. Until it is there, a grey shape holds its place.
 pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
     let name = format!("{folder}/{name}");
     let ready = has_image(&name);
-    let path = SharedString::from(image(&name));
+    let key = key(&name);
     let shown = img({
-        let path = path.clone();
+        let key = key.clone();
         move |window: &mut Window, cx: &mut App| {
-            entry(&path, cx, |decoded| decoded.item.use_image(window))
+            entry(&key, cx, |decoded| decoded.item.use_image(window))
         }
     });
     let asked = name.clone();
@@ -50,7 +59,7 @@ pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
                 State::Absent
             };
         }
-        match entry(&path, cx, |decoded| decoded.item.get()) {
+        match entry(&key, cx, |decoded| decoded.item.get()) {
             Some(Ok(_)) => State::Ready,
             Some(Err(_)) => State::Absent,
             None => State::Coming,
@@ -59,23 +68,22 @@ pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
 }
 
 pub fn prepare(folder: &str, name: impl std::fmt::Display, cx: &mut App) {
-    entry(&image(&format!("{folder}/{name}")).into(), cx, |picture| {
-        picture.item.get()
-    });
+    let key = key(&format!("{folder}/{name}"));
+    entry(&key, cx, |picture| picture.item.get());
 }
 
-fn entry(path: &SharedString, cx: &mut App, get: impl FnOnce(&Decoded) -> Loaded) -> Loaded {
-    if !cx.default_global::<Pictures>().0.contains_key(path) {
-        let item = ImageCacheItem::new(&Resource::Embedded(path.clone()), cx);
+fn entry(key: &Key, cx: &mut App, get: impl FnOnce(&Decoded) -> Loaded) -> Loaded {
+    if !cx.default_global::<Pictures>().0.contains_key(key) {
+        let item = ImageCacheItem::new(&Resource::Embedded(key.0.clone()), cx);
         let picture = Decoded {
             item,
             used: Instant::now(),
             bytes: 0,
         };
         let pictures = cx.default_global::<Pictures>();
-        pictures.0.insert(path.clone(), picture);
+        pictures.0.insert(key.clone(), picture);
     }
-    let picture = cx.default_global::<Pictures>().0.get_mut(path)?;
+    let picture = cx.default_global::<Pictures>().0.get_mut(key)?;
     picture.used = Instant::now();
     let loaded = get(picture);
     if picture.bytes == 0
@@ -91,9 +99,9 @@ fn entry(path: &SharedString, cx: &mut App, get: impl FnOnce(&Decoded) -> Loaded
 fn forget_old_ones(cx: &mut App) {
     let pictures = cx.default_global::<Pictures>();
     let known = pictures.0.iter();
-    let known = known.map(|(path, p)| (path.clone(), p.used, p.bytes));
-    for path in too_many(known.collect()) {
-        let gone = cx.default_global::<Pictures>().0.remove(&path);
+    let known = known.map(|(key, p)| (key.clone(), p.used, p.bytes));
+    for key in too_many(known.collect()) {
+        let gone = cx.default_global::<Pictures>().0.remove(&key);
         if let Some(Ok(image)) = gone.and_then(|picture| picture.item.get()) {
             cx.drop_image(image, None);
         }

@@ -273,6 +273,7 @@ impl Combat {
         let own = self.own_avatars();
         let stage = self.stage.or(self.dps_test.map(|test| test.id));
         let buffs = self.concerning_buffs();
+        let auras = self.auras_at(at);
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;
         };
@@ -288,8 +289,10 @@ impl Combat {
         early.retain(|m| at - m.at <= OPENING_MS);
         fight.motions.extend(early);
         fight.buffs = buffs;
+        fight.auras = auras;
         fight.field.extend(&self.played);
         fight.keep_opening_field(at);
+        self.client.open(fight, at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
         }

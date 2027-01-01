@@ -77,9 +77,25 @@ pub(super) enum Event {
         to: String,
         element: &'static str,
     },
+    /// What is left of an element on an enemy.
+    Aura {
+        of: String,
+        aura: &'static str,
+        left: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rate: Option<f64>,
+    },
     /// Someone comes onto the field.
     Swap {
         to: String,
+    },
+    /// Frames per second of the player's game.
+    Fps {
+        value: f64,
+    },
+    /// In milliseconds.
+    Ping {
+        value: f64,
     },
     Hp(Level),
     Energy(Level),
@@ -110,6 +126,8 @@ pub struct Change {
     pub(super) attacks: Vec<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) elements: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) reactions: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) value: Option<f64>,
 }

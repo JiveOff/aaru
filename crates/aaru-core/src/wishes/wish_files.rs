@@ -91,6 +91,7 @@ pub fn record(entry: &Value) -> Result<Wish> {
         name: if item == 0 { name } else { String::new() },
         pity: None,
         live: false,
+        radiance: None,
     })
 }
 
@@ -217,6 +218,7 @@ fn paimon_pulls(pulls: &Value, banner: Banner) -> Result<Vec<Wish>> {
             name: String::new(),
             pity,
             live: false,
+            radiance: None,
         });
     }
     Ok(wishes)

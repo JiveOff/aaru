@@ -15,6 +15,10 @@ use crate::protocol::tree::Message;
 
 /// What proves that a skill is held comes within this time.
 const HOLD_MS: i64 = 1_500;
+/// The most energy of a character, for each element.
+const MAX_ENERGY: std::ops::RangeInclusive<u64> = 70..=76;
+/// Varesa and Flins: their second burst costs less.
+const TWO_BURSTS: [u64; 2] = [10000111, 10000120];
 /// No effect lasts a day, even slowed down.
 const LONGEST_MS: f64 = 86_400_000.0;
 
@@ -28,32 +32,39 @@ impl Combat {
             {
                 self.ability(entity, added);
             }
-            self.resonance(at, entry);
+            self.params_of(at, entry);
+            self.started_with(at, entry);
         }
     }
 
-    /// Those of the team start with its abilities, not in a report.
-    fn resonance(&mut self, at: i64, entry: Message) {
+    /// Those of the team start with its abilities, not in a report. So do some that a teammate
+    /// gives.
+    fn started_with(&mut self, at: i64, entry: Message) {
         let p = protocol::current();
-        let head = entry.message(p.effect.head);
+        let int = |field| {
+            entry
+                .message(p.effect.head)
+                .and_then(|head| head.int(field))
+        };
         if entry.int(p.reaction.kind) == Some(p.effect.kind)
             && let Some(target) = entry.int(p.reaction.target)
-            && let Some(number) = head.and_then(|h| h.int(p.effect.number))
-            && let Some(effect) = self.abilities.get(&(target, number))
-            && let step = head.and_then(|h| h.int(p.effect.step)).unwrap_or_default()
-            && buffs::is_resonance(*effect, step)
+            && let step = int(p.effect.step).unwrap_or_default()
+            && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
+            && (is_from_another(entry, target)
+                || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
         }
     }
 
-    /// The state an enemy appears in: protected already, for example.
+    /// The state an enemy appears in, protected already for example, and what a zone gives to
+    /// those who are in it when it appears, such as Bennett in his own.
     pub(super) fn first_effects(&mut self, at: i64, message: Message) {
         let p = protocol::current();
         for entry in message.messages(p.first_effects.entry) {
             if entry.int(p.reaction.kind) == Some(p.effect.kind)
                 && let Some(target) = entry.int(p.reaction.target)
-                && self.own_effects.contains_key(&target)
+                && (self.own_effects.contains_key(&target) || is_from_another(entry, target))
             {
                 self.buff(at, target, entry, entry.message(p.reaction.data));
             }
@@ -72,13 +83,11 @@ impl Combat {
                 self.buff(at, target, entry, data);
                 self.effect_step(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
+                self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);
-            } else if kind.is_some_and(|kind| {
-                let a = &p.ability;
-                [a.changed_param, a.all_params, a.shared_param].contains(&kind)
-            }) {
-                self.change_params(at, target, kind, entry, data);
-            } else if let Some(data) = data {
+            } else if !self.params_of(at, entry)
+                && let Some(data) = data
+            {
                 if kind == Some(p.reaction.triggered) {
                     self.reaction(at, target, data);
                 } else if kind == Some(p.reaction.owned) {
@@ -99,6 +108,7 @@ impl Combat {
         if let Some(fight) = unfinished(&mut self.fights, self.end) {
             buffs::end(&mut fight.buffs, target, number, at);
         }
+        self.aura_ends(at, (target, number));
         if let Some(numbers) = self.cryo.get_mut(&target) {
             numbers.retain(|known| *known != number);
             if numbers.is_empty() {
@@ -132,6 +142,9 @@ impl Combat {
         });
         if effect.is_some_and(buffs::is_cryo) {
             self.cryo.entry(target).or_default().push(number);
+        }
+        if let Some(effect) = effect {
+            self.aura_starts(at, (target, number), effect, step);
         }
         let told = data.into_iter().flat_map(|d| d.messages(p.property));
         let mut told = told
@@ -303,6 +316,7 @@ impl Combat {
         self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
         self.cryo.retain(|target, _| stays(*target));
+        self.auras.retain(|(target, _), _| stays(*target));
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
@@ -359,6 +373,35 @@ impl Combat {
 
     fn shared(&self, entity: EntityId, name: u64) -> Option<f32> {
         self.shared_params.get(&(entity, name)).map(|(v, _)| *v)
+    }
+
+    /// What the effects of an entity share when it appears. It appears again at each swap.
+    pub(super) fn shared_start<'m>(
+        &mut self,
+        at: i64,
+        entity: EntityId,
+        params: impl Iterator<Item = Message<'m>>,
+    ) {
+        for (name, value) in params.filter_map(param) {
+            if self.shared(entity, name) != Some(value) {
+                self.shared_params.insert((entity, name), (value, at));
+            }
+        }
+    }
+
+    /// Whether an entry is about the amounts of effects.
+    fn params_of(&mut self, at: i64, entry: Message) -> bool {
+        let p = protocol::current();
+        let a = &p.ability;
+        let kind = entry.int(p.reaction.kind);
+        let told = [a.changed_param, a.all_params, a.shared_param];
+        if !kind.is_some_and(|kind| told.contains(&kind)) {
+            return false;
+        }
+        if let Some(target) = entry.int(p.reaction.target) {
+            self.change_params(at, target, kind, entry, entry.message(p.reaction.data));
+        }
+        true
     }
 
     fn change_params(
@@ -522,6 +565,13 @@ impl Combat {
     }
 }
 
+/// Whether a step of an effect comes from somebody else, or from a zone.
+fn is_from_another(entry: Message, target: EntityId) -> bool {
+    let p = &protocol::current().effect;
+    let caster = entry.message(p.head).and_then(|head| head.int(p.caster));
+    caster.is_some_and(|caster| caster != target)
+}
+
 /// An amount used by an effect: hash of its name, and value.
 fn param(message: Message) -> Option<(u64, f32)> {
     let p = &protocol::current().ability;
@@ -540,7 +590,20 @@ impl buffs::Known for (&Combat, Giver) {
 
     fn theirs(&self, name: u64) -> Option<f32> {
         let (combat, giver) = self;
-        combat.shared(giver.target, name)
+        let told = combat.shared(giver.target, name);
+        if !buffs::is_burst_energy(name) {
+            // The game does not tell those that are still 0.
+            return told.or(Some(0.0));
+        }
+        told.or_else(|| {
+            let Some(Kind::Avatar(avatar)) = combat.kind(giver.target) else {
+                return None;
+            };
+            let stats = combat.stats.get(&avatar)?;
+            let energy = MAX_ENERGY.filter_map(|prop| stats.get(&prop).copied());
+            let energy: f32 = energy.fold(0.0, f32::max);
+            (energy > 0.0 && !TWO_BURSTS.contains(&avatar)).then_some(energy)
+        })
     }
 
     fn told_at(&self, name: u64) -> Option<i64> {

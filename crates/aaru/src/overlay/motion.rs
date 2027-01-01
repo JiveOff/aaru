@@ -128,6 +128,17 @@ impl<T> Default for Fade<T> {
     }
 }
 
+impl<T> Fade<T> {
+    /// For something that came this many seconds ago.
+    pub(super) fn since(seconds: f32) -> Self {
+        let came = Duration::from_secs_f32(seconds.max(0.));
+        Self {
+            came: Instant::now().checked_sub(came),
+            gone: None,
+        }
+    }
+}
+
 impl<T: Clone> Fade<T> {
     pub(super) fn change(&mut self, before: Option<&T>, after: Option<&T>, now: Instant) -> bool {
         match (before, after) {

@@ -3,6 +3,7 @@
 //!
 //! Each page has its file, with both languages. What several pages share is here.
 
+mod access;
 mod accounts;
 mod achievements;
 mod artifacts;
@@ -68,6 +69,7 @@ pub struct Text {
     pub close: &'static str,
     pub filled_by_game: &'static str,
     pub of: &'static str,
+    pub access: &'static access::Access,
     pub achievements: &'static achievements::Achievements,
     pub artifacts: &'static artifacts::Artifacts,
     pub characters: &'static characters::Characters,
@@ -129,6 +131,7 @@ static ENGLISH: Text = Text {
     close: "Close",
     filled_by_game: "They appear when the game connects.",
     of: "of",
+    access: &access::ENGLISH,
     achievements: &achievements::ENGLISH,
     artifacts: &artifacts::ENGLISH,
     characters: &characters::ENGLISH,
@@ -190,6 +193,7 @@ static FRENCH: Text = Text {
     close: "Fermer",
     filled_by_game: "Ils apparaissent à la connexion du jeu.",
     of: "sur",
+    access: &access::FRENCH,
     achievements: &achievements::FRENCH,
     artifacts: &artifacts::FRENCH,
     characters: &characters::FRENCH,
@@ -289,6 +293,17 @@ mod tests {
         let of = |lang| Text::of(lang).buff_stats(&stats);
         assert_eq!(of(Lang::English), "Stellar-Conduct ×1.45");
         assert!(of(Lang::French).ends_with(" ×1,45"));
+    }
+
+    #[test]
+    fn a_bonus_for_a_reaction_names_it() {
+        let stats = |key| vec![(buffs::Stat::from_key(key).expect("a stat"), Some(0.05))];
+        let of = |lang, key| Text::of(lang).buff_stats(&stats(key));
+        let elevated = "stellar_conduct_elevation";
+        assert_eq!(of(Lang::English, elevated), "Elevated Stellar-Conduct +5%");
+        assert!(of(Lang::French, elevated).starts_with("Élévation "));
+        let crit = of(Lang::English, "crit_damage:::stellar_conduct");
+        assert_eq!(crit, "CRIT DMG (Stellar-Conduct) +5%");
     }
 
     #[test]

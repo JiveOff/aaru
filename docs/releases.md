@@ -301,6 +301,10 @@ Built, in `crates/aaru-core/src/online/updates.rs`, `Stats::look_for_updates` an
    both for an hour, and with fewer than 20 answers left the announcements slow down to
    one an hour. An `ETag` would not help: GitHub only leaves unchanged answers out of the
    count for requests with an account.
+   When the API refuses or does not answer, the version is read in the address that
+   `https://github.com/<owner>/<repo>/releases/latest` sends to, which has no such count, and
+   the archive's signature file tells whether this system has it. The notes and the
+   announcements have no second way.
 2. With a higher version, an orange dot shows at the bottom left. Nothing more happens
    without a click. The release must hold the archive of this system: one that came
    without its Linux version is not offered on Linux.
@@ -309,12 +313,16 @@ Built, in `crates/aaru-core/src/online/updates.rs`, `Stats::look_for_updates` an
    of the folder in the archive. An old archive cannot be passed off as a new one.
 4. The running `aaru.exe` becomes `aaru.old.exe` and the new one takes its place, since
    Windows allows renaming a running program but not overwriting it. The old one is
-   deleted at the next launch. On Linux, the new `aaru` takes the place of the other at
+   deleted at the next launch. Another program that holds the new file, such as an antivirus
+   reading it, makes Windows refuse the rename: Aaru tries again for 30 seconds. Up to 0.1.6
+   it gave up at once, and left `aaru.new.exe` beside the old version. On Linux, the new `aaru` takes the place of the other at
    once, then asks for the right to capture, which belongs to one file.
 5. Aaru starts again by itself if Genshin is closed. Otherwise it says so, and the new
    version is used from the next launch.
 
 After any failure, a click opens the release in the browser instead.
+On Linux, an Aaru installed by a package manager or Flatpak stops at step 2: see
+[dev/linux.md](dev/linux.md).
 When the signature is missing or wrong, Aaru says so, and opens nothing.
 
 **The key is the maintainer's GPG key**, the one that signs the commits, kept on a YubiKey. It

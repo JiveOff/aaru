@@ -10,6 +10,8 @@ use super::*;
 /// Zooms from which the regions take the place of the nations, then the places theirs.
 const REGIONS: f32 = 0.064;
 const PLACES: f32 = 0.285;
+/// A small world is already past it from afar: its region shows at first there too.
+const FROM_AFAR: f32 = 1.3;
 const GAP: f32 = 2.;
 /// How long a name takes to come or to go, in seconds. Never tied to the zoom, which can stop
 /// anywhere: a name would stay half there.
@@ -17,8 +19,8 @@ const TURN: f32 = 0.15;
 const LONGEST: usize = 24;
 /// Under a name, how much of it is explored: size of the letters, height of the line.
 const FIGURE: (f32, f32) = (12.5, 17.);
-/// About the width of one of its letters.
-const FIGURE_LETTER: f32 = 6.8;
+/// Kept free for it: a little more than "109.0 / 112.4%".
+const FIGURE_WIDTH: f32 = 96.;
 
 pub(super) enum Names {
     Asked,
@@ -28,18 +30,10 @@ pub(super) enum Names {
     Laid(Rc<[Label]>),
 }
 
-/// Under a name.
-struct Figure {
-    before: &'static str,
-    figure: SharedString,
-    width: f32,
-    on: f32,
-}
-
 /// How much of a name shows, from 0 to 1.
 pub(super) struct Shown {
     on: f32,
-    figure: Option<Figure>,
+    figure: Option<SharedString>,
 }
 
 /// Something that comes or goes: which of the two, and since when.
@@ -80,7 +74,6 @@ pub(super) struct Label {
     /// The zoom from which no name before it is in its way.
     room: f32,
     turn: Turn,
-    figure_turn: Turn,
 }
 
 /// Size of the letters, height of a line.
@@ -121,8 +114,7 @@ impl Label {
     fn new(name: &Name, window: &mut Window) -> Self {
         let lines = cut(&name.text);
         let widths = lines.iter().map(|line| {
-            let line = [(line.clone(), white())];
-            let line = shape(&line, style(name.rank).0, window);
+            let line = shape(line, white(), style(name.rank).0, window);
             line.width.as_f32()
         });
         let width = widths.fold(0., f32::max);
@@ -135,7 +127,6 @@ impl Label {
             explored: name.explored.clone(),
             room: 0.,
             turn: Turn::default(),
-            figure_turn: Turn::default(),
         }
     }
 
@@ -151,39 +142,41 @@ impl Label {
         a.iter().zip(b).any(|(a, b)| *a && b)
     }
 
-    /// The zoom from which they no longer touch.
+    /// The zoom from which they no longer touch, each with its figure if it has one.
     fn apart(&self, other: &Self) -> f32 {
-        self.clear(other, self.half, [GAP; 2])
-    }
-
-    fn clear(&self, other: &Self, half: [f32; 2], gap: [f32; 2]) -> f32 {
+        let upper = if self.at[1] < other.at[1] {
+            self
+        } else {
+            other
+        };
+        let below = if upper.explored.is_empty() {
+            0.
+        } else {
+            FIGURE.1
+        };
+        let sides = [
+            self.half_width() + other.half_width(),
+            self.half[1] + other.half[1] + below,
+        ];
         let zoom = |axis: usize| {
             let away = (self.at[axis] - other.at[axis]).abs();
-            (half[axis] + other.half[axis] + gap[axis]) / away.max(0.01)
+            (sides[axis] + GAP) / away.max(0.01)
         };
         zoom(0).min(zoom(1))
     }
 
-    /// Whether there is room for the figure under this name: it gives way to all of the other
-    /// names on display.
-    fn shows_figure(&self, width: f32, labels: &[Self], zoom: f32) -> bool {
-        let [_, height] = self.half;
-        let others = labels.iter().filter(|other| !std::ptr::eq(*other, self));
-        let mut others = others.filter(|other| other.meets(self) && zoom >= other.room);
-        others.all(|other| {
-            let below = other.at[1] > self.at[1];
-            let height = if below { height + FIGURE.1 } else { height };
-            zoom >= self.clear(other, [self.width_with(width), height], [GAP, 0.])
-        })
+    /// Half its width, with what is under it.
+    fn half_width(&self) -> f32 {
+        if self.explored.is_empty() {
+            self.half[0]
+        } else {
+            self.half[0].max(FIGURE_WIDTH / 2.)
+        }
     }
 
-    /// Half of it, once the figure is there.
-    fn width_with(&self, figure: f32) -> f32 {
-        self.half[0].max(figure / 2.)
-    }
-
-    fn shows(&self, zoom: f32, nations: bool) -> bool {
-        let (regions, places) = (!nations || zoom >= REGIONS, zoom >= PLACES);
+    /// `places`: the zoom from which they show.
+    fn shows(&self, zoom: f32, nations: bool, places: f32) -> bool {
+        let (regions, places) = (!nations || zoom >= REGIONS, zoom >= places);
         let rank = match self.rank {
             Rank::Nation => !regions,
             Rank::Region => regions && !places,
@@ -237,30 +230,17 @@ impl Stats {
     ) -> Vec<Shown> {
         let names = names.map_or(&[][..], |names| names);
         let nations = names.iter().any(|label| label.rank == Rank::Nation);
+        let places = PLACES.max(farthest(self.map_view.map) * FROM_AFAR);
         let (now, animated) = (Instant::now(), self.animated());
-        let before = self.text().exploration.progress;
         let shown = names.iter().map(|label| {
-            let shows = label.shows(zoom, nations);
+            let shows = label.shows(zoom, nations, places);
             let on = label.turn.follow(shows, now, animated);
             let explored = self.explored_there(model, &label.explored);
-            let figure = explored.map(|explored| {
-                let letters = before.chars().count() + explored.figure.chars().count();
-                let width = letters as f32 * FIGURE_LETTER;
-                let shows = label.shows_figure(width, names, zoom);
-                let on = label.figure_turn.follow(shows, now, animated);
-                Figure {
-                    before,
-                    figure: explored.figure,
-                    width,
-                    on,
-                }
-            });
+            let figure = explored.map(|explored| explored.figure);
             Shown { on, figure }
         });
         let shown: Vec<Shown> = shown.collect();
-        let turns = |on: f32| on > 0. && on < 1.;
-        let mut all = shown.iter();
-        if all.any(|s| turns(s.on) || s.figure.as_ref().is_some_and(|f| turns(f.on))) {
+        if shown.iter().any(|s| s.on > 0. && s.on < 1.) {
             window.request_animation_frame();
         }
         shown
@@ -363,13 +343,13 @@ impl Scene {
 }
 
 impl Label {
-    /// With its figure, once it is there.
+    /// With its figure.
     fn place(&self, shown: &Shown, middle: Point<Pixels>) -> Bounds<Pixels> {
         let [mut x, y] = self.half;
         let mut below = 0.;
-        if let Some(figure) = &shown.figure {
-            x += (self.width_with(figure.width) - x) * figure.on;
-            below = FIGURE.1 * figure.on;
+        if shown.figure.is_some() {
+            x = self.half_width();
+            below = FIGURE.1;
         }
         Bounds::from_corners(
             middle - point(px(x), px(y)),
@@ -381,9 +361,9 @@ impl Label {
         let (size, height) = style(self.rank);
         let mut top = point(place.center().x, place.origin.y);
         for line in &self.lines {
-            let parts = [(line.clone(), theme::text())];
             let line = Line {
-                parts: &parts,
+                text: line,
+                color: theme::text(),
                 size,
                 height,
                 on: shown.on,
@@ -392,15 +372,12 @@ impl Label {
             top.y += px(height);
         }
         if let Some(figure) = &shown.figure {
-            let parts = [
-                (figure.before.into(), theme::text()),
-                (figure.figure.clone(), theme::accent()),
-            ];
             let line = Line {
-                parts: &parts,
+                text: figure,
+                color: theme::accent(),
                 size: FIGURE.0,
                 height: FIGURE.1,
-                on: shown.on.min(figure.on),
+                on: shown.on,
             };
             line.paint(top, window, cx);
         }
@@ -411,7 +388,7 @@ impl Label {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{Label, Rank, TURN, Turn, cut, give_room};
+    use super::{Label, PLACES, Rank, TURN, Turn, cut, give_room};
 
     fn label(rank: Rank, x: f32) -> Label {
         Label {
@@ -422,22 +399,19 @@ mod tests {
             explored: Vec::new(),
             room: 0.,
             turn: Turn::default(),
-            figure_turn: Turn::default(),
         }
     }
 
     #[test]
-    fn a_figure_gives_way_to_the_name_below() {
+    fn a_figure_keeps_its_room() {
         let mut labels = [label(Rank::Region, 0.), label(Rank::Region, 0.)];
         labels[1].at[1] = 100.;
         give_room(&mut labels);
-        assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.22]);
-        let shown = |i: usize, width, zoom| labels[i].shows_figure(width, &labels, zoom);
-        // There is room for both names, not for what is under the first one.
-        assert_eq!((shown(0, 100., 0.3), shown(1, 100., 0.3)), (false, true));
-        assert!(shown(0, 100., 0.4));
-        // The second name is not there yet.
-        assert!(shown(0, 100., 0.2));
+        assert_eq!(labels[1].room, 0.22);
+        labels[0].explored.push(1);
+        give_room(&mut labels);
+        // The second name waits for the figure too.
+        assert_eq!(labels[1].room, 0.39);
     }
 
     #[test]
@@ -450,20 +424,20 @@ mod tests {
         ];
         give_room(&mut labels);
         assert_eq!(labels.each_ref().map(|l| l.room), [0., 0.098, 0., 0.49]);
-        assert!(!labels[1].shows(0.09, true) && labels[1].shows(0.1, true));
-        assert!(!labels[3].shows(0.45, true));
+        assert!(!labels[1].shows(0.09, true, PLACES) && labels[1].shows(0.1, true, PLACES));
+        assert!(!labels[3].shows(0.45, true, PLACES));
     }
 
     #[test]
     fn each_height_has_its_names() {
         let shown = |zoom| {
             [Rank::Nation, Rank::Region, Rank::Whole, Rank::Place]
-                .map(|rank| label(rank, 0.).shows(zoom, true))
+                .map(|rank| label(rank, 0.).shows(zoom, true, PLACES))
         };
         assert_eq!(shown(0.03), [true, false, false, false]);
         assert_eq!(shown(0.15), [false, true, true, false]);
         assert_eq!(shown(1.), [false, false, true, true]);
-        assert!(label(Rank::Region, 0.).shows(0.03, false));
+        assert!(label(Rank::Region, 0.).shows(0.03, false, PLACES));
     }
 
     #[test]

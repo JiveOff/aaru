@@ -123,6 +123,25 @@ Reactions triggered by other players may be missing.
 `from`, as for a reaction, `to`, the `ref` of the enemy, and `element`. A file without any
 may come from a writer that does not record them.
 
+### `aura`: what is left of an element on an enemy
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the enemy |
+| `aura` | yes | `pyro`, `hydro`, `cryo`, `electro`, `dendro`, `quicken`, `frozen`, `burning` or `burning_fuel` (the Dendro that a burning enemy uses up) |
+| `left` | yes | The amount from now on, in units (U). An attack of 1U leaves 0.8 on an enemy without any element. 0 when it is gone |
+| `rate` | no | How many units go away each second from now on. Missing when it is gone |
+
+One event for each aura there at the first hit, then one for each change that time alone does
+not explain: the element was put again, a reaction used some, or hits slowed it down. In
+between, the amount at `t2` is `left - rate * (t2 - t) / 1000`, and the aura is over once that
+reaches 0, without another event. Several auras can be there at once, as for Electro-Charged:
+each has its own events. `burning` stays at 2 for as long as the enemy burns.
+
+These amounts are those of the player's game, not of the server, and come just after the hit
+of the same moment. A file without any may come from a writer that does not record them, and
+an aura from before the writer saw the enemy can be missing.
+
 ### `hp`, `energy`, `special_energy`, `bond`: how much is left
 
 | Field | Required | Content |
@@ -182,19 +201,24 @@ did not tell. The damage of a hit is in its `hit`.
 | `hits` | no | How many hits it is for |
 | `stacks` | no | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12 |
 | `on_cryo` | no | `true` if it only counts for hits with `on_cryo` |
-| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit |
-| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits |
+| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, `enemy` if it depends on the enemy's HP or on what is on it |
+| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits, and with `reactions`, only for the damage of these reactions |
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
 stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
 `ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `healing_received`,
 `attack_speed`, `damage`, `flat_damage` in points, `resist`, `<element>_damage`, `<element>_resist`,
-`<reaction>_reaction` and `<reaction>_multiplier` (what its whole damage is multiplied by: 1.5 is
-50% more), with the elements of `hit` and the reactions of `reaction`.
+`<reaction>_reaction`, `<reaction>_multiplier` (what its whole damage is multiplied by: 1.5 is
+50% more) and `<reaction>_elevation` (what the game calls "Elevated": 0.05 is 5% more on its whole
+damage), with the elements of `hit` and the reactions of `reaction`.
 
 `attacks` is a list of `normal`, `charged`, `plunge`, `skill` and `burst`, and `elements`
-of the elements of `hit`, or `physical`. Characters can share the `hits` of one buff: it
+of the elements of `hit`, or `physical`. `reactions` is a list of the reactions of `reaction`: no
+field of a `hit` tells their damage from the rest. Characters can share the `hits` of one buff: it
 is then one event per character, with the same `ability`.
+
+Without a `value`, the amount is not known, and sometimes the game does not tell either whether the
+bonus counts at that time.
 
 An amount that changes during an effect, as with Furina's burst, gives one event per
 amount.
@@ -243,6 +267,15 @@ This is what tells a walk cancel (`W`) from a string played without one: `run` b
 `busy`, for a moment. After a `dash`, it is a dash walk (`DW`). Aaru takes up to 0.6 s for
 such a moment. The game does not say whether it was meant. A file without any `motion` may
 come from a writer that does not record them: nothing can be said of its walk cancels.
+
+### `fps`, `ping`: the player's game and connection
+
+`value`: frames per second, or milliseconds to the server and back. It holds until the next
+event of the same type. Both are what the game tells, `fps` every 5 s and `ping` every second,
+so a short drop can be missed. A file without any may come from a writer that does not record
+them, or from a fight with other players for `ping`.
+
+Some effects depend on them: with a high ping, Echoes of an Offering triggers less reliably.
 
 ## Computing DPS
 
