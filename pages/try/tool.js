@@ -19,12 +19,10 @@ class Problem extends Error {}
 
 /** "granted", "denied", "prompt", or undefined where the browser does not tell. */
 async function permission() {
-  for (const name of ["loopback-network", "local-network-access"]) {
-    try {
-      return (await navigator.permissions.query({ name })).state;
-    } catch {
-      // Not known by this browser.
-    }
+  try {
+    return (await navigator.permissions.query({ name: "loopback-network" })).state;
+  } catch {
+    // Not "local-network-access", its older name: asking for it can crash older Chromes.
   }
 }
 
