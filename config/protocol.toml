@@ -202,6 +202,11 @@ added = 50
 command = 20522
 monster = 11
 
+# The end of a domain's fight, once, just after the last hit. Its content describes the
+# player: never log it.
+[domain_end]
+command = 28080
+
 # Entities appearing within range.
 [appear]
 command = 23648
