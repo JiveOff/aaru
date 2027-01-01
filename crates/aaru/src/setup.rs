@@ -50,8 +50,8 @@ const FILES: &[&str] = if cfg!(windows) {
     &[PROGRAM, LICENSES, "aaru.new"]
 };
 
-/// The game's images, in the same folder: Aaru downloads them, so they are not data of the
-/// player. An Aaru that is not installed keeps them with the data.
+/// The game's images, in the cache: Aaru downloads them, so they are not data of the player.
+/// Until January 2027, an installed Aaru kept them beside its program.
 pub(crate) const IMAGES: &str = "images";
 
 /// Where the program is that the player chose to use without installing it.
@@ -239,56 +239,111 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
         let _ = fs::remove_dir(folder);
         return Err(e);
     }
-    take_images(folder);
     system::allow(&program);
     Ok(program)
 }
 
 pub fn images() -> Option<PathBuf> {
-    if place() == Place::Anywhere {
-        return folders::cache(IMAGES);
-    }
-    Some(restart::program().ok()?.parent()?.join(IMAGES))
+    let cache = folders::cache("")?;
+    Some(match installed_in() {
+        Some(program) => images_from_to(program, &cache, folders::is_single()).1,
+        None => cache.join(IMAGES),
+    })
 }
 
-/// At launch, once installed: those of an Aaru used before without being installed.
-pub fn follow_images() {
-    if place() != Place::Anywhere
-        && let Some(folder) = restart::program().ok().and_then(Path::parent)
-    {
-        take_images(folder);
-    }
-}
-
+/// At launch, once installed: those that are not where this Aaru looks for them.
 /// Nothing is lost if it fails: images are downloaded again.
-fn take_images(folder: &Path) {
-    let Some(before) = folders::cache(IMAGES).filter(|before| before.is_dir()) else {
+pub fn follow_images() {
+    let (Some(program), Some(cache)) = (installed_in(), folders::cache("")) else {
         return;
     };
-    if let Err(e) = move_images(&before, &folder.join(IMAGES)) {
+    let is_single = folders::is_single();
+    // Two at the same time could each rename what the other has only half copied.
+    if !is_single && !instance::is_claimed() {
+        return;
+    }
+    let (from, to) = images_from_to(program, &cache, is_single);
+    if !from.is_dir() {
+        return;
+    }
+    if let Err(e) = move_images(&from, &to) {
         eprintln!("cannot move the images: {e:#}");
     }
 }
 
-/// Copied, then deleted: moved, they would keep the rights of the user's folder on Windows.
+/// The folder of this program, if it is the installed one.
+fn installed_in() -> Option<&'static Path> {
+    if place() == Place::Anywhere {
+        return None;
+    }
+    restart::program().ok()?.parent()
+}
+
+/// Of an installed Aaru: where images may be left, and where it keeps them. `is_single`: as long
+/// as the old folder is in use, they stay beside the program, as before.
+fn images_from_to(program_folder: &Path, cache: &Path, is_single: bool) -> (PathBuf, PathBuf) {
+    let (beside, cached) = (program_folder.join(IMAGES), cache.join(IMAGES));
+    if is_single {
+        (cached, beside)
+    } else {
+        (beside, cached)
+    }
+}
+
+/// Copied, then deleted: moved, they would keep the rights of the folder that they leave on
+/// Windows. Does nothing if one folder is inside the other, whatever the links.
 pub(crate) fn move_images(from: &Path, to: &Path) -> Result<()> {
-    copy_images(from, to)?;
+    let source = from.canonicalize()?;
+    let existing = to.ancestors().find_map(|path| path.canonicalize().ok());
+    if existing.is_some_and(|folder| folder.starts_with(&source)) {
+        return Ok(());
+    }
+    fs::create_dir_all(to)?;
+    // Again: a path such as `missing/../images` only leads there once it exists.
+    let target = to.canonicalize()?;
+    if source.starts_with(&target) || target.starts_with(&source) {
+        return Ok(());
+    }
+    copy_images(&source, &target, &source)?;
     fs::remove_dir_all(from)?;
     Ok(())
 }
 
-/// Only true files and folders, never what leads elsewhere.
-fn copy_images(from: &Path, to: &Path) -> Result<()> {
+/// Only true files and folders, never what leads elsewhere. `leaving`: the whole folder that is
+/// deleted afterwards, to which a link must not lead back.
+fn copy_images(from: &Path, to: &Path, leaving: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
+    ensure!(
+        !to.canonicalize()?.starts_with(leaving),
+        "{} leads back to the images to move",
+        to.display()
+    );
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        let (kind, to) = (entry.file_type()?, to.join(entry.file_name()));
-        if kind.is_dir() {
-            copy_images(&entry.path(), &to)?;
-        } else if kind.is_file() && !to.exists() {
-            fs::copy(entry.path(), to)?;
+        let (known, to) = (entry.metadata()?, to.join(entry.file_name()));
+        if known.is_dir() {
+            copy_images(&entry.path(), &to, leaving)?;
+        } else if is_image(&known) && !fs::symlink_metadata(&to).is_ok_and(|to| is_image(&to)) {
+            copy_image(&entry.path(), &to)?;
         }
     }
+    Ok(())
+}
+
+/// Not a link, which may lead to what is deleted, nor the empty file that older versions left for
+/// what the site does not have.
+fn is_image(known: &fs::Metadata) -> bool {
+    known.is_file() && known.len() > 0
+}
+
+/// Never leaves half a file under the final name: the next move would keep it, and delete
+/// the whole one.
+fn copy_image(from: &Path, to: &Path) -> Result<()> {
+    let part = to.with_extension("part");
+    // Replaced rather than written into: it can be a link.
+    let _ = fs::remove_file(&part);
+    fs::copy(from, &part)?;
+    fs::rename(&part, to)?;
     Ok(())
 }
 

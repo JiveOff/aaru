@@ -4,6 +4,7 @@ use std::fs::{self, File};
 #[cfg(unix)]
 use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, SystemTime};
 
 use super::*;
@@ -12,8 +13,11 @@ use super::*;
 pub(crate) struct Place(PathBuf);
 
 impl Place {
+    /// Numbered: tests run at the same time, and several can give the same name.
     fn new(name: &str) -> Self {
-        let folder = std::env::temp_dir().join(format!("aaru-{name}-{}", std::process::id()));
+        static MADE: AtomicUsize = AtomicUsize::new(0);
+        let (process, number) = (std::process::id(), MADE.fetch_add(1, Ordering::Relaxed));
+        let folder = std::env::temp_dir().join(format!("aaru-{name}-{process}-{number}"));
         let _ = fs::remove_dir_all(&folder);
         fs::create_dir_all(&folder).unwrap();
         Self(folder)
@@ -120,6 +124,14 @@ fn keeps_what_the_old_name_saved() {
 }
 
 #[test]
+fn places_of_the_same_name_are_apart() {
+    let (one, other) = (Place::new("twice"), Place::new("twice"));
+    assert_ne!(one.0, other.0);
+    drop(other);
+    assert!(one.0.exists());
+}
+
+#[test]
 fn unix_folders_follow_the_variables() {
     let root = std::env::temp_dir();
     let folders = Folders::split_unix(variables(&[
@@ -136,6 +148,7 @@ fn unix_folders_follow_the_variables() {
     assert_eq!(folders.state, root.join("state/Aaru"));
     assert_eq!(folders.cache, root.join("cache/Aaru"));
     assert_eq!(folders.accounts, root.join("data/aaru-data/accounts"));
+    assert!(!folders.is_single());
     #[cfg(unix)]
     assert_eq!(folders.socket.parent().unwrap(), root.join("run/Aaru"));
 }
@@ -200,6 +213,7 @@ fn windows_keeps_only_the_settings_in_appdata() {
         assert_eq!(folder, &local.join("aaru-data"));
     }
     assert_eq!(folders.accounts, local.join("aaru-data").join("accounts"));
+    assert!(!folders.is_single());
 }
 
 #[test]
@@ -229,6 +243,7 @@ fn a_single_folder_holds_everything_as_before() {
     ] {
         assert_eq!(folder, &old);
     }
+    assert!(folders.is_single());
     #[cfg(unix)]
     assert_eq!(folders.socket, old.join("aaru.sock"));
 }
