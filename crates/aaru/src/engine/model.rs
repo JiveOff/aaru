@@ -305,6 +305,10 @@ impl Model {
         let picked = self.world.take_picked();
         self.keep_harvest(now, &picked);
         let beaten = self.world.take_beaten();
+        // Others pick and fight too.
+        if self.world.shared() {
+            return;
+        }
         let Some(guide) = &mut self.guide else { return };
         let mut changed = guide.follow(self.world.player);
         for what in picked {

@@ -98,6 +98,10 @@ pub struct World {
     scene: Option<u64>,
     /// In someone else's world, whose chests are not the player's.
     guest: bool,
+    /// Several players around, as far as the game last said.
+    company: bool,
+    /// There was company since the last loading screen, or nobody can tell: nothing is noted.
+    shared: bool,
     hosts: Hosts,
     /// Chests and challenges around: their number of the moment, and which ones they are.
     around: HashMap<u64, (u64, u64)>,
@@ -190,7 +194,12 @@ impl World {
     pub fn world(&self) -> Option<u64> {
         let world = &protocol::current().scene.world;
         self.scene
-            .filter(|scene| world.contains(scene) && !self.guest)
+            .filter(|scene| world.contains(scene) && !self.shared)
+    }
+
+    /// In co-op, as a guest or a host, and until the next loading screen alone.
+    pub fn shared(&self) -> bool {
+        self.shared
     }
 
     /// What there is to gather around: the game announces it about 100 m away.

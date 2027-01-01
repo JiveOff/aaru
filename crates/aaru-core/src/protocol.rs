@@ -293,7 +293,8 @@ pub struct Area {
 pub struct Scene {
     pub command: u16,
     pub id: u32,
-    pub place: u32,
+    pub player: u32,
+    pub host: u32,
     pub world: Vec<u64>,
 }
 
