@@ -197,3 +197,27 @@ fn goes_by_the_last_attack_when_the_hit_does_not_tell() {
     let check = formula(&fight(vec![started, untold]));
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
 }
+
+#[test]
+fn a_new_amount_replaces_the_one_before() {
+    let atk = |t, value| {
+        let mut buff = buff(t, "c1", "atk", value);
+        buff["ability"] = json!("Avatar_Vodyanitsa_ElementalArt");
+        buff
+    };
+    // No `swap` in the file: she is on the field because she attacks.
+    let mut on_field = buff(0, "c1", "damage", 0.5);
+    on_field["on_field"] = json!(true);
+    let started = json!({ "t": 0, "type": "move", "by": "c1", "action": "normal", "step": 1 });
+    // (230 + 70) x 2 x 1.5 / 2 x 0.9
+    let hit = normal(100, "physical", 1, true, 405.0);
+    let check = formula(&fight(vec![
+        started,
+        on_field,
+        atk(10, 100.0),
+        atk(20, 70.0),
+        hit,
+    ]));
+    assert!(check.findings.is_empty(), "{:?}", check.findings);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}

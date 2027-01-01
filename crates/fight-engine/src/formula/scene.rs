@@ -12,8 +12,11 @@ const LATE: i64 = 60;
 const ESCOFFIER_C2: &str = "Avatar_Escoffier_Constellation_2";
 /// Of Escoffier's ATK. The event has the amount of when it was given, but it follows her ATK.
 const ESCOFFIER_C2_RATIO: f64 = 2.4;
-/// Its ATK goes up by steps, each one given while the one before still lasts.
-const BLUDNYE: &str = "Weapon_Catalyst_Bludnye";
+/// The ATK they give changes by steps: a new amount comes while the one before still lasts.
+const STEPS: [&str; 2] = ["Weapon_Catalyst_Bludnye", "Avatar_Vodyanitsa_ElementalArt"];
+/// CRIT DMG of Vodyanitsa's second constellation. Older files do not tell its amount.
+const VODYANITSA_C2: &str = "Bullet_Vodyanitsa_ElementalArt";
+const VODYANITSA_C2_CRIT: f64 = 0.5;
 
 pub(super) struct Scene<'a> {
     pub file: &'a File,
@@ -89,6 +92,9 @@ impl<'a> Scene<'a> {
                 _ => {}
             }
         }
+        if scene.swaps.is_empty() {
+            scene.swaps = actors(file);
+        }
         scene
     }
 
@@ -112,7 +118,6 @@ impl<'a> Scene<'a> {
 
     /// The buffs on someone, and when they were given.
     fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &'a Buff)> {
-        let steps = |(_, buff): &&(i64, &Buff)| buff.ability.hash() == Some(hash(BLUDNYE));
         let active = |(at, buff): &&(i64, &Buff)| {
             buff.to == name
                 && *at < t
@@ -121,10 +126,16 @@ impl<'a> Scene<'a> {
                     .on_field
                     .is_none_or(|on| on == self.is_on_field(name, t))
         };
-        let active: Vec<_> = self.buffs.iter().filter(active).collect();
-        let step = active.iter().copied().filter(steps).map(|b| b.0).max();
-        let kept = move |buff: &&(i64, &Buff)| !steps(buff) || Some(buff.0) == step;
-        active.into_iter().filter(kept).copied()
+        let active: Vec<_> = self.buffs.iter().filter(active).copied().collect();
+        let latest = |ability| {
+            let same = active.iter().filter(|(_, buff)| step(buff) == ability);
+            same.map(|(at, _)| *at).max()
+        };
+        let kept = active.iter().filter(|(at, buff)| {
+            let ability = step(buff);
+            ability.is_none() || latest(ability) == Some(*at)
+        });
+        kept.copied().collect::<Vec<_>>().into_iter()
     }
 
     /// The sum of a stat given for every attack.
@@ -186,6 +197,8 @@ impl<'a> Scene<'a> {
                 }
                 *total += if buff.ability.hash() == Some(hash(ESCOFFIER_C2)) {
                     self.attack(buff.from.as_deref()?, strike.t)? * ESCOFFIER_C2_RATIO
+                } else if buff.ability.hash() == Some(hash(VODYANITSA_C2)) {
+                    change.value.unwrap_or(VODYANITSA_C2_CRIT)
                 } else {
                     change.value?
                 };
@@ -214,6 +227,28 @@ impl<'a> Scene<'a> {
         });
         used.count() >= hits
     }
+}
+
+/// Older files have no `swap`: who acts is on the field.
+fn actors(file: &File) -> Vec<(i64, &str)> {
+    let acts = file.events.iter().filter_map(|event| match &event.what {
+        What::Press { by, .. } | What::Move { by, .. } => Some((event.t, by.as_str())),
+        _ => None,
+    });
+    acts.collect()
+}
+
+/// The effect whose amounts replace each other.
+fn step(buff: &Buff) -> Option<u64> {
+    let gives_atk = buff
+        .stats
+        .iter()
+        .any(|change| change.stat.starts_with("atk"));
+    let ability = buff.ability.hash().filter(|_| gives_atk)?;
+    STEPS
+        .iter()
+        .any(|name| hash(name) == ability)
+        .then_some(ability)
 }
 
 fn late(buff: &Buff) -> i64 {

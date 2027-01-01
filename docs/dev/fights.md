@@ -341,13 +341,20 @@ and a line in `TALENTS`.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
   it takes none of them.
-- Files from before hits told their attack: it is the last one started, by the `move` events.
+- An ATK buff of Vodyanitsa or of her weapon replaces the one before, even if that one seems to
+  last longer.
+- Older files: without `action` on the hits, it is the last one started, by the `move` events;
+  without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
+  constellation, without an amount, is the 50% of its description.
 - Not worked out: reactions, less DEF on the enemy, buffs with `only`, and, without her second
   constellation, the normal attacks after Havoc: Extinction.
 - Tried on the same 159 fights (2027-01-01): no finding, and the 382 hits of Skirk confirmed in
   the 7 fights with all their buffs, against level 100 enemies. Changing one hit at a time by
   1% was noticed 50 times out of 50. Changing more than one in ten silences this check, by the
   rule above: only the enemy's HP tell then.
+- Then tried on a shared file of another Skirk, level 95, from Aaru 0.1.3: 48 hits out of 48. The
+  first try gave 47, and the last one showed the rule about ATK buffs; the 159 fights were not
+  run again with it.
 
 ## Enemy resistances
 
