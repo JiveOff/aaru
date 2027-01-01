@@ -209,10 +209,11 @@ fn windows_keeps_only_the_settings_in_appdata() {
     ];
     let folders = Folders::split_windows(variables(&both)).unwrap();
     assert_eq!(folders.config, roaming.join("Aaru"));
-    for folder in [&folders.data, &folders.state, &folders.cache] {
-        assert_eq!(folder, &local.join("Aaru"));
-    }
-    assert_eq!(folders.accounts, local.join("Aaru").join("accounts"));
+    let local = local.join("Aaru");
+    assert_eq!(folders.data, local.join("data"));
+    assert_eq!(folders.state, local.join("state"));
+    assert_eq!(folders.cache, local.join("cache"));
+    assert_eq!(folders.accounts, local.join("data").join("accounts"));
     assert!(!folders.is_single());
 }
 
@@ -224,8 +225,8 @@ fn windows_without_localappdata_uses_appdata() {
         set.extend(local.map(|local| ("LOCALAPPDATA", Path::new(local))));
         let folders = Folders::split_windows(variables(&set)).unwrap();
         assert_eq!(folders.config, roaming.join("Aaru"));
-        assert_eq!(folders.data, roaming.join("Aaru"));
-        assert_eq!(folders.accounts, roaming.join("Aaru").join("accounts"));
+        assert_eq!(folders.data, roaming.join("Aaru").join("data"));
+        assert_eq!(folders.accounts, folders.data.join("accounts"));
     }
     assert_eq!(Folders::split_windows(|_| None), None);
 }
@@ -529,6 +530,33 @@ fn the_data_folder_can_be_the_old_one() {
     for name in ACCOUNTS {
         assert_eq!(accounts[Path::new(name)].0, format!("what {name} holds"));
     }
+}
+
+/// Windows without `LOCALAPPDATA`: the new folders are inside the old one.
+#[test]
+fn the_new_folders_can_be_inside_the_old_one() {
+    let place = a_player("within");
+    place.write("images/icon.png", "image");
+    let old = place.old();
+    let roaming = old.parent().unwrap();
+    let new = Folders::split_windows(variables(&[("APPDATA", roaming)])).unwrap();
+    assert!(holds_data(&old, &new).unwrap());
+    migration::run(&old, &new).unwrap();
+    migration::finish(&old, &new);
+    let mut left = [&CONFIG[..], &["cache", "data", "state"]].concat();
+    left.sort_unstable();
+    assert_eq!(names(&old), left);
+    assert_eq!(read(new.cache.join("images/icon.png")), "image");
+    for (folder, files) in [
+        (&new.accounts, &ACCOUNTS[..]),
+        (&new.data, &DATA),
+        (&new.state, &STATE),
+    ] {
+        for name in files {
+            assert_eq!(read(folder.join(name)), format!("what {name} holds"));
+        }
+    }
+    assert!(!holds_data(&old, &new).unwrap());
 }
 
 #[test]

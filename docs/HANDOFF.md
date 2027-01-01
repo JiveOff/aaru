@@ -133,7 +133,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/map/camps.rs` | The enemies beaten, until they come back. |
 | `crates/aaru-core/src/map/unfinished.rs`, `crates/aaru/src/view/map/routes/unfinished.rs` | The routes left before their end, and taking them up again. |
 | `crates/aaru-core/src/map/notebook.rs`, `crates/aaru/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
-| `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, in the user's cache: `%LOCALAPPDATA%\Aaru` on Windows, `~/.cache/Aaru` on Linux. |
+| `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, in the user's cache: `%LOCALAPPDATA%\Aaru\cache` on Windows, `~/.cache/Aaru` on Linux. |
 | `crates/aaru/src/arrival.rs` | The grey shape in the place of an image that is not there yet, and how the image comes in. |
 | `crates/aaru/src/pictures.rs` | The same images once decoded: show them with `picture`, never with `img` and a name, or GPUI keeps them until Aaru closes. |
 | `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: the maintainer does not want this data stored. |

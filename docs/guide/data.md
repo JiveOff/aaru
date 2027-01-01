@@ -3,7 +3,11 @@
 [All pages](README.md)
 
 Aaru has no server, no account and no telemetry. What it knows about you is stored on
-your PC: your settings in `%APPDATA%\Aaru`, the rest in `%LOCALAPPDATA%\Aaru`.
+your PC: your settings in `%APPDATA%\Aaru`, and the rest in the folders of `%LOCALAPPDATA%\Aaru`:
+
+- `data`: your accounts, fights and wishes.
+- `state`: small notes that Aaru keeps for itself.
+- `cache`: what can be downloaded again, such as the game's images.
 
 On Linux, these are the folders, unless your system's `XDG_*` variables say otherwise:
 

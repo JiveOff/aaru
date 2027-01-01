@@ -83,11 +83,12 @@ impl Folders {
     pub fn split_windows(variable: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
         let roaming = absolute(&variable, "APPDATA")?;
         let local = absolute(&variable, "LOCALAPPDATA").unwrap_or_else(|| roaming.clone());
-        let data = local.join(FOLDER);
+        let local = local.join(FOLDER);
+        let data = local.join("data");
         Some(Self {
             config: roaming.join(FOLDER),
-            state: data.clone(),
-            cache: data.clone(),
+            state: local.join("state"),
+            cache: local.join("cache"),
             accounts: data.join(ACCOUNTS),
             // Only for the tests: Windows has events with a name instead.
             #[cfg(unix)]
