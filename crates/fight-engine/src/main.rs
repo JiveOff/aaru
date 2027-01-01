@@ -1,5 +1,6 @@
 //! `fight-engine [--tables data/damage.json] <file>...`: checks genshin-fight files. Fails if
 //! one of them has something to look at. With the tables, also works out the damage.
+//! `--explain` after the tables prints each hit as a line of JSON instead.
 
 use std::process::ExitCode;
 
@@ -15,8 +16,19 @@ fn main() -> Result<ExitCode> {
         tables = Some(Tables::read(&read(path)?)?);
         paths.drain(..2);
     }
+    let explain = paths.first().is_some_and(|first| first == "--explain");
+    if explain {
+        paths.remove(0);
+    }
     for path in paths {
         let file = fight_engine::read(&read(&path)?).with_context(|| path.clone())?;
+        if explain {
+            let tables = tables.as_ref().context("--explain needs --tables")?;
+            for hit in fight_engine::explain(&file, tables) {
+                println!("{hit}");
+            }
+            continue;
+        }
         let report = match &tables {
             Some(tables) => fight_engine::check_with(&file, tables),
             None => fight_engine::check(&file),

@@ -1,6 +1,7 @@
 //! The damage of each hit, worked out again from the gear, the talents, the buffs and the
 //! enemy, with the game's own formulas.
 
+mod explain;
 mod expression;
 mod given;
 mod member;
@@ -13,6 +14,7 @@ use std::collections::HashMap;
 use crate::file::{Blow, File};
 use crate::report::{Check, Problem, Reason, Topic};
 use crate::tables::Tables;
+pub(crate) use explain::explain;
 use member::{Member, Recipe};
 use rules::RULES;
 use scene::{Scene, Strike};
@@ -60,7 +62,7 @@ pub fn check(file: &File, tables: &Tables) -> Check {
     for member in &members {
         let mut tally = Tally::default();
         for (place, strike) in hits().filter(|(_, s)| member.owns(s.blow)) {
-            let verdict = verdict(&scene, member, place);
+            let (verdict, _) = verdict(&scene, member, place);
             tally.add(&mut check, strike, verdict);
         }
         tally.judge(&mut check, member.is_tried() && !unread);
@@ -129,9 +131,17 @@ impl<'s, 'a> Tally<'s, 'a> {
     }
 }
 
-fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
+/// The amounts that were tried for a hit.
+#[derive(Default)]
+struct Tried {
+    closest: Option<f64>,
+    sure: usize,
+    guessed: usize,
+}
+
+fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let Some(strike) = scene.strikes.get(place) else {
-        return Verdict::Unknown(Reason::Attack);
+        return (Verdict::Unknown(Reason::Attack), Tried::default());
     };
     let damage = strike.blow.damage;
     let gap = |expected: f64| (damage / expected - 1.0).abs();
@@ -179,6 +189,12 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
         };
         add(amounts, expected);
     }
+    let all = known.iter().chain(&guesses).chain(&others).copied();
+    let tried = Tried {
+        closest: all.min_by(|a, b| gap(*a).total_cmp(&gap(*b))),
+        sure: known.len(),
+        guessed: guesses.len() + others.len(),
+    };
     let fits = |amounts: &[f64], within| amounts.iter().any(|&amount| gap(amount) <= within);
     let close = if known.len() > MOST_HITS {
         GUESSED
@@ -186,23 +202,24 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> Verdict {
         TOLERANCE
     };
     if fits(&known, close) {
-        return Verdict::Right;
+        return (Verdict::Right, tried);
     }
     if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
-        return Verdict::Inferred;
+        return (Verdict::Inferred, tried);
     }
     guesses.append(&mut others);
     if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {
-        return Verdict::Inferred;
+        return (Verdict::Inferred, tried);
     }
     let closest = known.into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
-    match closest {
+    let verdict = match closest {
         Some(expected) if whole && !fits(&guesses, TOLERANCE) => Verdict::Wrong(expected),
         _ if !member.knows(place) => Verdict::Unknown(missing.unwrap_or(Reason::Attack)),
         // None of its stats could be worked out.
         _ if recipes.is_empty() => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),
         _ => Verdict::Unknown(missing.unwrap_or(Reason::Guess)),
-    }
+    };
+    (verdict, tried)
 }
 
 /// `raised` is the reaction that raised the hit. Also gives the amount with no enemy near, if it

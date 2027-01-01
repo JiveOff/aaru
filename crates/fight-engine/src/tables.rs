@@ -86,6 +86,8 @@ pub(crate) struct Base {
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Effect {
+    #[serde(default)]
+    pub name: Option<String>,
     pub attacks: Vec<Attack>,
     pub params: HashMap<String, Param>,
     /// It also makes attacks that `attacks` does not have.

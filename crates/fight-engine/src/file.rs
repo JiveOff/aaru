@@ -113,6 +113,10 @@ impl Ability {
         }
     }
 
+    pub fn name(&self) -> Option<&str> {
+        self.ability.as_deref()
+    }
+
     /// The same whether the name is known or not.
     pub fn hash(&self) -> Option<u64> {
         self.ability.as_deref().map(hash).or(self.ability_hash)

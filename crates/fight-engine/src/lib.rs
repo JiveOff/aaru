@@ -50,3 +50,9 @@ pub fn check_with(file: &File, tables: &Tables) -> Report {
     report.checks.push(formula::check(file, tables));
     report
 }
+
+/// Each hit of the team with its verdict, the closest amount, and the stats and buffs it was
+/// worked out with.
+pub fn explain(file: &File, tables: &Tables) -> Vec<serde_json::Value> {
+    formula::explain(file, tables)
+}

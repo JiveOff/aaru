@@ -158,7 +158,7 @@ impl<'a> Scene<'a> {
     }
 
     /// The buffs on someone, and when they were given.
-    fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
+    pub fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
         let active = |(at, buff): &(i64, &Buff)| {
             buff.to == name
                 && *at < t

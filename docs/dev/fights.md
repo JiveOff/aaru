@@ -327,6 +327,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 `src/formula/` does it from `build`, the buffs and the enemy, with `data/damage.json`, made by
 `tools/build_damage.py` and `tools/formulas.py`. No character has code of its own.
 
+- `fight-engine --tables data/damage.json --explain <file>` prints each hit as a line of JSON: its
+  verdict, the closest amount, the stats and the buffs. To look for what the formulas miss.
 - The game's data has the formula of each attack, in reverse Polish notation, under the same
   ability (name or hash) as the hit of the file, or under those of its `gadget`. Its parameters
   come from the talents (`changes`). The attacks made by the animation, arrows of bows
