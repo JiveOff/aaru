@@ -7,10 +7,10 @@ use aaru_core::combat::Element;
 use serde::Deserialize;
 
 pub const TEAM: [(u64, Element); 4] = [
-    (10000149, Element::Cryo),
-    (10000147, Element::Electro),
-    (10000150, Element::Cryo),
-    (10000058, Element::Electro),
+    (10000106, Element::Pyro),
+    (10000103, Element::Geo),
+    (10000032, Element::Pyro),
+    (10000107, Element::Cryo),
 ];
 
 /// Characters are places in `TEAM`.
@@ -50,7 +50,7 @@ impl Recorded {
         &FIGHT
     }
 
-    /// Every image that it shows, such as "avatars/10000149".
+    /// Every image that it shows, such as "avatars/10000106".
     pub fn images(&self) -> impl Iterator<Item = String> + '_ {
         let team = TEAM.iter().map(|(avatar, _)| format!("avatars/{avatar}"));
         let buffs = self.buffs.iter().map(|buff| &buff.image);

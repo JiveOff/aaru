@@ -13,9 +13,9 @@ const FADE: f32 = 0.35;
 /// When the first hit of the fight lands, when everything has been played, and when it starts again.
 const FIRST_HIT: f32 = 1.;
 
-const FOUGHT: f32 = 16.;
+const FOUGHT: f32 = 14.7;
 
-const FIGHT: f32 = 17.5;
+const FIGHT: f32 = 16.2;
 
 /// The chests on the way: when the walk begins and when it ends.
 const WALKS: [[f32; 2]; 2] = [[1., 3.4], [4.9, 7.7]];
@@ -258,17 +258,17 @@ mod tests {
             turns.last().map(|turn| turn.words.join(" "))
         };
         assert_eq!(words(0.), None);
-        assert_eq!(words(4.5).unwrap(), "2E");
-        assert_eq!(words(8.).unwrap(), "");
+        assert_eq!(words(2.3).unwrap(), "E N1");
+        assert_eq!(words(7.).unwrap(), "E Q");
         let end = at(None);
         let turns = end.log.unwrap().turns;
         // The first one has made room.
         assert_eq!(turns.len(), 4);
-        assert!(turns[3].current && !turns[1].current);
-        assert_eq!(turns[3].words, ["E", "Q", "N4D", "N2", "E"]);
+        assert!(turns[3].current && !turns[0].current);
+        assert_eq!(turns[3].words, ["Q", "C"]);
         let damage = end.damage.unwrap();
-        assert_eq!(damage.total, 3_789_034.);
-        assert_eq!(damage.team[0].avatar, 10000149);
+        assert_eq!(damage.total, 5_837_498.);
+        assert_eq!(damage.team[0].avatar, 10000106);
         assert!(at(Some(0.)).buffs.is_none() && end.buffs.is_some());
     }
 
