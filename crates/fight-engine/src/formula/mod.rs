@@ -268,12 +268,8 @@ fn expected(
         None
     };
     let crit = |given: &Given| own_crit.map_or(1.0, |own| own + given.crit_damage);
-    let resisted = resisted(
-        scene
-            .resistance(&blow.to, element, strike.t)
-            .ok_or(Reason::Enemy)?
-            + scene.shift(place),
-    );
+    let resisted =
+        resisted(scene.resistance(strike, element).ok_or(Reason::Enemy)? + scene.shift(place));
     if let Some(reaction) = direct {
         let mastery = scene.stat("@em", from, recipe.at);
         let mastery = mastery.ok_or(Reason::Amount)?;
@@ -316,7 +312,7 @@ fn expected(
     let level = f64::from(sheet.character.level);
     let own = 1.0 + sheet.get("dmg_") + sheet.get(&format!("{element}_dmg_")) + recipe.bonus;
     let amounts = ways.iter().map(|(given, sure)| {
-        let defended = defended(strike, scene, level, given.ignored_def)?;
+        let defended = defended(strike, scene, level, given.ignored_def + recipe.ignored_def)?;
         let hit = (recipe.base + flat + given.flat) * times * (own + given.bonus);
         Ok((hit * crit(given) * defended * resisted, *sure))
     });

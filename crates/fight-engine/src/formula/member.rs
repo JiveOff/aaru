@@ -2,12 +2,12 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::expression::{Known, Pinned, Values, number};
+use super::expression::{Known, Pinned, Values, has, number};
 use super::given::element_of;
 use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started, at_constellation};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Member as Name, What};
-use crate::tables::{Attack, Character, Tables, Token};
+use crate::tables::{Attack, Character, Raised, Tables, Token};
 
 /// How long a hit can come after the stats it was made with.
 const KEPT: i64 = 1500;
@@ -36,6 +36,32 @@ pub(super) struct Member<'a> {
     bonuses: Vec<&'a Bonus>,
 }
 
+/// What the character's own effects raise in a hit.
+#[derive(Clone)]
+struct Own {
+    damage: f64,
+    crit_damage: f64,
+    ignored_def: f64,
+    sure: bool,
+}
+
+impl Default for Own {
+    fn default() -> Self {
+        Self {
+            damage: 0.0,
+            crit_damage: 0.0,
+            ignored_def: 0.0,
+            sure: true,
+        }
+    }
+}
+
+fn product<'v, A, B>(first: &'v [A], second: &'v [B]) -> impl Iterator<Item = (&'v A, &'v B)> {
+    first
+        .iter()
+        .flat_map(|a| second.iter().map(move |b| (a, b)))
+}
+
 /// One way to work out a hit.
 pub(super) struct Recipe<'a> {
     pub attack: &'a Attack,
@@ -46,6 +72,7 @@ pub(super) struct Recipe<'a> {
     /// Added to the other damage bonuses, or to the reaction bonus of a Lunar or Stellar hit.
     pub bonus: f64,
     pub crit_damage: f64,
+    pub ignored_def: f64,
     /// When the stats were read.
     pub at: i64,
     /// The usual moment for that hit.
@@ -149,6 +176,11 @@ impl<'a> Member<'a> {
                 found.extend(attacks.map(|attack| (attack.ability.unwrap_or(hash), attack)));
             }
         }
+        let talents = [Some(&self.talents), self.complete.as_ref()];
+        found.retain(|(_, attack)| {
+            let mut talents = talents.iter().flatten();
+            talents.any(|talents| has(&attack.needs, |talent| talents.contains_key(talent)))
+        });
         if found.is_empty() {
             let animated = self.kind.animated.iter();
             found.extend(animated.filter_map(|attack| Some((attack.ability?, attack))));
@@ -255,6 +287,7 @@ impl<'a> Member<'a> {
                     None => self.bonus(place, strike, kind),
                 };
                 let sure = bases.sure && crit.sure && bonus.sure;
+                let own = self.own(attack, strike, &known);
                 // For an attack that the character does not have: nothing, for sure.
                 whole &= bases.sure || !bases.all.is_empty();
                 let (added, all) = self.added(attack, &pinned, strike.t, &known);
@@ -283,17 +316,18 @@ impl<'a> Member<'a> {
                 });
                 for (base, added, likely) in bases {
                     for &crit_damage in &crit.all {
-                        for &bonus in &bonus.all {
+                        for (&bonus, own) in product(&bonus.all, &own) {
                             found.push(Recipe {
                                 attack,
                                 base,
                                 added,
-                                bonus,
-                                crit_damage,
+                                bonus: bonus + own.damage,
+                                crit_damage: crit_damage + own.crit_damage,
+                                ignored_def: own.ignored_def,
                                 at,
                                 usual: index == 0,
                                 kept,
-                                sure: index == 0 && sure && likely && !untold,
+                                sure: index == 0 && sure && likely && own.sure && !untold,
                             });
                         }
                     }
@@ -302,6 +336,114 @@ impl<'a> Member<'a> {
         }
         found.sort_by_key(|recipe| !recipe.sure);
         (found, whole)
+    }
+
+    /// What the character's effects raise in this attack: each way it can be.
+    fn own(
+        &self,
+        attack: &Attack,
+        strike: &Strike,
+        known: &impl Fn(u64, &'a Vec<Token>) -> Values,
+    ) -> Vec<Own> {
+        let mut ways = vec![Own::default()];
+        // Those of one effect for the same attacks replace each other.
+        let same = |a: &Raised, b: &Raised| {
+            (a.ability, &a.stat, &a.tags, &a.events, &a.reach)
+                == (b.ability, &b.stat, &b.tags, &b.events, &b.reach)
+        };
+        for group in self.kind.own.chunk_by(same) {
+            let (mut values, mut certain) = (Vec::new(), false);
+            for raised in group
+                .iter()
+                .filter(|raised| self.is_for(raised, attack, strike))
+            {
+                let healthy = raised.health.as_ref().map(|(above, limit)| {
+                    let limit = known(raised.ability, limit).all.first().copied()?;
+                    let left = self.scene.health(&strike.blow.to, strike.index)?;
+                    Some((left >= limit) == *above)
+                });
+                let tests = raised
+                    .tests
+                    .iter()
+                    .map(|test| self.passes(raised, test, strike.t));
+                let tests: Vec<_> = tests.chain(healthy).collect();
+                if tests.contains(&Some(false)) {
+                    continue;
+                }
+                let found = known(raised.ability, &raised.formula);
+                if raised.told && (!found.sure || found.zero) {
+                    continue;
+                }
+                certain |= raised.certain
+                    && found.sure
+                    && !found.zero
+                    && tests.iter().all(Option::is_some);
+                values.extend(found.all);
+            }
+            certain &= values.len() == 1;
+            if values.is_empty() {
+                continue;
+            }
+            if !certain {
+                values.insert(0, 0.0);
+            }
+            let stat = group.first().map(|raised| raised.stat.as_str());
+            let each = product(&ways, &values).map(|(way, value)| {
+                let mut way = way.clone();
+                way.sure &= certain;
+                match stat {
+                    Some("damage") => way.damage += value,
+                    Some("crit_damage") => way.crit_damage += value,
+                    _ => way.ignored_def += value,
+                }
+                way
+            });
+            ways = each.collect();
+        }
+        ways
+    }
+
+    fn is_for(&self, raised: &Raised, attack: &Attack, strike: &Strike) -> bool {
+        let named = attack.tags.iter().any(|tag| raised.tags.contains(tag));
+        let event = attack.event.as_ref();
+        let made = event.is_some_and(|event| raised.events.contains(event));
+        let any = raised.tags.is_empty() && raised.events.is_empty();
+        (any || named || made)
+            && (raised.reach.is_none() || raised.reach == attack.reach)
+            && (raised.stat != "crit_damage" || strike.blow.crit == Some(true))
+            && has(&raised.needs, |talent| self.talents.contains_key(talent))
+            && !self
+                .scene
+                .ever_tells(raised.ability, &raised.stat, self.name)
+    }
+
+    /// Whether a parameter of an effect compares as it must. `None` if its value is not known.
+    fn passes(
+        &self,
+        raised: &Raised,
+        test: &'a (String, String, Vec<Token>),
+        t: i64,
+    ) -> Option<bool> {
+        let (param, how, formula) = test;
+        let stat = |stat: &str| self.scene.stat(stat, self.name, t);
+        let known = Known {
+            tables: self.tables,
+            talents: &self.talents,
+            key: self.key,
+            constellation: self.constellation,
+            params: HashMap::new(),
+            stat: &stat,
+        };
+        let (first, second) = (
+            known.single_param(raised.ability, param)?,
+            known.single(raised.ability, formula, &[])?,
+        );
+        Some(match how.as_str() {
+            ">" => first > second,
+            "<=" => first <= second,
+            "<" => first < second,
+            _ => first >= second,
+        })
     }
 
     /// What the special energy that the burst took adds to the base of the charged attacks.

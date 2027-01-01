@@ -13,7 +13,7 @@ import sys
 
 import build_buffs as buffs
 from formulas import FOLDERS, WORN, Formulas, name_hash, names
-from source import source, text_files, write
+from source import DATA, source, text_files, write
 
 FILES = {
     name: f"ExcelBinOutput/{name}ExcelConfigData.json"
@@ -163,9 +163,9 @@ def talents(character, avatar, t, formulas):
     return found, raised
 
 
-def attacks(formulas, animated):
-    """The attacks by ability, with all the parameters that their formulas need, and those of the
-    `animated` ones."""
+def attacks(formulas, animated, own):
+    """The attacks by ability, with all the parameters that their formulas need, those of the
+    `animated` ones and those of what characters raise in their `own` hits."""
     found, wanted = {}, []
 
     def entry(name):
@@ -195,6 +195,12 @@ def attacks(formulas, animated):
             want(name, hit.get("crit_damage", []))
     for hit in animated:
         want_all(hit, None)
+    for raised in own:
+        name = names_by_hash[raised["ability"]]
+        want(name, raised["formula"])
+        want(name, (raised.get("health") or [0, []])[1])
+        for key, _, formula in raised.get("tests", []):
+            want(name, [key, *formula])
     while wanted:
         name, param = wanted.pop()
         params = entry(name)["params"]
@@ -210,10 +216,12 @@ def attacks(formulas, animated):
                 want(name, ratio)
                 want(name, delta)
         if values := formulas.values(name, param):
-            made["values"] = [value and [name_hash(value[0]), value[1]] for value in values]
-            for value in values:
-                if value:
-                    want(*value)
+            hashed = [value and [name_hash(value[0]), *value[1:]] for value in values]
+            made["values"] = [value for value in hashed if not value or len(value) == 3]
+            made["counted"] = [value for value in hashed if value and len(value) == 4]
+            for value in filter(None, values):
+                want(*value[:2])
+                want(value[0], value[3] if len(value) == 4 else [])
         if not made:
             if changes := formulas.handed_down(name, param):
                 made["changes"] = changes
@@ -239,6 +247,14 @@ def build(commit, t, text, formulas):
     elements = {s["id"]: ELEMENTS.get(s.get("costElemType")) for s in t["AvatarSkill"]}
     depots = {d["id"]: elements.get(d.get("energySkill")) for d in t["AvatarSkillDepot"]}
     ascensions = steps(t["AvatarPromote"], "avatarPromoteId", "promoteLevel")
+    # Made just before by tools/update.py.
+    effects = json.loads((DATA / "buffs.json").read_text("utf-8"))["effects"]
+    told = {
+        (name_hash(name), bonus["stat"])
+        for name, effect in effects.items()
+        for step in effect["steps"].values()
+        for bonus in step.get("bonuses", [])
+    }
     characters = {}
     for a in t["Avatar"]:
         if a["id"] not in AVATARS or a["id"] in TRAVELERS or not named(a):
@@ -261,6 +277,14 @@ def build(commit, t, text, formulas):
         config = a["iconName"].removeprefix("UI_AvatarIcon_")
         if animated := formulas.animated(named(a), config):
             characters[named(a)]["animated"] = animated
+        known = {
+            (effect["ability"], change["stat"])
+            for talent in moves.values()
+            if (effect := talent.get("always"))
+            for change in effect["levels"][0]
+        }
+        if own := formulas.own(named(a), config, known | told):
+            characters[named(a)]["own"] = own
 
     affixes = {}
     for a in sorted(t["EquipAffix"], key=lambda a: a.get("level", 0)):
@@ -307,7 +331,8 @@ def build(commit, t, text, formulas):
     levels = {name: c for name, c in curves(t["AvatarCurve"]).items() if name in wanted}
     wanted = {curve for w in weapons.values() for _, curve in w["stats"].values()}
     levels |= {name: c for name, c in curves(t["WeaponCurve"]).items() if name in wanted}
-    abilities = attacks(formulas, [h for c in characters.values() for h in c.get("animated", [])])
+    both = ([h for c in characters.values() for h in c.get(k, [])] for k in ("animated", "own"))
+    abilities = attacks(formulas, *both)
     gadgets = {}
     for i, made in formulas.gadgets.items():
         if made := [h for h in map(name_hash, made) if abilities.get(h, {}).get("attacks")]:
@@ -319,6 +344,7 @@ def build(commit, t, text, formulas):
         "abilities": abilities,
         "gadgets": gadgets,
         "extra": formulas.extra(),
+        "at_once": formulas.at_once(),
         "limits": formulas.limits(),
         "weapons": weapons,
         "sets": sets,

@@ -61,7 +61,7 @@ pub(super) fn amounts(
     });
     let level = member.reaction_level().ok_or(Reason::Reaction)?;
     let mastery = scene.stat("@em", from, strike.t).ok_or(Reason::Amount)?;
-    let resistance = scene.resistance(&blow.to, element, strike.t);
+    let resistance = scene.resistance(strike, element);
     let left = resisted(resistance.ok_or(Reason::Enemy)? + scene.shift(place));
     let mut amounts = Vec::new();
     for &(_, reaction, share) in reactions {

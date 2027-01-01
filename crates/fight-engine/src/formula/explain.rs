@@ -58,7 +58,7 @@ fn told(scene: &Scene, strike: &Strike, tables: &Tables) -> Value {
         "reaction": blow.reaction,
         "enemy": {
             "level": enemy.and_then(|enemy| enemy.level),
-            "resistance": element.and_then(|e| scene.resistance(&blow.to, e, strike.t)),
+            "resistance": element.and_then(|e| scene.resistance(strike, e)),
             "def_left": scene.defense(&blow.to, strike.t),
             "buffs": buffs(scene, &blow.to, strike.t, tables),
         },

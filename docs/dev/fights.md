@@ -400,6 +400,14 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
   (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
   attack that triggered it, and is known by its element or by the `reaction` event beside it.
+- An attack or a value can need a talent, or be replaced by one (`needs`: `c6`, `!c6`): the game's
+  tests on the talents, read by `needs()` in `tools/formulas.py`.
+- What the game counts has its limit in the data (`counted`): each count is tried, up to 12.
+- `own` has what the effects of a character raise in some of their own attacks only: by the game's
+  names of the attacks, by event of the animation, or by the HP of the enemy. Mostly things that no
+  event tells. One with another condition is tried with and without.
+- `at_once`: a few effects lower a resistance just before the hit that brings them, which has it too
+  (Escoffier, Vodyanitsa, Lauma: seen in real fights). The others come after the hit.
 - A bonus can grow with time (`[[grows]]`, Yelan's burst): near a step, the other value is tried as
   a guess.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
@@ -409,8 +417,6 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Older files have no event for the Pyro, Hydro and Dendro resonances: `rules.toml` has their
   stats, for full teams.
 - Skirk's passive raises the skill of the whole team, not only hers.
-- Furina's summons deal 10% more for each member whose HP they take. No file tells how many: 0
-  to 4 are tried (`count`).
 - Each hit that is not checked has a reason (`reasons`): no gear in the file, a
   buff without its amount, too many possible amounts...
 - Findings only come for the characters of `tried`, those compared with real fights: Skirk so

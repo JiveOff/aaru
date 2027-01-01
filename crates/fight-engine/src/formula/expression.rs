@@ -8,6 +8,8 @@ use crate::tables::{Formula, Tables, Token};
 
 /// Above it, a hit would fit by chance.
 const MOST_WAYS: usize = 64;
+/// What grows more times than this is only tried at its limit.
+const MOST_COUNTED: f64 = 12.0;
 
 /// What is known when a hit is worked out.
 pub(super) struct Known<'a> {
@@ -29,12 +31,23 @@ pub(super) enum Pinned {
     Nth(usize),
 }
 
+/// One of the values that the game can give to a parameter.
+#[derive(PartialEq)]
+enum Choice<'a> {
+    /// With the ability of its parameters.
+    Formula(u64, &'a Formula),
+    Amount(f64),
+    Any,
+}
+
 /// The values of a formula.
 #[derive(Debug, Default)]
 pub(super) struct Values {
     pub all: Vec<f64>,
     /// It cannot have another one.
     pub sure: bool,
+    /// It can be 0 too.
+    pub zero: bool,
 }
 
 impl Values {
@@ -42,6 +55,7 @@ impl Values {
         Self {
             all: vec![value],
             sure: true,
+            zero: false,
         }
     }
 
@@ -92,6 +106,7 @@ impl<'a> Known<'a> {
             return Values {
                 all: Vec::new(),
                 sure: true,
+                zero: false,
             };
         }
         let mut way = Way::default();
@@ -101,7 +116,7 @@ impl<'a> Known<'a> {
             way.open.clear();
             match self.value(ability, formula, &mut way) {
                 Some(value) if value > 0.0 => found.add(value),
-                Some(_) => {}
+                Some(_) => found.zero = true,
                 None => lost = true,
             }
             if !way.next() {
@@ -131,6 +146,29 @@ impl<'a> Known<'a> {
         stack.pop().filter(|_| stack.is_empty())
     }
 
+    /// A parameter with only one value.
+    pub fn single_param(&self, ability: u64, name: &'a str) -> Option<f64> {
+        let mut way = Way::default();
+        let value = self.param(ability, name, &mut way);
+        value.filter(|_| way.taken.is_empty())
+    }
+
+    /// A formula with only one value.
+    pub fn single(
+        &self,
+        ability: u64,
+        formula: &'a Formula,
+        open: &[(u64, &'a str)],
+    ) -> Option<f64> {
+        let open = open.to_vec();
+        let mut way = Way {
+            taken: Vec::new(),
+            open,
+        };
+        let value = self.value(ability, formula, &mut way);
+        value.filter(|_| way.taken.is_empty())
+    }
+
     fn param(&self, ability: u64, name: &'a str, way: &mut Way<'a>) -> Option<f64> {
         let pinned = self.params.get(name);
         if let Some(Pinned::Value(value)) = pinned {
@@ -138,28 +176,77 @@ impl<'a> Known<'a> {
         }
         let param = self.tables.abilities.get(&ability)?.params.get(name)?;
         if let Some(Pinned::Nth(index)) = pinned {
-            let (there, formula) = param.values.get(*index)?.as_ref()?;
+            let (there, formula, _) = param.values.get(*index)?.as_ref()?;
             return self.value(*there, formula, way);
         }
+        let open = |needs: &[String]| has(needs, |talent| self.talents.contains_key(talent));
+        let listed = param.values.iter().filter(|value| match value {
+            Some((.., needs)) => open(needs),
+            None => true,
+        });
+        let mut values: Vec<_> = listed
+            .map(|value| match value {
+                Some((_, formula, _)) if let [Token::Number(amount)] = formula.as_slice() => {
+                    Choice::Amount(*amount)
+                }
+                Some((there, formula, _)) => Choice::Formula(*there, formula),
+                None => Choice::Any,
+            })
+            .collect();
         let own = if param.start.is_none() && param.changes.is_empty() {
             None
         } else {
             Some(self.changed(param)?)
         };
         // A stat that the game keeps aside.
-        let stat = param.values.iter().flatten().find(|(_, formula)| {
-            matches!(formula.as_slice(), [Token::Name(name)] if name.starts_with('@'))
+        let stat = values.iter().find_map(|value| match value {
+            Choice::Formula(there, formula) => match formula.as_slice() {
+                [Token::Name(name)] if name.starts_with('@') => Some((*there, *formula)),
+                _ => None,
+            },
+            _ => None,
         });
         if let Some((there, formula)) = stat {
-            return self.value(*there, formula, way);
+            return self.value(there, formula, way);
         }
         let here = (ability, name);
+        if way.open.contains(&here) {
+            return None;
+        }
+        way.open.push(here);
+        for (there, most, _, each) in param.counted.iter().filter(|(.., needs, _)| open(needs)) {
+            let most = self.single(*there, most, &way.open);
+            let each = self.single(*there, each, &way.open);
+            let count = most.zip(each).map(|(most, each)| most / each);
+            match count.zip(each).filter(|(count, _)| *count <= MOST_COUNTED) {
+                Some((count, each)) => {
+                    let all = (1..=count as usize).map(|n| n as f64 * each);
+                    values.extend(all.map(Choice::Amount));
+                }
+                None => values.extend(most.map(Choice::Amount).into_iter().chain([Choice::Any])),
+            }
+        }
+        way.open.pop();
+        // It may not have grown yet.
+        let starts = own.is_some() || !param.counted.is_empty();
         let rule = RULES.count.iter().find(|rule| rule.param == name);
-        let counted = rule.and_then(|rule| at_constellation(&rule.most, self.constellation));
-        let counted = counted.unwrap_or_default();
-        let index = match (param.values.len() + counted, own) {
+        if let Some(most) = rule.and_then(|rule| at_constellation(&rule.most, self.constellation)) {
+            values.extend((1..=most).map(|n| Choice::Amount(n as f64)));
+        }
+        let mut kept: Vec<Choice> = Vec::new();
+        for value in values {
+            if !kept.contains(&value) {
+                kept.push(value);
+            }
+        }
+        let values = kept;
+        let index = match (values.len(), own) {
+            // What sets it is for others: it stays as it was.
+            (0, None) if !(param.values.is_empty() && param.counted.is_empty()) => {
+                return Some(0.0);
+            }
             (0, own) => return own,
-            (1, None) => 1,
+            (1, _) if !starts => 1,
             (count, _) => match way.taken.iter().find(|(known, ..)| *known == here) {
                 Some((_, taken, _)) => *taken,
                 None => {
@@ -171,17 +258,16 @@ impl<'a> Known<'a> {
         let Some(index) = index.checked_sub(1) else {
             return Some(own.unwrap_or_default());
         };
-        if let Some(more) = index.checked_sub(param.values.len()) {
-            return Some(more as f64 + 1.0);
+        match values.get(index)? {
+            Choice::Amount(amount) => Some(*amount),
+            Choice::Any => None,
+            Choice::Formula(there, formula) => {
+                way.open.push(here);
+                let value = self.value(*there, formula, way);
+                way.open.pop();
+                value
+            }
         }
-        if way.open.contains(&here) {
-            return None;
-        }
-        way.open.push(here);
-        let (there, formula) = param.values.get(index)?.as_ref()?;
-        let value = self.value(*there, formula, way);
-        way.open.pop();
-        value
     }
 
     /// What the talents of the character make of a parameter.
@@ -199,6 +285,14 @@ impl<'a> Known<'a> {
         }
         Some(value)
     }
+}
+
+/// Whether the talents let something happen. With a `!`, the talent replaces it.
+pub(super) fn has(needs: &[String], open: impl Fn(&str) -> bool) -> bool {
+    needs.iter().all(|need| match need.strip_prefix('!') {
+        Some(other) => !open(other),
+        None => open(need),
+    })
 }
 
 /// A formula with only the numbers of a talent.

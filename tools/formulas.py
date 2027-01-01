@@ -192,6 +192,15 @@ def plain_changes(modifier, fixed):
     return [change for i, change in enumerate(found) if change not in found[:i]]
 
 
+# What an effect of a character raises in some of their own hits (`own()`).
+RAISES = {
+    "damagePercentageRatio": "damage",
+    "bonusCriticalHurt": "crit_damage",
+    "defenseIgnoreRatio": "ignored_def",
+}
+COMPARED = {"MoreThan": ">", "LessAndEqual": "<=", "LessThan": "<", "MoreThanAndEqual": ">="}
+
+
 class Formulas:
     def __init__(self, game):
         root = game.root / buffs.ABILITIES
@@ -221,8 +230,12 @@ class Formulas:
                 if own := [d for d in dicts(gadget) if d.get("$type") == "ConfigGadgetDamageByAttackValue"]:
                     self.abilities[name] = self.abilities[name] | {"own": own}
         self.avatars = game.root / buffs.AVATARS
+        self.read_modifiers()
         self.read_setters()
         self.changes = {}
+        self.unlocks = {}
+        self.added_by = {}
+        self.guarded = {}
         self.changed = None
         self.tagged = None
 
@@ -238,6 +251,62 @@ class Formulas:
                     if name and name not in found:
                         found[name], files[name] = ability, path.name
         return found, files
+
+    def read_modifiers(self):
+        """The abilities that name each effect."""
+        self.named = {}
+        for name, ability in self.abilities.items():
+            for d in dicts(ability):
+                if isinstance(modifier := d.get("modifierName"), str):
+                    self.named.setdefault(modifier, set()).add(name)
+
+    def need(self, name, test):
+        """The talent that a test is for: `c6`, or `!c6` if it is for those without it."""
+        if test.get("$type") == "ByUnlockTalentParam":
+            param = test.get("talentParam")
+            ways = self.unlocks.get(param, {})
+            own = ways.get(name) or {s for sources in ways.values() for s in sources}
+            return next(iter(own)) if len(own) == 1 else None
+        inner = test.get("predicates") or []
+        if test.get("$type") == "ByNot" and len(inner) == 1 and (known := self.need(name, inner[0])):
+            return known[1:] if known[0] == "!" else f"!{known}"
+        return None
+
+    def needs(self, name):
+        """The talents that each part of an ability needs, by its `id`."""
+        ability = self.abilities[name]
+        found, modifiers = {}, ability.get("modifiers") or {}
+        started = {}
+
+        def walk(node, above):
+            if isinstance(node, list):
+                for v in node:
+                    walk(v, above)
+            if not isinstance(node, dict):
+                return
+            tests = [*(node.get("predicates") or []), *(node.get("targetPredicates") or [])]
+            own = {need for test in tests if (need := self.need(name, test))}
+            # Without one of several, it is not known which.
+            other = {f"!{need}".removeprefix("!!") for need in own} if len(tests) == 1 else set()
+            found[id(node)] = above | own
+            if isinstance(modifier := node.get("modifierName"), str):
+                started.setdefault(modifier, []).append(above | own)
+            for key, v in node.items():
+                walk(v, above | (other if key == "failActions" else own))
+
+        inherited = {}
+        # An effect can start another one.
+        for _ in range(3):
+            started.clear()
+            walk({k: v for k, v in ability.items() if k != "modifiers"}, set())
+            for modifier, v in modifiers.items():
+                walk(v, inherited.get(modifier, set()))
+            inherited = {
+                modifier: set.intersection(*ways)
+                for modifier, ways in started.items()
+                if self.named[modifier] == {name}
+            }
+        return found
 
     def read_setters(self):
         """Who sets what: `local` by ability and name, `shared` by name."""
@@ -258,20 +327,34 @@ class Formulas:
                 elif kind == "CopyGlobalValue" and d.get("srcKey") != d.get("dstKey"):
                     self.shared.setdefault(d.get("dstKey"), []).append((name, kind, d))
 
+    def needed(self, name, part):
+        """What `needs` says of a part of an ability."""
+        if name not in self.guarded:
+            self.guarded[name] = self.needs(name)
+        return sorted(self.guarded[name].get(id(part), ()))
+
     def values(self, ability, param, seen=()):
-        """`[(ability, formula)]`, in the game's order. `None` in it: a value of any kind."""
+        """`[(ability, formula, needs)]`, in the game's order. With a fourth: it grows by that much,
+        up to the formula. `None` in it: a value of any kind."""
         if (ability, param) in seen:
             return []
         seen = (*seen, (ability, param))
         found = []
         for name, kind, d in self.local.get((ability, param), self.shared.get(param, [])):
+            needs = self.needed(name, d)
             if kind == "GetFightProperty":
-                found.append((name, [token(d.get("fightProp", ""))]))
+                found.append((name, [token(d.get("fightProp", ""))], needs))
             elif kind in ("SetGlobalValueToOverrideMap", "CopyGlobalValue"):
                 source = d.get("globalValueKey" if kind != "CopyGlobalValue" else "srcKey")
-                found += self.values(None, source, seen)
+                more = self.values(None, source, seen)
+                found += [v and (*v[:2], sorted({*v[2], *needs}), *v[3:]) for v in more]
             elif kind in SET_LOCAL - {"SetRandomOverrideMapValue"} | SET_GLOBAL:
-                found.append((name, tokens(d.get("value")) or [0]))
+                found.append((name, tokens(d.get("value")) or [0], needs))
+            elif d.get("useLimitRange") and (most := tokens(d.get("maxValue"))):
+                each = [1] if kind == "SetTargetNumToGlobalValue" else tokens(d.get("value"))
+                # Taken away again, or `None` for the ratio of another kind.
+                if each and not (isinstance(each[0], (int, float)) and each[0] < 0):
+                    found.append((name, most, needs, each))
             else:
                 found.append(None)
         return [v for i, v in enumerate(found) if v not in found[:i]]
@@ -319,6 +402,11 @@ class Formulas:
         for action in self.open.get(config or "", []):
             if action.get("$type") == "AddTalentExtraLevel":
                 raised = TALENT_INDEX.get(action.get("talentIndex"), raised)
+            if action.get("$type") == "AddAbility":
+                self.added_by.setdefault(action.get("abilityName"), set()).add(source)
+            if action.get("$type") == "UnlockTalentParam":
+                ways = self.unlocks.setdefault(action.get("talentParam"), {})
+                ways.setdefault(action.get("abilityName"), set()).add(source)
             name, param = action.get("abilityName"), action.get("paramSpecial")
             if action.get("$type") != "ModifyAbility" or not param or name not in self.abilities:
                 continue
@@ -367,6 +455,8 @@ class Formulas:
                 hit |= {"ability": name_hash(set_by[0][0]), "formula": set_by[0][1]}
             if step := steps.get(id(d)):
                 hit["step"] = step
+            if needs := self.needed(name, d):
+                hit["needs"] = needs
             hit |= self.handled(name, d.get(OWN_TAGS) or []) | self.marks(d)
             if p.get("ignoreAttackerProperty") or p.get("trueDamage") or not hit["formula"]:
                 left = True
@@ -550,6 +640,101 @@ class Formulas:
                 return {"ability": name_hash(name), "levels": levels}
         return None
 
+    def at_once(self):
+        """The effects that lower a resistance before the hit that brings them, which has it too.
+        Not those that a reaction can bring as well: it comes after the hit."""
+        found = set()
+        for name, ability in self.abilities.items():
+            lowered = {
+                modifier
+                for modifier, v in (ability.get("modifiers") or {}).items()
+                if any("SubHurt" in prop for prop in v.get("properties") or {})
+            }
+            hitting = [d["onHittingOther"] for d in dicts(ability) if d.get("onHittingOther")]
+            def given(part):
+                actions = (d for d in dicts(part) if str(d.get("$type")).startswith(("Attach", "Apply")))
+                return [m for d in actions if (m := d.get("modifierName")) in lowered]
+
+            if given(hitting) and len(given(hitting)) == len(given(ability)):
+                found.add(name_hash(name))
+        return sorted(found)
+
+    def own(self, character, config, known):
+        """What the effects of a character raise in some of their own attacks only. `known`: the
+        effects and stats that `always` has, or that a file has an event for."""
+        files = {self.files[n] for (n, _), c in self.changes.items() if c[0][0] == character}
+        found = []
+        for name in (n for n, file in self.files.items() if file in files):
+            ability = self.abilities[name]
+            lasts = {id(m) for modifier, _ in lasting(ability) for m in modifier.get("modifierMixins") or []}
+            source = self.added_by.get(name, ())
+            # Not the leftovers that nothing starts.
+            if not source and name not in self.started(config) and not self.hits(name)[0]:
+                continue
+            for mixins in (d.get("modifierMixins") or d.get("abilityMixins") or [] for d in dicts(ability)):
+                rows = []
+                for mixin in mixins:
+                    needs = {*self.needed(name, mixin), *(source if len(source) == 1 else ())}
+                    raised = {"ability": name_hash(name), "needs": sorted(needs)}
+                    rows += self.raises(raised, mixin, id(mixin) in lasts, known)
+                # Those of one effect come together.
+                merged = []
+                for formula, row in rows:
+                    same = next((m for m in merged if m[1] == row), None)
+                    if same:
+                        same[0] += [*formula, "+"]
+                    else:
+                        merged.append([formula, row])
+                found += [row | {"formula": formula} for formula, row in merged]
+        # An object can have the same as its owner.
+        told = [(row["stat"], row.get("tags"), row["formula"]) for row in found if row.get("told")]
+        return [
+            row
+            for i, row in enumerate(found)
+            if row not in found[:i]
+            and (row.get("told") or (row["stat"], row.get("tags"), row["formula"]) not in told)
+        ]
+
+    def started(self, config):
+        """The abilities that a character has from the start."""
+        path = self.avatars / f"ConfigAvatar_{config}.json"
+        own = buffs.json.loads(path.read_text("utf-8")) if path.exists() else {}
+        return {a.get("abilityName") for a in own.get("abilities") or []}
+
+    def raises(self, raised, mixin, lasts, known):
+        """`(formula, the rest)` of each stat that a mixin raises."""
+        kind = mixin.get("$type")
+        if kind not in ("ModifyDamageMixin", "ModifyBeHitDamageMixin") or mixin.get("damagePercentage"):
+            return
+        always = kind == "ModifyDamageMixin" and lasts
+        raised = raised | self.conditions(mixin, always)
+        if not any(raised.get(k) for k in ("tags", "events", "reach", "health")):
+            return
+        for field, stat in RAISES.items():
+            told = (raised["ability"], stat) in known
+            if (formula := tokens(mixin.get(field))) and (raised["certain"] or not told):
+                yield formula, {k: v for k, v in (raised | {"stat": stat, "told": told}).items() if v}
+
+    @staticmethod
+    def conditions(mixin, certain):
+        """The attacks that a mixin is for, and whether nothing else is asked for (`certain`)."""
+        tags, tests = list(mixin.get("attackTags") or []), []
+        found = {"events": mixin.get("animEventNames") or []}
+        for test in mixin.get("predicates") or []:
+            kind, how = test["$type"], COMPARED.get(test.get("compareType"))
+            if kind == "ByAttackTags" and not tags:
+                tags = test.get("attackTags") or []
+            elif kind == "ByAttackType":
+                found["reach"] = test.get("attackType", "Default").lower()
+            elif kind == "ByTargetHPRatio" and not test.get("target"):
+                limit = tokens(test.get("hpRatio")) or [0]
+                found["health"] = [test.get("logic") == "GreaterOrEqual", limit]
+            elif kind == "ByTargetGlobalValue" and test.get("target") in ("Self", "Caster") and how:
+                tests.append([test.get("key"), how, tokens(test.get("value")) or [0]])
+            elif kind not in ("ByEntityTypes", "ByUnlockTalentParam") and test.get("key") != "_ANIMAL_ENTITY_TYPE":
+                certain = False
+        return found | {"tags": tags, "tests": tests, "certain": certain}
+
     def extra(self):
         """The stats that each effect gives apart from the usual ones, as a share of a stat."""
         found = {}
@@ -689,6 +874,8 @@ class Formulas:
                 if move[2]:
                     hit["step"] = int(move[2])
             hit |= self.marks(attack) if attack else {"tags": [tag]} if tag else {}
+            if event:
+                hit["event"] = event
             own = [t for t in attack.get(OWN_TAGS) or [] if t]
             if name and (raised := self.handled(name, own).get("raised")):
                 hit["raised"] = raised

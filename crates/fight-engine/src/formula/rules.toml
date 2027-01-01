@@ -299,11 +299,6 @@ params = [
 elements = ["hydro", "cryo"]
 within = 20000
 
-# The members whose HP Furina's summons took.
-[[count]]
-param = "LoseHP_Count"
-most = { 0 = 4 }
-
 # Nefer's Veils of Falsehood.
 [[count]]
 param = "_ABILITY_Nefer_PermanentSkill_1_Buff_Count"

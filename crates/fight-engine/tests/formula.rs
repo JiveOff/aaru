@@ -81,7 +81,7 @@ fn tables() -> Value {
                 "params": {
                     "n1": param("auto", 1), "n2": param("auto", 2), "s2": param("skill", 2),
                     crossing: { "values": [
-                        [1, [0.0]], [1, ["one"]], [1, ["two"]], [1, ["three"]],
+                        [1, [0.0], []], [1, ["one"], []], [1, ["two"], []], [1, ["three"], []],
                     ] },
                 },
             },
@@ -797,8 +797,8 @@ fn what_the_game_counts_is_inferred() {
     let (mut tables, hit) = with_skill("cryo");
     let skill = &mut tables["abilities"]["2"];
     skill["attacks"][0]["formula"] = json!(["star", "@atk", "*", "more", "*"]);
-    skill["params"]["more"] = json!({ "values": [[2, [1.0, 0.1, "LoseHP_Count", "*", "+"]]] });
-    skill["params"]["LoseHP_Count"] = json!({ "values": [null] });
+    skill["params"]["more"] = json!({ "values": [[2, [1.0, 0.1, "LoseHP_Count", "*", "+"], []]] });
+    skill["params"]["LoseHP_Count"] = json!({ "counted": [[2, [4.0], [], [1.0]]] });
     // 230 x 2 / 2 x 0.9 x 1.3, then with five of them, for a team of four.
     let check = formula_with(&fight(vec![hit(100, 269.1), hit(200, 310.5)]), &tables);
     assert_eq!(
@@ -914,4 +914,61 @@ fn a_reaction_deals_damage_by_itself() {
     assert_eq!(hit(25.0, false).unchecked, 1);
     // No CRIT Hit without Nahida.
     assert_eq!(hit(24.75, true).unchecked, 1);
+}
+
+#[test]
+fn a_talent_can_replace_an_attack() {
+    let (mut tables, hit) = with_skill("cryo");
+    let plain = tables["abilities"]["2"]["attacks"][0].clone();
+    let attack = |needs: &str, times: f64| {
+        let mut attack = plain.clone();
+        attack["needs"] = json!([needs]);
+        attack["formula"] = json!(["star", "@atk", "*", times, "*"]);
+        attack
+    };
+    // She has the passive, not the constellation.
+    let attacks = [attack("!a2", 2.0), attack("c6", 3.0), attack("a2", 1.0)];
+    tables["abilities"]["2"]["attacks"] = json!(attacks);
+    // 230 x 2 / 2 x 0.9.
+    let hits = vec![hit(100, 207.0), hit(200, 414.0), hit(300, 621.0)];
+    let check = formula_with(&fight(hits), &tables);
+    assert_eq!((check.confirmed, check.unchecked), (1, 2));
+}
+
+#[test]
+fn an_effect_can_raise_some_attacks_only() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["abilities"]["2"]["attacks"][0]["tags"] = json!(["Star"]);
+    let mut own = json!({
+        "ability": 2, "stat": "damage", "formula": [0.5], "tags": ["Star"], "needs": ["a2"],
+        "health": [true, [0.5]], "certain": true,
+    });
+    let check = |own: &Value, damage: f64, hp: f64| {
+        let mut tables = tables.clone();
+        tables["characters"]["Skirk"]["own"] = json!([own]);
+        let hp = json!({ "t": 0, "type": "hp", "of": "e1", "value": hp, "max": 1000.0 });
+        let check = formula_with(&fight(vec![hp, hit(100, damage)]), &tables);
+        (check.confirmed, check.inferred)
+    };
+    // 230 x 2 x 1.5 / 2 x 0.9.
+    assert_eq!(check(&own, 310.5, 800.0), (1, 0));
+    assert_eq!(check(&own, 207.0, 800.0), (0, 0));
+    assert_eq!(check(&own, 207.0, 300.0), (1, 0));
+    own["certain"] = json!(false);
+    assert_eq!(check(&own, 310.5, 800.0), (0, 1));
+    own["tags"] = json!(["Other"]);
+    assert_eq!(check(&own, 310.5, 800.0), (0, 0));
+}
+
+#[test]
+fn a_hit_has_the_resistance_that_it_lowers() {
+    let mut tables = tables();
+    let mut lowered = buff(150, "e1", "physical_resist", -0.1);
+    lowered["ability_hash"] = json!(3);
+    lowered["from"] = json!("c1");
+    // 230 / 2, without resistance.
+    let file = fight(vec![normal(100, "physical", 1, false, 115.0), lowered]);
+    assert_eq!(formula_with(&file, &tables).confirmed, 0);
+    tables["at_once"] = json!([3]);
+    assert_eq!(formula_with(&file, &tables).confirmed, 1);
 }

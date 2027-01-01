@@ -24,6 +24,9 @@ pub struct Tables {
     /// The stats that effects give as a share of another: some formulas leave them out.
     #[serde(default)]
     pub(crate) extra: HashMap<u64, Vec<String>>,
+    /// The effects on a resistance that the hit that brings them has too.
+    #[serde(default)]
+    pub(crate) at_once: Vec<u64>,
     /// Which attacks the bonuses of an effect are for, by stat: one of these. Only when a file
     /// does not tell it all.
     #[serde(default)]
@@ -53,9 +56,40 @@ pub(crate) struct Character {
     pub talents: HashMap<String, Talent>,
     /// The talents that constellations raise.
     pub raised: HashMap<u32, String>,
+    /// What their effects raise in some of their own attacks only.
+    #[serde(default)]
+    pub own: Vec<Raised>,
     /// Attacks made by the animation: the packets name no ability, or one that makes none.
     #[serde(default)]
     pub animated: Vec<Attack>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Raised {
+    pub ability: u64,
+    /// `damage`, `crit_damage` or `ignored_def`.
+    pub stat: String,
+    pub formula: Formula,
+    /// The attacks: with one of these tags, made by one of these events, of that type.
+    #[serde(default)]
+    pub tags: Vec<String>,
+    #[serde(default)]
+    pub events: Vec<String>,
+    pub reach: Option<String>,
+    /// As in `Attack`.
+    #[serde(default)]
+    pub needs: Vec<String>,
+    /// Only for an enemy with more of its HP than this share (`true`), or less.
+    pub health: Option<(bool, Formula)>,
+    /// A parameter, how it compares, and with what.
+    #[serde(default)]
+    pub tests: Vec<(String, String, Formula)>,
+    /// Nothing else is asked for.
+    #[serde(default)]
+    pub certain: bool,
+    /// A file has an event when its amount changes.
+    #[serde(default)]
+    pub told: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -119,12 +153,17 @@ pub(crate) struct Attack {
     /// Of the talent, for buffs limited to some.
     pub kind: Option<String>,
     pub step: Option<usize>,
+    /// The talents that it takes, or with a `!` those that replace it.
+    #[serde(default)]
+    pub needs: Vec<String>,
     /// For a skill or a burst that changes the normal and charged attacks: which one it stands for.
     #[serde(rename = "move")]
     pub stands_for: Option<String>,
     /// The game's names for it. Not known for some of the animated ones.
     #[serde(default)]
     pub tags: Vec<String>,
+    /// That of the animation that makes it.
+    pub event: Option<String>,
     /// It applies no element.
     #[serde(default)]
     pub weak: bool,
@@ -163,7 +202,10 @@ pub(crate) struct Param {
     /// What the game can set it to during the fight, with the ability of their parameters.
     /// Nothing for a value that no list has.
     #[serde(default)]
-    pub values: Vec<Option<(u64, Formula)>>,
+    pub values: Vec<Option<(u64, Formula, Vec<String>)>>,
+    /// The same for what grows during the fight: up to where, and by how much each time.
+    #[serde(default)]
+    pub counted: Vec<(u64, Formula, Vec<String>, Formula)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

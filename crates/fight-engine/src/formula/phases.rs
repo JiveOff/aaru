@@ -32,7 +32,7 @@ pub(super) fn find(scene: &Scene, tables: &Tables) -> HashMap<usize, f64> {
             continue;
         };
         let element = strike.blow.element.as_deref();
-        let usual = element.and_then(|e| scene.resistance(&strike.blow.to, e, strike.t));
+        let usual = element.and_then(|e| scene.resistance(strike, e));
         let (_, tried) = verdict(scene, member, place);
         let Some(usual) = usual.filter(|_| tried.amounts.len() <= MOST_GUESSES) else {
             continue;

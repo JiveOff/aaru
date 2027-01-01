@@ -16,6 +16,8 @@ use crate::tables::{Attack, Limit, Tables, Token};
 const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
+/// Between a hit and the effect that it brings.
+const AT_ONCE: i64 = 100;
 const MOST_MAYBE: usize = 3;
 /// The substats are rounded.
 const SAME_HEALTH: f64 = 0.002;
@@ -387,10 +389,36 @@ impl<'a> Scene<'a> {
         changes.filter(|change| change.stat == stat).last()?.value
     }
 
-    pub fn resistance(&self, enemy: &str, element: &str, t: i64) -> Option<f64> {
+    pub fn resistance(&self, strike: &Strike, element: &str) -> Option<f64> {
+        let (enemy, t) = (strike.blow.to.as_str(), strike.t);
         let usual = *self.enemy(enemy)?.resistances.get(element)?;
         let own = format!("{element}_resist");
-        Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)?)
+        let brought = self.brought(strike, &[&own, "resist"])?;
+        Some(usual + self.plain("resist", enemy, t)? + self.plain(&own, enemy, t)? + brought)
+    }
+
+    /// What a hit brings to the enemy and already has, although the file tells it just after.
+    fn brought(&self, strike: &Strike, stats: &[&str]) -> Option<f64> {
+        let (enemy, t) = (strike.blow.to.as_str(), strike.t);
+        let mut sum = 0.0;
+        for (_, buff) in self.buffs.iter().filter(|(at, buff)| {
+            (t..=t + AT_ONCE).contains(at) && buff.to == enemy && buff.from == strike.blow.from
+        }) {
+            let same = |known: &Buff| known.ability.hash() == buff.ability.hash();
+            let at_once = |hash| self.tables.at_once.contains(&hash);
+            if buff.ability.hash().is_some_and(at_once)
+                && !self.on(enemy, t).any(|(_, known)| same(known))
+            {
+                for change in buff
+                    .stats
+                    .iter()
+                    .filter(|c| stats.contains(&c.stat.as_str()))
+                {
+                    sum += change.value?;
+                }
+            }
+        }
+        Some(sum)
     }
 
     /// What the hit can be worth if a reaction dealt it.
@@ -408,6 +436,25 @@ impl<'a> Scene<'a> {
         self.on(name, t).any(|(_, buff)| {
             let flat = |change: &Change| change.stat == "flat_damage";
             buff.ability.hash() == Some(ability) && buff.stats.iter().any(flat)
+        })
+    }
+
+    /// Whether the file tells, at any time, what an effect gives to a stat: without its event, it
+    /// is not there.
+    pub fn ever_tells(&self, ability: u64, stat: &str, name: &str) -> bool {
+        self.buffs.iter().any(|(_, buff)| {
+            buff.to == name
+                && buff.ability.hash() == Some(ability)
+                && buff.stats.iter().any(|change| change.stat == stat)
+        })
+    }
+
+    /// The share of its HP that an enemy has before an event.
+    pub fn health(&self, name: &str, index: usize) -> Option<f64> {
+        let mut before = self.file.events.iter().take(index).rev();
+        before.find_map(|event| match &event.what {
+            What::Hp(level) if level.of == name => Some(level.value / level.max?),
+            _ => None,
         })
     }
 
