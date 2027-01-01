@@ -236,6 +236,7 @@ impl Combat {
             self.push_fight();
         }
         self.end = End::Running;
+        self.domain_end = None;
         self.open_fight(hit.at);
         let Some(fight) = self.fights.back_mut() else {
             return;
