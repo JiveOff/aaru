@@ -11,7 +11,7 @@ use super::logo::{Place, doors};
 use super::motion::{glide, smooth};
 use super::*;
 use crate::assets::LOGO_ICON;
-use crate::overlay::DEMO;
+use crate::overlay::{DEMO, Recorded};
 use crate::{accounts, overlay, startup, tray};
 
 const LEAVING: f32 = 0.2;
@@ -189,6 +189,9 @@ impl Onboarding {
         // The questions come with images: they have the time to arrive.
         for (avatar, ..) in DEMO {
             has_image(&format!("avatars/{avatar}"));
+        }
+        for image in Recorded::get().images() {
+            has_image(&image);
         }
         let now = Instant::now();
         Self {

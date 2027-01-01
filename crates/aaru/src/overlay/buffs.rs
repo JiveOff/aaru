@@ -12,6 +12,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{FontWeight, Hsla, Styled as _, hsla, rgb, rgba};
 
 use super::node::{Child, Node, Polygon, div, h_flex, v_flex};
+use super::preview::{Given, seconds};
 use super::{DEMO, Drawing, Model, Ui, color, fighting, panel, theme};
 use crate::assets::has_image;
 use crate::settings::Settings;
@@ -37,8 +38,6 @@ const GIVER: f32 = 0.46;
 const OUT: [f32; 2] = [0.14, 0.08];
 /// Steps of a whole ring: it is only drawn again when it shows.
 const STEPS: f32 = 120.;
-/// Seconds that each made-up buff lasts.
-const EXAMPLE_LASTS: f32 = 20.;
 const ARRIVES: f32 = 0.35;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -162,17 +161,34 @@ impl Buffs {
         }
     }
 
-    /// The same, when each one came at this time of a made-up fight.
-    pub(super) fn arriving<const N: usize>(mut self, now: f32, came: [f32; N]) -> Option<Self> {
-        for (tile, came) in self.tiles.iter_mut().zip(came) {
-            tile.shown = smooth(now, (came, ARRIVES));
-            if let Some(left) = &mut tile.left {
-                let share = 1. - (now - came) / EXAMPLE_LASTS;
-                *left = (share.clamp(0., 1.) * STEPS).ceil() as u8;
+    /// Those of a fight told beforehand, `now` seconds after its first hit, on the one played.
+    pub(super) fn played(
+        given: &'static [Given],
+        team: &[(u64, Element)],
+        played: usize,
+        now: f32,
+    ) -> Option<Self> {
+        let on = |buff: &&Given| {
+            let gone = buff.until.is_some_and(|until| now >= seconds(until));
+            buff.on.contains(&played) && now >= seconds(buff.from) && !gone
+        };
+        let tiles = given.iter().filter(on).map(|buff| {
+            let (avatar, element) = team[buff.by];
+            let left = buff.until.zip(buff.lasts).map(|(until, lasts)| {
+                let share = (seconds(until) - now) / seconds(lasts);
+                (share.min(1.) * STEPS).ceil() as u8
+            });
+            Tile {
+                image: Some((buff.image.0.as_str(), buff.image.1.clone())),
+                giver: Some(face(avatar)),
+                color: theme::element(element),
+                lowers: false,
+                left,
+                amount: None,
+                shown: smooth(now, (seconds(buff.from), ARRIVES)),
             }
-        }
-        self.tiles.retain(|tile| tile.shown > 0.);
-        (!self.tiles.is_empty()).then_some(self)
+        });
+        Self::of(tiles.collect(), false, Ring::Element)
     }
 
     fn side(&self) -> f32 {

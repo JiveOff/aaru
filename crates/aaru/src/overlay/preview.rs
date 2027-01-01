@@ -1,6 +1,7 @@
-//! Made-up content, for the settings and the first launch.
+//! Content for the settings and the first launch, without the game.
 
 mod playing;
+mod recorded;
 
 use aaru_core::combat::training::{Rotation, Verdict};
 use aaru_core::combat::{Element as Affinity, training};
@@ -8,7 +9,7 @@ use aaru_core::names::Names;
 use chrono::Local;
 use gpui_kit::*;
 
-use super::buffs::{Buffs, Ring};
+use super::buffs::Buffs;
 use super::content::{Damage, Display, Log, Member, Moment, Played, Training, color, toughest};
 use super::drawing::{Drawing, Ui};
 use super::guide::Lead;
@@ -22,6 +23,9 @@ use crate::engine::Model;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
+
+pub use self::recorded::Recorded;
+pub(super) use self::recorded::{Given, seconds};
 
 const DEMO_SECONDS: i64 = 29;
 

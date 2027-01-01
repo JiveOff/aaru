@@ -144,7 +144,7 @@ After an update, only the questions that it brought are asked, once, without the
 - Exploration shows the radar and the circle, the fight the last actions, the DPS and the buffs,
   the wishes the pity and Radiance, drawn for real (`Preview`): each can be ticked, one at least.
 - Each picture plays a short story, over and over: an area then a character for Discord, a walk to
-  two chests, a rotation, a few wishes until a 5-star, and a computer that starts. Like the
+  two chests, the first rotation of a real fight (`assets/onboarding/fight.json`), a few wishes until a 5-star, and a computer that starts. Like the
   tools', they are functions of the time alone (`overlay/preview/playing.rs`, and `examples.rs`
   for those without the overlay). Without animations, each stays on one readable moment.
 - The tools are on by default: their question tells that they exist, and "Not now" turns them off.
@@ -330,7 +330,7 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   wish comes before its animation, and the count moves at once, even for a 5-star: the maintainer does not
   want to wait (2026-12-30).
   A count that changes rolls to its new value (`Drawing::rolling`), and a mark of Radiance lights up slowly.
-  For one wish in ten (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
+  For one wish in twenty (the maintainer chose it), drawn from its time and never from its result, the emote GAMBA of 7TV
   pops up over the count of the wish's banner and pulls its lever for 1.8 s, with coins (`Drawing::gamba`, easter egg). Its 30 frames are one image, `crates/aaru/assets/emotes/gamba.webp`, in the program:
   the maintainer wants no request to 7TV. It is not under Aaru's license (`NOTICE.md`). Not without animations.
 - Nearby chests (`overlay/nearby.rs`), off by default: a radar

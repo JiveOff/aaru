@@ -2,6 +2,7 @@
 
 use std::time::{Duration, Instant};
 
+use super::recorded::{Recorded, TEAM, seconds};
 use super::*;
 use crate::overlay::motion::Fade;
 use crate::overlay::pity;
@@ -9,31 +10,12 @@ use crate::view::motion::{glide, smooth};
 
 const FADE: f32 = 0.35;
 
-/// When each thing is played in the fight: the place in `DEMO`, and the word.
-const PLAYED: [(f32, usize, &str); 11] = [
-    (0.5, 2, "E"),
-    (1., 2, "N2"),
-    (1.9, 1, "E"),
-    (2.4, 1, "Q"),
-    (3.2, 3, "E"),
-    (3.7, 3, "Q"),
-    (4.6, 0, "Q"),
-    (5.7, 0, "N2C"),
-    (6.6, 0, "1N1D"),
-    (7.4, 0, "2N1D"),
-    (8.2, 0, "3N1D"),
-];
+/// When the first hit of the fight lands, when everything has been played, and when it starts again.
+const FIRST_HIT: f32 = 1.;
 
-/// From when to when each one of `DEMO` deals damage.
-const DEALT: [[f32; 2]; 4] = [[4.9, 9.8], [2.1, 9.8], [0.7, 2.6], [3.4, 6.]];
+const FOUGHT: f32 = 16.;
 
-/// When each buff of the example comes.
-const BUFFED: [f32; 6] = [0.6, 0.9, 4.7, 2., 2.5, 3.8];
-
-const FIGHT: f32 = 11.;
-
-/// Everything has been played.
-const FOUGHT: f32 = 9.8;
+const FIGHT: f32 = 17.5;
 
 /// The chests on the way: when the walk begins and when it ends.
 const WALKS: [[f32; 2]; 2] = [[1., 3.4], [4.9, 7.7]];
@@ -87,24 +69,19 @@ impl Preview {
         }
     }
 
-    /// A made-up fight, for someone who has not played yet. `None`: once it has been played.
+    /// A real fight, for someone who has not played yet. `None`: once it has been played.
     pub fn fighting(text: &'static Text, names: &Names, time: Option<f32>) -> Self {
         let (now, light) = time.map_or((FOUGHT, 1.), |time| turn(time, FIGHT));
-        let since = now - DEALT[2][0];
+        let now = now - FIRST_HIT;
+        let fight = Recorded::get();
         let team = |now: f32| {
-            let length = f64::from(FOUGHT - DEALT[2][0]);
-            let seconds = f64::from(now - DEALT[2][0]).max(1.);
-            let members = DEMO.into_iter().zip(DEALT);
-            let mut team: Vec<_> = members
-                .map(|((avatar, element, dps), [from, to])| {
-                    let share = ((now - from) / (to - from)).clamp(0., 1.);
-                    let damage = dps * length * f64::from(share);
-                    Member {
-                        avatar,
-                        color: theme::element(element),
-                        dps: damage / seconds,
-                        damage,
-                    }
+            let dealt = TEAM.into_iter().zip(fight.dealt(now));
+            let mut team: Vec<_> = dealt
+                .map(|((avatar, element), damage)| Member {
+                    avatar,
+                    color: theme::element(element),
+                    dps: damage / f64::from(now.max(1.)),
+                    damage,
                 })
                 .collect();
             team.sort_by(|a, b| b.dps.total_cmp(&a.dps));
@@ -127,43 +104,35 @@ impl Preview {
         if steps == 0 {
             motion.bars.approach(&team, 1.);
         }
-        let mut turns: Vec<Played> = vec![];
-        let mut came = 0.;
-        for (at, place, word) in PLAYED.into_iter().filter(|(at, ..)| *at <= now) {
-            let (avatar, element, _) = DEMO[place];
-            match turns.last_mut().filter(|turn| turn.avatar == avatar) {
-                // One more dash of the same chain.
-                Some(turn) if word.ends_with("N1D") && !word.starts_with('1') => {
-                    turn.words.pop();
-                    turn.words.push(word.into());
+        let came = |turn: &(usize, Vec<(i32, String)>)| seconds(turn.1[0].0);
+        let past = fight.turns.iter().take_while(|turn| came(turn) <= now);
+        let last = past.clone().last();
+        let count = past.clone().count();
+        let turns: Vec<_> = past
+            .enumerate()
+            .map(|(index, (place, words))| {
+                let (avatar, element) = TEAM[*place];
+                let words = words.iter().take_while(|(at, _)| seconds(*at) <= now);
+                let words = words.last().map_or("", |(_, words)| words);
+                Played {
+                    avatar,
+                    name: names.avatar(avatar),
+                    color: theme::element(element),
+                    words: words.split_whitespace().map(Into::into).collect(),
+                    index,
+                    current: index + 1 == count,
                 }
-                Some(turn) => turn.words.push(word.trim_start_matches('1').into()),
-                None => {
-                    came = at;
-                    turns.push(Played {
-                        avatar,
-                        name: names.avatar(avatar),
-                        color: theme::element(element),
-                        words: vec![word.into()],
-                        index: turns.len(),
-                        current: true,
-                    });
-                }
-            }
-        }
-        let last = turns.len().saturating_sub(1);
-        for turn in &mut turns {
-            turn.current = turn.index == last;
-        }
+            })
+            .collect();
         if time.is_some() {
-            motion.turn = ago(now - came);
-            motion.log = Fade::since(now - PLAYED[0].0);
+            motion.turn = last.and_then(|turn| ago(now - came(turn)));
+            motion.log = Fade::since(now - came(&fight.turns[0]));
         }
-        let buffs = Buffs::example(text, false, Ring::Element).arriving(now, BUFFED);
+        let buffs = last.and_then(|(place, _)| Buffs::played(&fight.buffs, &TEAM, *place, now));
         let display = Display {
             damage: Some(Damage {
                 live: true,
-                seconds: since.max(0.) as i64,
+                seconds: now.max(0.) as i64,
                 dps: team.iter().map(|m| m.dps).sum(),
                 total: team.iter().map(|m| m.damage).sum(),
                 enemy: None,
@@ -265,7 +234,7 @@ impl Preview {
 mod tests {
     use aaru_core::names::Names;
 
-    use super::{DEMO, EXPLORING, FIGHT, Preview, Shape, TAKES, WALKS, WISHING, turn};
+    use super::{EXPLORING, FIGHT, Preview, Shape, TAKES, WALKS, WISHING, turn};
     use crate::settings::Settings;
     use crate::text::Text;
 
@@ -280,18 +249,27 @@ mod tests {
     }
 
     #[test]
-    fn the_fight_builds_up() {
+    fn the_fight_is_played_again() {
         let text = Text::of(aaru_core::lang::Lang::English);
         let names = Names::load(aaru_core::lang::Lang::English).unwrap();
         let at = |time| Preview::fighting(text, &names, time).display;
-        let turns = |time| at(Some(time)).log.map_or(0, |log| log.turns.len());
-        assert_eq!([0., 1., 2.5, 4., 9.].map(turns), [0, 1, 2, 3, 4]);
+        let words = |time: f32| {
+            let turns = at(Some(time)).log.map_or(vec![], |log| log.turns);
+            turns.last().map(|turn| turn.words.join(" "))
+        };
+        assert_eq!(words(0.), None);
+        assert_eq!(words(4.5).unwrap(), "2E");
+        assert_eq!(words(8.).unwrap(), "");
         let end = at(None);
-        assert_eq!(end.log.unwrap().turns[3].words, ["Q", "N2C", "3N1D"]);
-        let dps = end.damage.unwrap().dps;
-        let wanted: f64 = DEMO.iter().map(|(.., dps)| dps).sum();
-        assert!((dps - wanted).abs() < 1.);
-        assert!(at(Some(0.)).buffs.is_none());
+        let turns = end.log.unwrap().turns;
+        // The first one has made room.
+        assert_eq!(turns.len(), 4);
+        assert!(turns[3].current && !turns[1].current);
+        assert_eq!(turns[3].words, ["E", "Q", "N4D", "N2", "E"]);
+        let damage = end.damage.unwrap();
+        assert_eq!(damage.total, 3_789_034.);
+        assert_eq!(damage.team[0].avatar, 10000149);
+        assert!(at(Some(0.)).buffs.is_none() && end.buffs.is_some());
     }
 
     #[test]
