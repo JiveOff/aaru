@@ -165,14 +165,14 @@ In both cases:
   `--replay`.
 - **Set or unset all of these variables, never only some**: an ordinary launch moves the data of
   older versions, and deletes the originals. Before deleting the folder of a check, look for
-  `aaru-data/accounts` in it: it can be the only copy of the real accounts. Aaru closed, repair:
+  `accounts` in its data folder: it can be the only copy of the real accounts. Aaru closed, repair:
   - The new folders were temporary, not the old one (`XDG_DATA_HOME` alone, or `LOCALAPPDATA`
     without `APPDATA`): the real accounts are in the temporary folder. Move back what is there, each
     to its real place: `accounts`, `stages.json` and `*.secret`, then `unknown.log` and
     `not-installed.txt` from the state folder, and the settings if `XDG_CONFIG_HOME` was set. Never
     over one that is there: put aside first an `accounts` that a launch created since.
   - The old folder was temporary, not the new ones (`APPDATA` alone, or `HOME` with a real
-    `XDG_DATA_HOME`): the real `aaru-data` got an `accounts` that hides what was not moved yet. Only
+    `XDG_DATA_HOME`): the real data folder got an `accounts` that hides what was not moved yet. Only
     if it lacks the accounts expected, and the old folder has them: move that `accounts` out, start
     Aaru as usual, and it moves the old data. Keep what was moved out until everything was seen in
     Aaru. A key entered meanwhile has to be entered again, and `stages.json` may be replaced.

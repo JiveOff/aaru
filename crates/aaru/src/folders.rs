@@ -25,10 +25,6 @@ const FOLDER: &str = "Aaru";
 /// The application's name until December 2026.
 const OLD_FOLDER: &str = "Genshin Helper";
 
-/// Not `Aaru`: by default, or at the player's choice, the program is installed in a folder
-/// of that name at the same place, and deleting the data must never reach it.
-const DATA_FOLDER: &str = "aaru-data";
-
 const ACCOUNTS: &str = "accounts";
 
 /// Where each kind of file is.
@@ -67,7 +63,7 @@ impl Folders {
     #[cfg(any(unix, test))]
     pub fn split_unix(variable: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
         let folder = |name: &str, usual: &str| in_home(&variable, name, usual);
-        let data = folder("XDG_DATA_HOME", ".local/share")?.join(DATA_FOLDER);
+        let data = folder("XDG_DATA_HOME", ".local/share")?.join(FOLDER);
         let state = folder("XDG_STATE_HOME", ".local/state")?.join(FOLDER);
         Some(Self {
             config: folder("XDG_CONFIG_HOME", ".config")?.join(FOLDER),
@@ -87,7 +83,7 @@ impl Folders {
     pub fn split_windows(variable: impl Fn(&str) -> Option<OsString>) -> Option<Self> {
         let roaming = absolute(&variable, "APPDATA")?;
         let local = absolute(&variable, "LOCALAPPDATA").unwrap_or_else(|| roaming.clone());
-        let data = local.join(DATA_FOLDER);
+        let data = local.join(FOLDER);
         Some(Self {
             config: roaming.join(FOLDER),
             state: data.clone(),

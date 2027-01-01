@@ -113,7 +113,7 @@ paste it in the form. If Aaru does not open, start it in a terminal and give wha
 That text holds the versions of Aaru and of your system, your graphics card, and counts
 such as "Messages read: 1520". It has nothing about your account, and Aaru never sends it.
 **Hide your UID and nickname on pictures**, and never send the files of
-`~/.local/share/aaru-data` nor of `~/.config/Aaru`: they hold your characters, your wishes and
+`~/.local/share/Aaru` nor of `~/.config/Aaru`: they hold your characters, your wishes and
 your keys.
 
 ## Good to know
@@ -122,12 +122,13 @@ your keys.
   there. Aaru changes nothing to that. It only listens to the network: it never touches the
   game, its files or its memory.
 - With a VPN or not, Aaru reads the traffic of every network connection of the computer.
-- The folders for your settings and your data are closed to the other users of the computer. A
-  `~/.config/Aaru` made by an older version stays as it was: close it with
-  `chmod 700 ~/.config/Aaru`.
+- The folders for your settings and your data are closed to the other users of the computer. Those
+  made by an older version stay as they were: close them with
+  `chmod 700 ~/.config/Aaru ~/.local/share/Aaru`.
 - To remove it: **Uninstall**, in Settings > General, or with a right click on Aaru in the
   applications menu. It keeps your settings, in `~/.config/Aaru`, and your data, in
-  `~/.local/share/aaru-data`, unless you tick the box. If you did not install it, delete its
-  folder, `~/.config/Aaru`, `~/.local/share/aaru-data`, `~/.local/state/Aaru`, `~/.cache/Aaru`,
+  `~/.local/share/Aaru`, unless you tick the box. Do not delete that folder by hand to remove
+  the program: it also holds your characters, your wishes and your keys. If you did not install
+  Aaru, delete its folder, `~/.config/Aaru`, `~/.local/share/Aaru`, `~/.local/state/Aaru`, `~/.cache/Aaru`,
   `~/.config/autostart/aaru.desktop`, and in `~/.local/share` the files
   `applications/aaru.desktop` and `icons/hicolor/scalable/apps/aaru.svg`.

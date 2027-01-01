@@ -39,6 +39,10 @@ pub const UNINSTALL: &str = "--uninstall";
 
 const FOLDER: &str = "Aaru";
 
+/// On Linux, the usual folder of the program is also that of the data. Not on Windows, where only
+/// an administrator can write in the folder of the program.
+const BESIDE_DATA: bool = cfg!(target_os = "linux");
+
 const PROGRAM: &str = if cfg!(windows) { "aaru.exe" } else { "aaru" };
 
 const LICENSES: &str = "licenses.txt";
@@ -374,13 +378,15 @@ pub fn replace(installed: &Installed) -> Result<PathBuf> {
 }
 
 /// A new folder, that only an administrator can change on Windows. An existing one must hold nothing
-/// else than what an unfinished removal left.
+/// else than what an unfinished removal left, and the data where it can be there.
 fn make_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
         ensure!(only_ours(folder)?, Problem::NotEmpty);
         remove_images(folder)?;
         remove_files(folder, FILES)?;
-        fs::remove_dir(folder).context("cannot replace the folder")?;
+        if !BESIDE_DATA {
+            fs::remove_dir(folder).context("cannot replace the folder")?;
+        }
     }
     system::create_folder(folder).with_context(|| format!("cannot create {}", folder.display()))
 }
@@ -393,6 +399,9 @@ fn only_ours(folder: &Path) -> Result<bool> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name();
+        if BESIDE_DATA && name.to_str().is_some_and(folders::is_stored) {
+            continue;
+        }
         // Beside our licenses only: alone, this name could be anyone's.
         if name == IMAGES && entry.file_type()?.is_dir() && folder.join(LICENSES).is_file() {
             continue;
@@ -512,8 +521,7 @@ fn delete_stored(layouts: &[Folders], data: bool, program_folder: &Path) -> Resu
     Ok(())
 }
 
-/// The whole folder, unless the program is there too: the variables of the user, or the folder
-/// that they chose for it, can make them the same.
+/// The whole folder, unless the program is there too, as it usually is on Linux.
 fn delete_data(folder: &Path, program_folder: &Path) -> Result<()> {
     if !folders::is_inside(program_folder, folder)? {
         return Ok(delete(folder)?);

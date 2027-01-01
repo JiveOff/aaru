@@ -170,7 +170,7 @@ Done. The executable is lighter, and Aaru does not distribute HoYoverse's artwor
 This gives no right to the images: it remains tolerated use.
 
 - Each image is downloaded from gi.yatta.moe the first time it is shown, then kept in
-  `%LOCALAPPDATA%\aaru-data\images` (`~/.cache/Aaru/images` on Linux), installed or not. The
+  `%LOCALAPPDATA%\Aaru\images` (`~/.cache/Aaru/images` on Linux), installed or not. The
   maintainer's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
@@ -196,7 +196,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 - On Linux, the same window copies Aaru to `~/.local/share/Aaru`, from the usual archive. The
   differences are in [dev/linux.md](dev/linux.md).
 - **Open without installing** is remembered for that very file, in
-  `%LOCALAPPDATA%\aaru-data\not-installed.txt` (`~/.local/state/Aaru/not-installed.txt` on Linux).
+  `%LOCALAPPDATA%\Aaru\not-installed.txt` (`~/.local/state/Aaru/not-installed.txt` on Linux).
 - Installing adds a shortcut to the Start menu, one to the desktop when asked, and a line in
   Windows' installed apps, which starts `aaru.exe --uninstall`, as does the button at the end
   of the General settings. The `licenses.txt` beside the program comes from `AARU_LICENSES`, given by the workflow when building.
@@ -204,7 +204,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   With the same version, another button replaces it, for our trial builds.
 - **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
   It still takes them from the archive, so its name must not change.
-- **Data** stays in `%LOCALAPPDATA%\aaru-data`, and the settings in `%APPDATA%\Aaru`, installed or
+- **Data** stays in `%LOCALAPPDATA%\Aaru`, and the settings in `%APPDATA%\Aaru`, installed or
   not. Uninstalling only deletes them when the box is ticked, after a second question. The game's
   images are not data: they are in the user's cache (`setup::images`), and uninstalling always
   deletes them. An installed Aaru that kept them beside its program moves them there
@@ -348,7 +348,7 @@ Constraints:
   the maintainer, never in GitHub's secrets, and signs the draft before it is published.
 - **Never while Genshin is open.** The capture must start before the game logs in,
   so restarting Aaru mid-session loses the session.
-- **Never a downgrade**, and keep `%APPDATA%\Aaru` and `%LOCALAPPDATA%\aaru-data` readable: a new
+- **Never a downgrade**, and keep `%APPDATA%\Aaru` and `%LOCALAPPDATA%\Aaru` readable: a new
   version that changes the files must be able to read the old ones, also those of the older
   layout, where everything was in `%APPDATA%\Aaru`.
 

@@ -17,7 +17,7 @@ where you want to keep Aaru, open `aaru.exe`, and choose **Open without installi
 
 **To remove it**, use Uninstall in Windows' list of installed apps, or in Aaru's settings.
 Your fights and wishes stay on your PC, unless you tick the box to delete them too. Without
-an installation, delete the file, and the folders `%APPDATA%\Aaru` and `%LOCALAPPDATA%\aaru-data`
+an installation, delete the file, and the folders `%APPDATA%\Aaru` and `%LOCALAPPDATA%\Aaru`
 for your settings and your data.
 
 **On Linux**, there is an experimental version: the file ending in
