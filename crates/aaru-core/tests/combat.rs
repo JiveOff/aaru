@@ -1452,6 +1452,27 @@ fn a_fight_ends_soon_after_the_last_enemy_dies() {
 }
 
 #[test]
+fn a_domain_ends_its_fight_sooner() {
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.command(600, p().domain_end.command, &[]);
+    kill(&mut combat, 650);
+    let hp = combat.fights[0].vitals.last().unwrap();
+    assert_eq!((hp.at, hp.value), (650, 0.0));
+    combat.command(1500, p().engaged.command, &engaged(&[]));
+    assert!(!over(&combat, 1600));
+    assert!(over(&combat, 1601));
+    hit_another(&mut combat, 1700, ODETTE);
+    assert_eq!(combat.fights.len(), 2);
+
+    // Hit again before it is over: the usual rules.
+    let mut more = after_a_hit(&[(500, true)]);
+    more.command(600, p().domain_end.command, &[]);
+    hit_another(&mut more, 900, ODETTE);
+    assert!(!over(&more, 3000));
+    assert_eq!(more.fights.len(), 1);
+}
+
+#[test]
 fn the_same_enemy_back_continues_the_fight() {
     let mut combat = after_a_hit(&[(500, true), (1500, false)]);
     combat.settle(20_000);
