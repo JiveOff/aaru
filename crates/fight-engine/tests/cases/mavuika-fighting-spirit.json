@@ -1,0 +1,76 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "substats are grouped on one piece so that the totals are the ones of the character page",
+  "Fighting Spirit at 200 when the burst is used: the gauge is full, and the amount fits",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "0": "200 Fighting Spirit: +2.88% of ATK each; its own hit has the whole 40% of the a2",
+  "450": "her a1 (+30% ATK) starts after the burst and counts: ATK is read at the hit",
+  "560": "the sprint gets nothing from Fighting Spirit",
+  "1150": "+0.51% of ATK each",
+  "1900": "the a2 loses 2 points every second",
+  "7300": "the 7 s of the burst are over: no more Fighting Spirit",
+  "8750": "the weapon's effect is over"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Mavuika", "special_energy": {"name": "fighting_spirit", "burst": 100}}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 103, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Mavuika", "level": 95, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 10, "burst": 10}}
+   ],
+   "weapons": [
+    {"key": "AThousandBlazingSuns", "level": 90, "ascension": 6, "refinement": 1, "location": "Mavuika"}
+   ],
+   "artifacts": [
+    {"setKey": "ObsidianCodex", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Mavuika", "substats": [{"key": "atk", "value": 484.61}, {"key": "critDMG_", "value": 80.8}, {"key": "eleMas", "value": 107}]},
+    {"setKey": "ObsidianCodex", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Mavuika", "substats": []},
+    {"setKey": "ObsidianCodex", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "Mavuika", "substats": []},
+    {"setKey": "ObsidianCodex", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "pyro_dmg_", "location": "Mavuika", "substats": []},
+    {"setKey": "ObsidianCodex", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critDMG_", "location": "Mavuika", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -3000, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "ObsidianCodex", "stats": [{"stat": "damage", "value": 0.15}], "until": 60000},
+   {"t": -3000, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "AThousandBlazingSuns", "stats": [{"stat": "atk%", "value": 0.49}, {"stat": "crit_damage", "value": 0.35}], "until": 8500},
+   {"t": -300, "type": "special_energy", "of": "c1", "value": 0, "max": 200, "change": -200, "cause": "burst"},
+   {"t": -10, "type": "swap", "to": "c1"},
+   {"t": -10, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.4}], "until": 400},
+   {"t": 0, "type": "hit", "from": "c1", "to": "e1", "damage": 135646.5, "crit": true, "element": "pyro", "origin": "burst", "ability": "Avatar_Mavuika_ElementalBurst"},
+   {"t": 100, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_1", "stats": [{"stat": "atk%", "value": 0.3}], "until": 12000},
+   {"t": 400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.38}], "until": 1400},
+   {"t": 450, "type": "hit", "from": "c1", "to": "e1", "damage": 43379.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 560, "type": "hit", "from": "c1", "to": "e1", "damage": 17351.5, "crit": true, "element": "pyro", "origin": "skill", "ability": "Gadget_Mavuika_SprintCollider"},
+   {"t": 1150, "type": "hit", "from": "c1", "to": "e1", "damage": 23367.5, "crit": true, "element": "pyro", "origin": "attack", "action": "normal", "step": 1},
+   {"t": 1400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.36}], "until": 2400},
+   {"t": 1900, "type": "hit", "from": "c1", "to": "e1", "damage": 42944.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 1950, "type": "hit", "from": "c1", "to": "e1", "damage": 17177.5, "crit": true, "element": "pyro", "origin": "skill", "ability": "Gadget_Mavuika_SprintCollider"},
+   {"t": 2380, "type": "hit", "from": "c1", "to": "e1", "damage": 23132.5, "crit": true, "element": "pyro", "origin": "attack", "action": "normal", "step": 1},
+   {"t": 2400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.34}], "until": 3400},
+   {"t": 2950, "type": "hit", "from": "c1", "to": "e1", "damage": 42509.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 3400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.32}], "until": 4400},
+   {"t": 4400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.3}], "until": 5400},
+   {"t": 5400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.28}], "until": 6400},
+   {"t": 6400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.26}], "until": 7400},
+   {"t": 7300, "type": "hit", "from": "c1", "to": "e1", "damage": 19951.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 7400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.24}], "until": 8400},
+   {"t": 8100, "type": "hit", "from": "c1", "to": "e1", "damage": 19739.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 8400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.22}], "until": 9400},
+   {"t": 8750, "type": "hit", "from": "c1", "to": "e1", "damage": 14731.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 9100, "type": "hit", "from": "c1", "to": "e1", "damage": 12041.5, "crit": true, "element": "pyro", "origin": "skill", "ability": "Gadget_Mavuika_SprintCollider"},
+   {"t": 9400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.2}], "until": 10400},
+   {"t": 9600, "type": "hit", "from": "c1", "to": "e1", "damage": 8437.5, "crit": true, "element": "pyro", "origin": "attack", "action": "normal", "step": 1},
+   {"t": 10350, "type": "hit", "from": "c1", "to": "e1", "damage": 14571.5, "crit": true, "element": "pyro", "origin": "attack", "ability": "Gadget_Mavuika_ExtraAttackCollider", "action": "charged", "step": 1},
+   {"t": 10400, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Mavuika_PermanentSkill_2", "stats": [{"stat": "damage", "value": 0.18}], "until": 11400}
+  ]
+ }
+}

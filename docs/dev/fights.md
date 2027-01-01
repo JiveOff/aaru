@@ -374,7 +374,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - `crates/fight-engine/tests/cases/` has amounts read on the screen in the game and worked out by
   hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
   Stellar hits prove the passive that a quest gives and the base that Sandrone adds (her ATK is
-  assumed to reach the limit). Only amounts, gear and rules go there: no link, name or UID.
+  assumed to reach the limit). Flins' and Columbina's prove direct Lunar-Charged damage; x 1.6 for
+  Lunar-Crystallize was never seen. The buffs of these cases are written by hand: they prove the
+  formulas, not that Aaru records the buffs. Only amounts, gear and rules go there: no link, name or UID.
 - Not in the file: Arlecchino's Bond of Life (absorbed at the charged attack, then x 0.925 at each
   normal attack), and the 20% of HP, ATK and DEF that the Stygian Onslaught gives to some.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
@@ -408,6 +410,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - The Stellar normal attacks of a skill have no kind in the data: they go with the `action` and the
   `move` of the same step, and only one of
   Stellar-Conduct and Stellar Swirl has its field at a time: that leaves few possible amounts.
+- Flat damage that an effect adds to an animated attack (Ayato's, Cyno's, Arlecchino's, Emilie's,
+  Mavuika's) is in `added`, by ability: it is not an attack of its own. The file does not tell if
+  the effect is there, so the hit is tried without it, then with one of its amounts.
+- Mavuika's burst takes all her Fighting Spirit, told by `special_energy`: each point adds a share
+  of ATK to the burst, then for 7 s to her normal and charged attacks, not to the sprint.
+- Citlali's first constellation goes by her EM: a file can tell it without the 125 EM of her second.
 - Escoffier's second constellation follows her ATK during its time, though the event tells the
   amount of its start. Flat damage limited to some hits is shared by its holders, and who gives
   it takes none of them.

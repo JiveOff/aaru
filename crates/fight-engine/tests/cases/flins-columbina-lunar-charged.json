@@ -1,0 +1,78 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "substats are grouped on one piece so that the totals are the ones of the character page",
+  "Columbina's page (38,363 HP) already counts the +14% of her weapon: her hits all fit it",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "200": "x3, no DEF; EM 6 x 275 / 2275; base +14% (Flins) +7% (Columbina)",
+  "500": "the extra hit under Ascendant Gleam",
+  "550": "normal hit, with DEF",
+  "1450": "on max HP; her set gives +60% off the field",
+  "7300": "her burst: +34%",
+  "12300": "her burst: +34%"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Flins"},
+   {"ref": "c2", "key": "Columbina"}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 103, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Flins", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 9, "burst": 10}},
+    {"key": "Columbina", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 9, "burst": 8}}
+   ],
+   "weapons": [
+    {"key": "BloodsoakedRuins", "level": 90, "ascension": 6, "refinement": 1, "location": "Flins"},
+    {"key": "NocturnesCurtainCall", "level": 90, "ascension": 6, "refinement": 1, "location": "Columbina"}
+   ],
+   "artifacts": [
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Flins", "substats": [{"key": "atk", "value": 250.62}, {"key": "critDMG_", "value": 89.4}, {"key": "eleMas", "value": 35}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Flins", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "Flins", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "Flins", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critDMG_", "location": "Flins", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Columbina", "substats": [{"key": "hp", "value": 3722.76}, {"key": "critDMG_", "value": 96.4}, {"key": "eleMas", "value": 21}]},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "Columbina", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Flins_PermanentSkill_2", "stats": [{"stat": "em", "value": 160}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Flins_MoonPhase", "stats": [{"stat": "lunar_charged_reaction", "value": 0.2}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_charged_reaction", "value": 0.1}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c1", "to": "c2", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_charged_reaction", "value": 0.1}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "AubadeOfMorningstarAndMoon", "stats": [{"stat": "lunar_charged_reaction", "value": 0.6}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "BloodsoakedRuins_Requiem", "stats": [{"stat": "crit_damage", "value": 0.28}], "until": 60000},
+   {"t": -100, "type": "buff", "from": "c2", "to": "c2", "origin": "weapon", "ability": "NocturnesCurtainCall", "stats": [{"stat": "crit_damage", "value": 0.6, "reactions": ["lunar_charged"]}], "until": 60000},
+   {"t": -10, "type": "swap", "to": "c1"},
+   {"t": 100, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "BloodsoakedRuins", "stats": [{"stat": "lunar_charged_reaction", "value": 0.36}], "until": 3600},
+   {"t": 200, "type": "hit", "from": "c1", "to": "e1", "damage": 93825.5, "crit": true, "element": "electro", "origin": "burst", "ability": "Avatar_Flins_ElementalArt_Q", "reaction": "lunar_charged"},
+   {"t": 500, "type": "hit", "from": "c1", "to": "e1", "damage": 136473.5, "crit": true, "element": "electro", "origin": "burst", "ability": "Avatar_Flins_ElementalArt_Q", "reaction": "lunar_charged"},
+   {"t": 550, "type": "hit", "from": "c1", "to": "e1", "damage": 4033.5, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Flins_AbilityAttack_01", "action": "normal", "step": 1},
+   {"t": 800, "type": "hit", "from": "c1", "to": "e1", "damage": 4071.5, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Flins_AbilityAttack_02", "action": "normal", "step": 2},
+   {"t": 1000, "type": "hit", "from": "c2", "to": "e1", "damage": 8886.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Avatar_Columbina_ElementalArt"},
+   {"t": 1400, "type": "hit", "from": "c1", "to": "e1", "damage": 5042.5, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Flins_AbilityAttack_03", "action": "normal", "step": 3},
+   {"t": 1450, "type": "hit", "from": "c2", "to": "e1", "damage": 78628.5, "crit": true, "element": "electro", "origin": "skill", "ability": "Columbina_ElementalArt_AvatarGadget", "reaction": "lunar_charged"},
+   {"t": 1700, "type": "hit", "from": "c1", "to": "e1", "damage": 2889.5, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Flins_AbilityAttack_04", "action": "normal", "step": 4},
+   {"t": 2700, "type": "hit", "from": "c1", "to": "e1", "damage": 6925.5, "crit": true, "element": "electro", "origin": "attack", "ability": "Avatar_Flins_AbilityAttack_05", "action": "normal", "step": 5},
+   {"t": 3200, "type": "hit", "from": "c1", "to": "e1", "damage": 12353.5, "crit": true, "element": "electro", "origin": "skill", "ability": "Avatar_Flins_ElementalArt_Extra"},
+   {"t": 5400, "type": "hit", "from": "c2", "to": "e1", "damage": 28807.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst"},
+   {"t": 5500, "type": "buff", "from": "c2", "to": "c1", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_charged_reaction", "value": 0.34}], "until": 25500},
+   {"t": 5500, "type": "buff", "from": "c2", "to": "c2", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_charged_reaction", "value": 0.34}], "until": 25500},
+   {"t": 7300, "type": "hit", "from": "c2", "to": "e1", "damage": 92073.5, "crit": true, "element": "electro", "origin": "skill", "ability": "Columbina_ElementalArt_AvatarGadget", "reaction": "lunar_charged"},
+   {"t": 12000, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "BloodsoakedRuins", "stats": [{"stat": "lunar_charged_reaction", "value": 0.36}], "until": 15500},
+   {"t": 12300, "type": "hit", "from": "c1", "to": "e1", "damage": 107200.5, "crit": true, "element": "electro", "origin": "burst", "ability": "Avatar_Flins_ElementalArt_Q", "reaction": "lunar_charged"},
+   {"t": 12500, "type": "hit", "from": "c1", "to": "e1", "damage": 155927.5, "crit": true, "element": "electro", "origin": "burst", "ability": "Avatar_Flins_ElementalArt_Q", "reaction": "lunar_charged"}
+  ]
+ }
+}

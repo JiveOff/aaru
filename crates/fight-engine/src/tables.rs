@@ -108,6 +108,9 @@ pub(crate) struct Attack {
     pub crit_damage: Formula,
     /// Where the parameters of an animated attack are.
     pub ability: Option<u64>,
+    /// Flat damage that effects can add: for each ability, one of its formulas.
+    #[serde(default)]
+    pub added: Vec<(u64, Vec<Formula>)>,
 }
 
 #[derive(Debug, Deserialize)]

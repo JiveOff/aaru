@@ -28,6 +28,7 @@ pub(super) struct Rules {
     pub strengthened: Vec<Strengthened>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
+    pub poured: Vec<Poured>,
     pub count: Vec<Count>,
     pub bonus: Vec<Bonus>,
 }
@@ -175,6 +176,18 @@ pub(super) struct Allies {
     pub within: i64,
 }
 
+/// A share of ATK that each point of `param` adds to a kind of attack.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Poured {
+    pub of: String,
+    pub ability: Named,
+    pub param: String,
+    pub kind: String,
+    /// A number of a talent, such as `burst%5`.
+    pub ratio: String,
+}
+
 /// A parameter that the game counts, from 0 to `most`.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -189,6 +202,9 @@ pub(super) struct Spent {
     pub param: String,
     pub over: f64,
     pub most: BTreeMap<String, f64>,
+    /// How long it counts for the other attacks after the last hit of the burst, until its owner
+    /// leaves the field. They have no points then.
+    pub lasts: Option<i64>,
 }
 
 #[derive(Debug, Deserialize)]

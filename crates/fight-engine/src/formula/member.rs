@@ -3,7 +3,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::expression::{Known, Pinned, Values, number};
-use super::rules::{Bonus, Counted, Launched, RULES, Started};
+use super::rules::{Bonus, Counted, Launched, RULES, Spent, Started};
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Member as Name, What};
 use crate::tables::{Attack, Character, Tables, Token};
@@ -221,11 +221,13 @@ impl<'a> Member<'a> {
             moments.extend(self.scene.changes(self.name, strike.t - KEPT, strike.t));
             moments.extend(self.pressed(strike.t));
         }
+        let pinned = self.pinned(place, strike);
         let mut found = Vec::new();
         for (index, at) in moments.into_iter().enumerate() {
             let more = self.strengthened(strike, at);
+            let poured = self.poured(place, strike, at);
             for (ability, attack) in &attacks {
-                let known = self.known(place, strike, at);
+                let known = self.known(&pinned, at);
                 let bases = known(*ability, &attack.formula);
                 let mut crit = known(*ability, &attack.crit_damage);
                 if crit.all.is_empty() {
@@ -239,9 +241,17 @@ impl<'a> Member<'a> {
                 let sure = bases.sure && crit.sure && bonus.sure;
                 // For an attack that the character does not have: nothing, for sure.
                 whole &= bases.sure || !bases.all.is_empty();
-                let bases = bases.all.iter().flat_map(|&base| match more {
-                    Some((more, likely)) => vec![(base, !likely), (base + more, likely)],
-                    None => vec![(base, true)],
+                let (added, all) = self.added(attack, &pinned, strike.t, &known);
+                whole &= all;
+                let bases = bases.all.iter().flat_map(|base| {
+                    let base = base + poured;
+                    added.iter().map(move |(add, likely)| (base + add, *likely))
+                });
+                let bases = bases.flat_map(|(base, sure)| match more {
+                    Some((more, likely)) => {
+                        vec![(base, sure && !likely), (base + more, sure && likely)]
+                    }
+                    None => vec![(base, sure)],
                 });
                 for (base, likely) in bases {
                     for &crit_damage in &crit.all {
@@ -265,6 +275,94 @@ impl<'a> Member<'a> {
         (found, whole)
     }
 
+    /// What the special energy that the burst took adds to the base of the charged attacks.
+    fn poured(&self, place: usize, strike: &Strike, at: i64) -> f64 {
+        let more = || {
+            let rule = RULES.poured.iter().find(|rule| rule.of == self.key)?;
+            if strike.kind() != Some(&rule.kind)
+                || self
+                    .scene
+                    .adds_flat(rule.ability.hash(), self.name, strike.t)
+            {
+                return None;
+            }
+            let (talent, index) = rule.ratio.split_once('%')?;
+            let ratio = number(index, self.talents.get(talent)?)?;
+            let spent = RULES.spent.iter().find(|spent| spent.param == rule.param)?;
+            let points = self.points(spent, place, strike)?;
+            Some(points * ratio * self.scene.stat("@atk", self.name, at)?)
+        };
+        more().unwrap_or_default()
+    }
+
+    /// The special energy that counts for a hit.
+    fn points(&self, rule: &Spent, place: usize, strike: &Strike) -> Option<f64> {
+        let most = rule.most.iter().filter(|(needed, _)| {
+            needed
+                .parse::<u32>()
+                .is_ok_and(|needed| needed <= self.constellation)
+        });
+        let most = most.map(|(_, most)| *most).fold(0.0, f64::max);
+        let spent = match rule.lasts.filter(|_| strike.kind() != Some("burst")) {
+            None => self.spent(place, strike.t)?,
+            Some(lasts) => {
+                let earlier = self.scene.strikes.iter().enumerate().take(place).rev();
+                let burst = earlier
+                    .take_while(|(_, earlier)| strike.t - earlier.t <= lasts)
+                    .find(|(_, s)| self.owns(s.blow) && s.kind() == Some("burst"));
+                let Some((burst, last)) = burst else {
+                    return Some(0.0);
+                };
+                let left = self.scene.file.events.iter().any(|event| {
+                    let out = matches!(&event.what, What::Swap { to } if to != self.name);
+                    out && (last.t..=strike.t).contains(&event.t)
+                });
+                if left {
+                    return Some(0.0);
+                }
+                self.spent(burst, last.t)?
+            }
+        };
+        Some((spent - rule.over).clamp(0.0, most))
+    }
+
+    /// What the effects of an animated attack add to its base: each amount, and whether it is the
+    /// one for sure. The file does not tell if an effect is there.
+    fn added(
+        &self,
+        attack: &'a Attack,
+        pinned: &HashMap<&str, Pinned>,
+        t: i64,
+        known: impl Fn(u64, &'a Vec<Token>) -> Values,
+    ) -> (Vec<(f64, bool)>, bool) {
+        let mut sums = vec![(0.0, true)];
+        let mut whole = true;
+        for (ability, ways) in &attack.added {
+            if self.scene.adds_flat(*ability, self.name, t) {
+                continue;
+            }
+            let mut more = Vec::new();
+            for formula in ways {
+                let values = known(*ability, formula);
+                whole &= values.sure;
+                let told = formula
+                    .iter()
+                    .any(|token| matches!(token, Token::Name(name) if pinned.contains_key(name.as_str())));
+                if !told || values.all.is_empty() {
+                    more.push((0.0, true));
+                }
+                more.extend(values.all.into_iter().map(|value| (value, told)));
+            }
+            more.dedup();
+            let each = |(sum, sure): (f64, bool)| {
+                let more = more.iter();
+                more.map(move |(value, likely)| (sum + value, sure && *likely))
+            };
+            sums = sums.into_iter().flat_map(each).collect();
+        }
+        (sums, whole)
+    }
+
     /// What a passive adds to the base of some hits, and whether this one shows its sign.
     fn strengthened(&self, strike: &Strike, at: i64) -> Option<(f64, bool)> {
         let complete = self.complete.as_ref()?;
@@ -272,7 +370,10 @@ impl<'a> Member<'a> {
         let rule = RULES.strengthened.iter().find(|rule| {
             rule.of == self.key && rule.abilities.iter().any(|a| a.is(&blow.ability))
         })?;
-        if self.scene.adds_flat(&rule.followed_by, self.name, strike.t) {
+        if self
+            .scene
+            .adds_flat(rule.followed_by.hash(), self.name, strike.t)
+        {
             return None;
         }
         let (talent, index) = rule.ratio.split_once('%')?;
@@ -293,11 +394,10 @@ impl<'a> Member<'a> {
     /// Works out formulas with the stats of a moment.
     fn known(
         &self,
-        place: usize,
-        strike: &Strike,
+        pinned: &HashMap<&'a str, Pinned>,
         at: i64,
     ) -> impl Fn(u64, &'a Vec<Token>) -> Values {
-        let params = self.pinned(place, strike);
+        let params = pinned.clone();
         move |ability, formula| {
             let with = |talents| {
                 let known = Known {
@@ -331,14 +431,7 @@ impl<'a> Member<'a> {
             }
         }
         for rule in &RULES.spent {
-            let most = rule.most.iter().filter(|(needed, _)| {
-                needed
-                    .parse::<u32>()
-                    .is_ok_and(|needed| needed <= self.constellation)
-            });
-            let most = most.map(|(_, most)| *most).fold(0.0, f64::max);
-            if let Some(spent) = self.spent(place, strike.t) {
-                let points = (spent - rule.over).clamp(0.0, most);
+            if let Some(points) = self.points(rule, place, strike) {
                 pinned.insert(rule.param.as_str(), Pinned::Value(points));
             }
         }

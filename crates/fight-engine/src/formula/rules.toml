@@ -27,6 +27,11 @@ stat = "@atk"
 ratio = 2.4
 
 [[follows]]
+ability = "Avatar_Citlali_Talent1"
+stat = "@em"
+ratio = 2.0
+
+[[follows]]
 ability = "Avatar_Alyosha_PermanentSkill_2"
 stat = "@recharge"
 ratio = 0.35
@@ -161,6 +166,8 @@ abilities = [
     "Avatar_Yae_FoxTower_ThunderFall_Level2",
     "Avatar_Yae_FoxTower_ThunderFall_Level3",
     "Avatar_Yae_FoxTower_ThunderFall_Level4",
+    # Unnamed, on the same object.
+    2569458577,
     1189238326,
 ]
 stat = "@atk"
@@ -189,6 +196,20 @@ param = "SkirkNew_ElementalBurst_Num_Sum"
 over = 50
 # By constellation.
 most = { 0 = 12, 2 = 22 }
+
+# All her Fighting Spirit.
+[[spent]]
+param = "_ABILITY_Mavuika_BurstEnergy"
+over = 0
+most = { 0 = 200 }
+lasts = 7000
+
+[[poured]]
+of = "Mavuika"
+ability = "Avatar_Mavuika_ElementalBurst"
+param = "_ABILITY_Mavuika_BurstEnergy"
+kind = "charged"
+ratio = "burst%5"
 
 # Four pieces of Finale of the Deep Galleries: she never has Energy. Normal attacks and bursts
 # each stop the bonus of the other.

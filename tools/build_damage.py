@@ -181,6 +181,9 @@ def attacks(formulas, animated):
     names_by_hash = {name_hash(name): name for name in formulas.abilities}
     for hit in animated:
         want(names_by_hash[hit["ability"]], hit["formula"])
+        for ability, ways in hit.get("added", []):
+            for formula in ways:
+                want(names_by_hash[ability], formula)
     while wanted:
         name, param = wanted.pop()
         params = entry(name)["params"]

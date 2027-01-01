@@ -1,0 +1,72 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "substats are grouped on one piece so that the totals are the ones of the character page",
+  "the amounts of Fanfare are worked out from the HP shown",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "0": "bubble: no bonus of the a2",
+  "1900": "one ally above 50% HP: x1.1, even while the burst keeps her HP full",
+  "2100": "burst: Fanfare still at 0, no set or a2 bonus",
+  "3000": "Fanfare = HP lost in % of max HP: 38.46",
+  "4650": "41.66 Fanfare",
+  "5000": "44.06 Fanfare",
+  "6000": "45.66",
+  "7000": "49.26",
+  "7700": "50.86: drained from 50.7% to 49.1%, still x1.1",
+  "8500": "her HP at 49.1%: x1, nothing drained"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Furina"}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 103, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Furina", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 10, "burst": 10}}
+   ],
+   "weapons": [
+    {"key": "SplendorOfTranquilWaters", "level": 90, "ascension": 6, "refinement": 1, "location": "Furina"}
+   ],
+   "artifacts": [
+    {"setKey": "GoldenTroupe", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Furina", "substats": [{"key": "hp", "value": 3868.94}, {"key": "critDMG_", "value": 134.4}]},
+    {"setKey": "GoldenTroupe", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Furina", "substats": []},
+    {"setKey": "GoldenTroupe", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Furina", "substats": []},
+    {"setKey": "GoldenTroupe", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "hydro_dmg_", "location": "Furina", "substats": []},
+    {"setKey": "GoldenTroupe", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "Furina", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -3000, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability_hash": 2302815526, "stats": [{"stat": "damage", "value": 0.25, "attacks": ["skill"]}], "until": 60000},
+   {"t": -10, "type": "swap", "to": "c1"},
+   {"t": 0, "type": "hit", "from": "c1", "to": "e1", "damage": 3668.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Avatar_Furina_ElementalArt"},
+   {"t": 1900, "type": "hit", "from": "c1", "to": "e1", "damage": 4736.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Furina_HermitCrab_JumpAttack"},
+   {"t": 1950, "type": "hit", "from": "c1", "to": "e1", "damage": 6882.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"},
+   {"t": 1980, "type": "hit", "from": "c1", "to": "e1", "damage": 3405.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Furina_Octopus_EnergyLaserHit"},
+   {"t": 2100, "type": "hit", "from": "c1", "to": "e1", "damage": 15172.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst"},
+   {"t": 2150, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "SplendorOfTranquilWaters1", "stats": [{"stat": "damage", "value": 0.08, "attacks": ["skill"]}], "until": 20000},
+   {"t": 2200, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "SplendorOfTranquilWaters2", "stats": [{"stat": "damage", "value": 0.08, "attacks": ["skill"]}], "until": 20000},
+   {"t": 2700, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.09615}], "until": 4600},
+   {"t": 3000, "type": "hit", "from": "c1", "to": "e1", "damage": 2068.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"},
+   {"t": 4600, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "SplendorOfTranquilWaters3", "stats": [{"stat": "damage", "value": 0.08, "attacks": ["skill"]}], "until": 20000},
+   {"t": 4600, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.10415}], "until": 4900},
+   {"t": 4650, "type": "hit", "from": "c1", "to": "e1", "damage": 7992.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"},
+   {"t": 4900, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.11015}], "until": 5900},
+   {"t": 5000, "type": "hit", "from": "c1", "to": "e1", "damage": 14775.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_Octopus_EnergyLaserHit"},
+   {"t": 5900, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.11415}], "until": 6900},
+   {"t": 6000, "type": "hit", "from": "c1", "to": "e1", "damage": 2153.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"},
+   {"t": 6900, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.12315}], "until": 7600},
+   {"t": 7000, "type": "hit", "from": "c1", "to": "e1", "damage": 20653.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_HermitCrab_JumpAttack"},
+   {"t": 7600, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Furina_ElementalBurst", "stats": [{"stat": "damage", "value": 0.12715}], "until": 20000},
+   {"t": 7700, "type": "hit", "from": "c1", "to": "e1", "damage": 2164.5, "crit": false, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"},
+   {"t": 8500, "type": "hit", "from": "c1", "to": "e1", "damage": 13523.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_Octopus_EnergyLaserHit"},
+   {"t": 9400, "type": "hit", "from": "c1", "to": "e1", "damage": 7333.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Furina_SeaHorse_WaterBulletHit"}
+  ]
+ }
+}

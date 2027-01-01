@@ -499,19 +499,34 @@ class Formulas:
         own = buffs.json.loads(path.read_text("utf-8")) if path.exists() else {}
         events = (own.get("combat") or {}).get("animEvents") or {}
         files = {self.files[n] for (n, _), c in self.changes.items() if c[0][0] == character}
-        found = []
-        for name in (n for n, file in self.files.items() if file in files):
-            for mixin in dicts(self.abilities[name]):
-                if mixin.get("$type") != "ModifyDamageMixin" or not mixin.get("animEventNames"):
+        mixins = [
+            (name, mixin)
+            for name in (n for n, file in self.files.items() if file in files)
+            for mixin in dicts(self.abilities[name])
+            if mixin.get("$type") == "ModifyDamageMixin" and mixin.get("animEventNames")
+        ]
+        # Flat damage that an effect adds to an attack. Several of one ability: one at a time.
+        whole = {e for _, m in mixins if m.get("damagePercentage") for e in m["animEventNames"]}
+        made, added = [], {}
+        for name, mixin in mixins:
+            if not (formula := self.damage(mixin)):
+                continue
+            for event in mixin["animEventNames"]:
+                if mixin.get("damagePercentage") or event not in whole:
+                    made.append((name, event, formula))
                     continue
-                formula = self.damage(mixin)
-                for event in mixin["animEventNames"]:
-                    tag = ((events.get(event) or {}).get("attackInfo") or {}).get("attackTag")
-                    # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
-                    if not tag and (arrow := re.match(r"ATK(\d\d)", event)):
-                        tag = f"NormalAttack_{arrow[1]}"
-                    hit = self.kind(tag or "") | {"ability": name_hash(name)}
-                    hit["formula"] = formula
-                    if formula and hit.get("kind") and hit not in found:
-                        found.append(hit)
+                ways = added.setdefault(event, {}).setdefault(name_hash(name), [])
+                if formula not in ways:
+                    ways.append(formula)
+        found = []
+        for name, event, formula in made:
+            tag = ((events.get(event) or {}).get("attackInfo") or {}).get("attackTag")
+            # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
+            if not tag and (arrow := re.match(r"ATK(\d\d)", event)):
+                tag = f"NormalAttack_{arrow[1]}"
+            hit = self.kind(tag or "") | {"ability": name_hash(name), "formula": formula}
+            if more := added.get(event):
+                hit["added"] = list(map(list, more.items()))
+            if hit.get("kind") and hit not in found:
+                found.append(hit)
         return found
