@@ -123,7 +123,7 @@ Reactions triggered by other players may be missing.
 `from`, as for a reaction, `to`, the `ref` of the enemy, and `element`. A file without any
 may come from a writer that does not record them.
 
-### `hp`, `energy`, `special_energy`: how much is left
+### `hp`, `energy`, `special_energy`, `bond`: how much is left
 
 | Field | Required | Content |
 |---|---|---|
@@ -142,6 +142,11 @@ few hundredths of a second after what caused them, such as a hit.
 characters have instead: see `team`. Their burst needs less than the maximum and takes
 everything, so an `energy` event is never written for them.
 
+`bond` is the Bond of Life of a character, in HP points, not rounded and without `max`. An
+attack that takes a part of it is worked out from the amount before. Its `bond` event comes
+after the `hit`, also with the same `t`, but now and then up to 16 ms before it. A file
+without any may come from a writer that does not record it.
+
 | `cause` | Of | Meaning |
 |---|---|---|
 | `particle`, `orb` | energy | Picked up. An orb is worth three particles |
@@ -151,6 +156,9 @@ everything, so an `energy` event is never written for them.
 | `drain` | hp | Taken by an effect of the team, such as Furina's |
 | `fall` | hp | Lost by falling |
 | `statue` | hp | Given by a Statue of The Seven |
+| `talent` | bond | Added by an ability |
+| `drain` | bond | Taken by an ability, such as Arlecchino's attacks |
+| `paid` | bond | The last of it was paid, and nothing is left |
 
 Every particle gives one `energy` event per character, on the field or not. `change` is
 what the character really received, recharge included: 0 at full energy, and less than the

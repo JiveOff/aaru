@@ -18,6 +18,7 @@ pub fn check(file: &File) -> Check {
             What::Hp(level) => (0, level),
             What::Energy(level) => (1, level),
             What::SpecialEnergy(level) => (2, level),
+            What::Bond(level) => (3, level),
             _ => continue,
         };
         let Some(special) = team.get(level.of.as_str()) else {

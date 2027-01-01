@@ -33,6 +33,15 @@ pub(super) enum Pinned {
     Nth(usize),
 }
 
+impl Pinned {
+    pub fn one_of(values: Vec<f64>) -> Self {
+        match values.as_slice() {
+            [value] => Self::Value(*value),
+            _ => Self::Among(values),
+        }
+    }
+}
+
 /// One of the values that the game can give to a parameter.
 #[derive(PartialEq)]
 enum Choice<'a> {

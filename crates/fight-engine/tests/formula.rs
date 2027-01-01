@@ -1460,3 +1460,41 @@ fn the_team_can_lend_a_reaction_bonus() {
         (2, 1, 1)
     );
 }
+
+#[test]
+fn the_bond_of_life_raises_a_hit() {
+    let (mut tables, hit) = with_skill("cryo");
+    tables["characters"]["Skirk"]["stats"]["base_hp"] = json!([1000.0, "flat"]);
+    let masque = "Avatar_Arlecchino_HealToHpDebts";
+    let ability = hash(masque).parse::<u64>().expect("a number");
+    tables["abilities"]["2"]["attacks"][0]["added"] =
+        json!([[ability, [["@atk", "Cur_HPDebts_Ratio", "*"]]]]);
+    tables["abilities"][&hash(masque)] =
+        json!({ "attacks": [], "params": { "Cur_HPDebts_Ratio": { "values": [null] } } });
+    let hp = 1000.0;
+    let bond =
+        |t: i64, share: f64| json!({ "t": t, "type": "bond", "of": "c1", "value": share * hp });
+    // 230 x (2 + share) / 2 x 0.9.
+    let with = |share: f64| 103.5 * (2.0 + share);
+    let mut told = buff(0, "c1", "flat_damage", 5000.0);
+    told["ability"] = json!(masque);
+    let events = vec![
+        told,
+        bond(0, 1.0),
+        hit(100, with(1.0)),
+        bond(130, 0.5),
+        hit(500, with(0.5)),
+        hit(600, with(1.0)),
+        // The loss can come just before its hit.
+        bond(990, 0.25),
+        hit(1000, with(0.5)),
+        hit(2000, with(0.25)),
+        hit(2100, with(0.5)),
+    ];
+    let (file, tables) = played_by("Arlecchino", &fight(events), &tables);
+    let check = formula_with(&file, &tables);
+    assert_eq!(
+        (check.confirmed, check.inferred, check.unchecked),
+        (3, 1, 2)
+    );
+}

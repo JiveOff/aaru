@@ -21,6 +21,7 @@ pub(super) struct Rules {
     pub replaced: Vec<Replaced>,
     pub counted_down: Vec<CountedDown>,
     pub spared: Vec<Spared>,
+    pub bond: Vec<Bond>,
     pub follows: Vec<Follows>,
     pub narrow: Vec<Narrow>,
     pub untold: Vec<Untold>,
@@ -82,6 +83,26 @@ pub(super) struct Replaced {
 pub(super) struct CountedDown {
     pub ability: Named,
     pub lasts: i64,
+}
+
+/// What the Bond of Life gives to a parameter: its share of the Max HP, times a number of a
+/// talent.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Bond {
+    pub of: String,
+    #[serde(default)]
+    pub constellation: u32,
+    pub param: String,
+    /// A parameter with the ATK of the last change, or a later one.
+    pub atk: Option<String>,
+    /// From this share, the attacks are those of the animations with this ending.
+    pub state: Option<(f64, String)>,
+    /// For each 1%.
+    pub each: Option<String>,
+    pub most: Option<String>,
+    /// The effect that tells the same in the file, and is not needed then.
+    pub instead_of: Option<Named>,
 }
 
 /// Hits that have a limited buff without taking one of its own, from a constellation of who gives

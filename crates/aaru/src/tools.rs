@@ -203,8 +203,19 @@ fn fights(model: &Mutex<Model>, limit: usize, before: Option<i64>) -> Value {
     json!({ "fights": fights.collect::<Vec<_>>() })
 }
 
+const ON_TIMER: Count = Count {
+    shields: false,
+    timer: true,
+};
+
+/// A DPS test of the Miliastra Wonderland, as the game counts it.
+fn on_timer(seconds: f64, damage: f64, dps: f64) -> Value {
+    json!({ "seconds": seconds, "damage": damage, "dps": dps })
+}
+
 fn summary(fight: &Summary, whole: bool, names: &Names) -> Value {
     let tally = fight.tally(Count::default());
+    let timer = fight.tally(ON_TIMER);
     let characters = tally.characters.iter().map(|part| {
         let mut entry = character(part.avatar, names);
         entry["damage"] = json!(part.damage);
@@ -223,6 +234,7 @@ fn summary(fight: &Summary, whole: bool, names: &Names) -> Value {
         "seconds": tally.seconds,
         "damage": tally.total,
         "dps": tally.dps(),
+        "timer": timer.timed.then(|| on_timer(timer.seconds, timer.total, timer.dps())),
         "characters": characters.collect::<Vec<_>>(),
         "enemies": enemies.collect::<Vec<_>>(),
         "whole": whole,
@@ -470,6 +482,7 @@ fn character(avatar: u64, names: &Names) -> Value {
 fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Option<Value> {
     let started = fight.started()?;
     let absorbed = fight.absorbed_shares();
+    let timer = fight.tally(ON_TIMER);
     let characters = fight.shares().into_iter().filter_map(|share| {
         let Source::Avatar { avatar, team, .. } = share.source else {
             return None;
@@ -509,6 +522,7 @@ fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Opt
         "seconds": fight.seconds(),
         "damage": fight.total(),
         "dps": fight.dps(),
+        "timer": timer.timed().then(|| on_timer(timer.seconds(), timer.total(), timer.dps())),
         "absorbed": fight.total_absorbed(),
         "characters": characters,
         "enemies": enemies,

@@ -6,7 +6,7 @@ use std::collections::{HashMap, HashSet};
 use super::expression::{Known, Pinned, Values, has, number};
 use super::given::element_of;
 use super::rules::{
-    Bonus, Counted, Gathered, Launched, RULES, Spent, Stacked, Started, at_constellation,
+    Bond, Bonus, Counted, Gathered, Launched, RULES, Spent, Stacked, Started, at_constellation,
 };
 use super::scene::{Scene, Strike};
 use crate::file::{Blow, Event, Member as Name, What};
@@ -235,6 +235,7 @@ impl<'a> Member<'a> {
                 found.retain(|(_, attack)| origin(attack));
             }
         }
+        self.keep_state(&mut found, strike.t);
         let fits = |attack: &Attack| {
             strike.action.is_none_or(|action| {
                 // The Stellar and Lunar hits of a normal attack have no kind.
@@ -289,6 +290,20 @@ impl<'a> Member<'a> {
             });
         }
         (found, whole)
+    }
+
+    /// Keeps the attacks of the state that the Bond of Life gives.
+    fn keep_state(&self, found: &mut Vec<(u64, &'a Attack)>, t: i64) {
+        for rule in RULES.bond.iter().filter(|rule| rule.of == self.key) {
+            if let (Some((from, ending)), Some(ratios)) = (&rule.state, self.bond(rule, t)) {
+                found.retain(|(_, attack)| {
+                    attack.event.as_ref().is_none_or(|event| {
+                        let changed = event.ends_with(ending.as_str());
+                        ratios.iter().any(|ratio| (ratio >= from) == changed)
+                    })
+                });
+            }
+        }
     }
 
     /// Whether the tables have an attack that the hit can be.
@@ -709,6 +724,25 @@ impl<'a> Member<'a> {
                 pinned.insert(rule.param.as_str(), Pinned::Among(counts));
             }
         }
+        for rule in RULES.bond.iter().filter(|rule| rule.of == self.key) {
+            if self.constellation < rule.constellation {
+                continue;
+            }
+            if let Some(ratios) = self.bond(rule, strike.t) {
+                pinned.insert(rule.param.as_str(), Pinned::one_of(ratios));
+            }
+            if let Some(param) = &rule.atk {
+                let changes = self.scene.bonds(self.name);
+                let last = changes.filter(|(at, _)| *at < strike.t - 16).last();
+                let moments = last.map(|(at, _)| (at + 60).min(strike.t));
+                let moments = moments.into_iter().chain([strike.t]);
+                let mut atk: Vec<_> = moments
+                    .filter_map(|at| self.scene.stat("@atk", self.name, at))
+                    .collect();
+                atk.dedup();
+                pinned.insert(param.as_str(), Pinned::one_of(atk));
+            }
+        }
         for rule in RULES.gathered.iter().filter(|rule| rule.of == self.key) {
             let (levels, sure) = self.gathered(rule, strike.t).unwrap_or_default();
             for (param, number) in &rule.params {
@@ -724,6 +758,25 @@ impl<'a> Member<'a> {
             }
         }
         pinned
+    }
+
+    /// A hit that takes a part of the Bond of Life counts with what was there before, and the file
+    /// can have the loss up to 16 ms too soon.
+    fn bond(&self, rule: &Bond, t: i64) -> Option<Vec<f64>> {
+        let hp = self.scene.stat("@hp", self.name, t)?;
+        let number = |name: &Option<String>| {
+            let token = name.clone().map(Token::Name);
+            token.map(|token| self.number(&token))
+        };
+        let each = number(&rule.each).map_or(Some(1.0), |each| each.map(|each| each * 100.0))?;
+        let most = number(&rule.most).unwrap_or(Some(f64::INFINITY))?;
+        let levels = self.scene.bonds(self.name);
+        let before = levels.clone().filter(|(at, _)| *at < t - 16).last();
+        let near = levels.filter(|(at, _)| (t - 16..=t).contains(at));
+        let all = before.into_iter().chain(near);
+        let mut all: Vec<_> = all.map(|(_, bond)| (bond / hp * each).min(most)).collect();
+        all.dedup();
+        (!all.is_empty()).then_some(all)
     }
 
     /// How many stacks a hit can have, give or take one: the game does not tell when it counts.

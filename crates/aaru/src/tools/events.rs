@@ -593,7 +593,7 @@ pub(super) fn wished(pull: &wishes::Pull, names: &Names) -> Option<Value> {
         Banner::Beginner => "beginner",
     };
     let luck = pull.luck.map(|luck| match luck {
-        Luck::Won => "won",
+        Luck::Won | Luck::Radiance => "won",
         Luck::Lost => "lost",
         Luck::Guaranteed => "guaranteed",
     });

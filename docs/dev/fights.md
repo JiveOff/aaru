@@ -264,6 +264,12 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Mavuika and Skirk have a resource of their own (property 1007, maximum 77), the only
   two in the data of 7.3. Both read right in real fights: Mavuika on 2026-12-29 in two
   Stygians, 0 to 200, then 0 on her burst (268 of 268 changes add up, everyone at 0).
+- Bond of Life is property 2004, in HP, in `Fight.bonds`, exported as `bond`. 2005 is the
+  part just paid, back to 0 at once. Read on 2027-01-01 in two fights of one Arlecchino, 83
+  changes: `amount` is the exact difference. `[stats]` never has it. Not seen with Clorinde.
+  Her normal attacks take 7.5% of it: 70 of 73 losses come 0 to 63 ms after their hit, 3
+  come 15 or 16 ms before. The times are left as told.
+  Kept apart from `vitals` so that an older version still opens the fight.
 - On leaving a stage, the usual team is back before the fight is over: `Fight::fielded`
   keeps its HP, energy and swaps out.
 - Who heals is in `[heal]`, one of the combat actions, kept in `Fight::heals`: the character,
@@ -429,6 +435,11 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Some counts can be found from the hits of the file (`[[stacked]]`): Eula's sword from her hits
   since the burst, Shenhe's fourth constellation from the hits that her quills raised since her
   last skill. One more or one less is tried too: a hit on two enemies may count once.
+- The Bond of Life (`[[bond]]`, files after 0.1.6): a hit counts with the amount before its own loss.
+  Arlecchino's attacks are worked out from it, not from the amount that the file gives for her
+  effect, and it tells whether she is in her Masque. Her ATK in it is the one of the last change of
+  the Bond, or a later one: both are tried. 97 hits of two fights, all found. Clorinde's fourth
+  constellation is only read from the data: no fight has it yet.
 - `[[lent]]`: what a teammate gives to a reaction of the whole team while something of theirs is
   there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
 - `own` has what the effects of a character raise in some of their own attacks only: by the game's

@@ -57,6 +57,7 @@ pub(crate) enum What {
     Hp(Level),
     Energy(Level),
     SpecialEnergy(Level),
+    Bond(Level),
     Buff(Buff),
     Press {
         by: String,

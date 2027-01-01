@@ -26,6 +26,7 @@ pub(super) fn buffs(
         })
         .collect();
     extend_last(&mut all);
+    all.retain(|(_, buff)| !is_from_bond(file, buff));
     let mut more = Vec::new();
     let elements = file.team.iter().map(|member| element_of(member, tables));
     let elements: HashSet<_> = elements.collect();
@@ -125,6 +126,20 @@ fn by_refinement(stats: &mut [Change], rule: &Given, sheet: &Sheet) {
             None => change.value = value,
         }
     }
+}
+
+/// What is worked out from the Bond of Life instead.
+fn is_from_bond(file: &File, buff: &Buff) -> bool {
+    let mut rules = RULES
+        .bond
+        .iter()
+        .filter_map(|rule| rule.instead_of.as_ref());
+    rules.any(|ability| ability.is(&buff.ability))
+        && buff.stats.iter().all(|change| change.stat == "flat_damage")
+        && file
+            .events
+            .iter()
+            .any(|event| matches!(&event.what, What::Bond(_)))
 }
 
 /// Some files end the last hit of a buff too soon.

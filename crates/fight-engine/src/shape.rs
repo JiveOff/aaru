@@ -14,9 +14,10 @@ pub fn check(file: &File) -> Check {
     for (index, event) in file.events.iter().enumerate() {
         let (from, to) = match &event.what {
             What::Hit(blow) | What::Absorbed(blow) => (blow.from.as_deref(), blow.to.as_str()),
-            What::Hp(level) | What::Energy(level) | What::SpecialEnergy(level) => {
-                (None, level.of.as_str())
-            }
+            What::Hp(level)
+            | What::Energy(level)
+            | What::SpecialEnergy(level)
+            | What::Bond(level) => (None, level.of.as_str()),
             What::Buff(buff) => (buff.from.as_deref(), buff.to.as_str()),
             What::Press { by, .. } | What::Move { by, .. } => (None, by.as_str()),
             What::Swap { to } => (None, to.as_str()),

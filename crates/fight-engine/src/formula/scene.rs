@@ -825,6 +825,17 @@ impl<'a> Scene<'a> {
         effects.any(|effect| effect.attacks.iter().any(|attack| attack.direct.is_some()))
     }
 
+    /// How much Bond of Life a character has, each time it changes.
+    pub fn bonds(&self, name: &str) -> impl Iterator<Item = (i64, f64)> + Clone {
+        self.file
+            .events
+            .iter()
+            .filter_map(move |event| match &event.what {
+                What::Bond(level) if level.of == name => Some((event.t, level.value)),
+                _ => None,
+            })
+    }
+
     /// Hits added to a buff that goes on: the file then tells all those since its start.
     fn first_given(&self, mut at: i64, buff: &Buff, mut hits: usize) -> i64 {
         for (earlier, other) in self.buffs.iter().rev() {

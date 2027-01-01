@@ -45,6 +45,20 @@ replaced = [
 ability = "Relic_HealToDamageExtra"
 lasts = 10000
 
+[[bond]]
+of = "Arlecchino"
+param = "Cur_HPDebts_Ratio"
+atk = "Arlecchino_FireAttack_CurAtk"
+state = [0.3, "_Plus"]
+instead_of = "Avatar_Arlecchino_HealToHpDebts"
+
+[[bond]]
+of = "Clorinde"
+constellation = 4
+param = "Clorinde_Constellation_4_final_ratio"
+each = "c4%1"
+most = "c4%2"
+
 [[spared]]
 abilities = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
 constellation = 6
