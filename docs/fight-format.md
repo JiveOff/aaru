@@ -263,6 +263,15 @@ This is what tells a walk cancel (`W`) from a string played without one: `run` b
 such a moment. The game does not say whether it was meant. A file without any `motion` may
 come from a writer that does not record them: nothing can be said of its walk cancels.
 
+### `fps`, `ping`: the player's game and connection
+
+`value`: frames per second, or milliseconds to the server and back. It holds until the next
+event of the same type. Both are what the game tells, `fps` every 5 s and `ping` every second,
+so a short drop can be missed. A file without any may come from a writer that does not record
+them, or from a fight with other players for `ping`.
+
+Some effects depend on them: with a high ping, Echoes of an Offering triggers less reliably.
+
 ## Computing DPS
 
 Two tools should find the same number. Add up the `damage` of hits whose `to` is an

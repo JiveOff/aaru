@@ -89,6 +89,14 @@ pub(super) enum Event {
     Swap {
         to: String,
     },
+    /// Frames per second of the player's game.
+    Fps {
+        value: f64,
+    },
+    /// In milliseconds.
+    Ping {
+        value: f64,
+    },
     Hp(Level),
     Energy(Level),
     #[serde(rename = "special_energy")]

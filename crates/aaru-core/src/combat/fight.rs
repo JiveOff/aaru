@@ -16,7 +16,7 @@ pub use self::motion::{Count, Distance, Gait, Motion, Stop, Timer};
 use self::tally::shares;
 pub use self::tally::{Share, Tally};
 pub use self::vital::{Cause, Gauge, Special, Vital};
-use super::OPENING_MS;
+use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
 use crate::combat::buffs::Buff;
 use crate::combat::endgame::Endgame;
@@ -121,6 +121,11 @@ pub struct Fight {
     /// Start and end of each pause of the game, when it is sure that it stopped. The other
     /// times still count them: see `played`.
     pub pauses: Vec<(i64, i64)>,
+    /// Frames per second that the game told, each time they change. Empty for the fights
+    /// saved before this was kept.
+    pub fps: Vec<(i64, u32)>,
+    /// Ping in milliseconds, likewise. Not known with other players.
+    pub pings: Vec<(i64, u32)>,
 }
 
 impl Fight {
@@ -182,6 +187,8 @@ impl Fight {
             gear: self.gear.clone(),
             timer: None,
             pauses: self.pauses.clone(),
+            fps: client::split(&mut self.fps, at),
+            pings: client::split(&mut self.pings, at),
         };
         next.pauses.retain(|(_, end)| *end > at);
         self.pauses.retain(|(start, _)| *start < at);

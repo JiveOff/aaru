@@ -3134,6 +3134,56 @@ fn tells_who_heals() {
 }
 
 #[test]
+fn keeps_the_fps_and_the_ping() {
+    let mut combat = combat();
+    let fps = |combat: &mut Combat, at, value| {
+        combat.command(at, p().heartbeat.command, &int(p().heartbeat.fps, value));
+    };
+    // Each entry also has a UID, which must stay out.
+    let ping = |combat: &mut Combat, at, values: &[u64]| {
+        let entry = |v: &u64| {
+            group(
+                p().pings.player,
+                &[int(12, 700_000_001), int(p().pings.ping, *v)],
+            )
+        };
+        let list: Vec<_> = values.iter().map(entry).collect();
+        combat.command(at, p().pings.command, &list.concat());
+    };
+    fps(&mut combat, 1000, 60);
+    ping(&mut combat, 4000, &[14]);
+    hit_another(&mut combat, 5000, ODETTE);
+    fps(&mut combat, 6000, 60);
+    // Nothing tells who is who.
+    ping(&mut combat, 6500, &[90, 200]);
+    ping(&mut combat, 7000, &[34]);
+    fps(&mut combat, 11_000, 30);
+    hit_another(&mut combat, 13_000, ODETTE);
+    let fight = &combat.fights[0];
+    assert_eq!(fight.fps, [(5000, 60), (11_000, 30)]);
+    assert_eq!(fight.pings, [(5000, 14), (7000, 34)]);
+    // 6 s at 60 then 2 s at 30; 2 s at 14 then 6 s at 34.
+    assert_eq!((fight.mean_fps(), fight.mean_ping()), (Some(53), Some(29)));
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    assert!(
+        text.contains(r#"{"t":6000,"type":"fps","value":30.0}"#),
+        "{text}"
+    );
+    assert!(
+        text.contains(r#"{"t":2000,"type":"ping","value":34.0}"#),
+        "{text}"
+    );
+    assert!(!text.contains("700000001"));
+
+    // Too old for the next fight.
+    hit_another(&mut combat, 80_000, ODETTE);
+    let fight = combat.fights.back().unwrap();
+    assert_eq!((fight.mean_fps(), fight.mean_ping()), (None, None));
+}
+
+#[test]
 fn follows_what_is_left_of_each_element() {
     let mut combat = combat();
     let reports = p().reaction.command;

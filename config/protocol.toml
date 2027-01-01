@@ -145,6 +145,19 @@ end = 26297
 command = 830
 open = 9
 
+# Sent by the game every 5 s, fights included. `fps` is read from its values, no name confirms
+# it: 60 in 154 of 160 messages, down to 11 around loading screens. Never seen above 60.
+[heartbeat]
+command = 7921
+fps = 15
+
+# Received every second, in a batch or not: player = { UID (12), ping in milliseconds }, one
+# for each player around. Never log it whole.
+[pings]
+command = 9350
+player = 7
+ping = 5
+
 # Hit data: { result = { … } }.
 [hit]
 result = 10
