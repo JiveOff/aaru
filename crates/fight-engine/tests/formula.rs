@@ -242,15 +242,21 @@ fn a_hit_raised_by_a_little_stands_out() {
 
 #[test]
 fn a_hit_during_a_change_of_buffs_is_no_finding() {
-    let findings = |t| {
+    let findings = |t, stat| {
         let mut events = same_hits(10, 1);
-        events.push(buff(t, "c1", "atk", 10.0));
+        events.push(buff(t, "c1", stat, 10.0));
         let check = formula(&fight(events));
         assert_eq!(check.confirmed, 10);
+        assert_eq!(
+            check.reasons.contains_key(&Reason::Changing),
+            check.findings.is_empty()
+        );
         check.findings.len()
     };
-    assert_eq!(findings(1050), 0);
-    assert_eq!(findings(1200), 1);
+    assert_eq!(findings(1050, "atk"), 0);
+    assert_eq!(findings(1200, "atk"), 1);
+    // Nothing to do with a physical hit.
+    assert_eq!(findings(1050, "hydro_damage"), 1);
 }
 
 #[test]

@@ -266,9 +266,10 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     }
     let closest = known.into_iter().min_by(|a, b| gap(*a).total_cmp(&gap(*b)));
     let verdict = match closest {
-        Some(expected) if whole && !fits(&guesses, TOLERANCE) && !scene.is_changing(strike) => {
-            Verdict::Wrong(expected)
+        Some(_) if whole && !fits(&guesses, TOLERANCE) && scene.is_changing(strike) => {
+            Verdict::Unknown(Reason::Changing)
         }
+        Some(expected) if whole && !fits(&guesses, TOLERANCE) => Verdict::Wrong(expected),
         _ if !member.knows(place) => Verdict::Unknown(missing.unwrap_or(Reason::Attack)),
         // None of its stats could be worked out.
         _ if is_empty => Verdict::Unknown(missing.unwrap_or(Reason::Amount)),

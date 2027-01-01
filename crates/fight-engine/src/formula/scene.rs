@@ -22,6 +22,9 @@ const AT_ONCE: i64 = 100;
 const MOST_MAYBE: usize = 3;
 /// Around a hit, when nothing is sure enough for a finding.
 const UNSETTLED: i64 = 100;
+const ELEMENTS: [&str; 8] = [
+    "pyro", "hydro", "electro", "cryo", "anemo", "geo", "dendro", "physical",
+];
 /// The substats are rounded.
 const SAME_HEALTH: f64 = 0.002;
 /// Hits that must fit before a boost is supposed.
@@ -420,13 +423,18 @@ impl<'a> Scene<'a> {
         times
     }
 
-    /// Whether the effects on who deals a hit or takes it change around it: the file can tell one
-    /// a little before or after it counts, or leave out an amount in between.
+    /// Whether what raises a hit changes around it: the file can tell an effect a little before or
+    /// after it counts, or leave out an amount in between.
     pub fn is_changing(&self, strike: &Strike) -> bool {
-        let (from, to) = (strike.t - UNSETTLED, strike.t + UNSETTLED);
-        let names = [strike.blow.from.as_deref(), Some(strike.blow.to.as_str())];
-        let mut names = names.into_iter().flatten();
-        names.any(|name| !self.changes(name, from, to).is_empty())
+        let blow = strike.blow;
+        let near = (strike.t - UNSETTLED)..(strike.t + UNSETTLED);
+        self.buffs.iter().any(|(at, buff)| {
+            let concerned = buff.to == blow.to || Some(&buff.to) == blow.from.as_ref();
+            let changes = near.contains(at) || buff.until.is_some_and(|end| near.contains(&end));
+            let is_idle = |change: &Change| is_idle(&change.stat, blow);
+            let all_idle = !buff.stats.is_empty() && buff.stats.iter().all(is_idle);
+            concerned && changes && !all_idle
+        })
     }
 
     /// The latest amount of a stat that does not add up.
@@ -848,4 +856,17 @@ fn applies(
                 .reactions
                 .iter()
                 .any(|r| Some(r.as_str()) == reaction))
+}
+
+/// Whether a stat can't change the damage of a hit.
+fn is_idle(stat: &str, blow: &Blow) -> bool {
+    let of_element = ["_damage", "_resist"];
+    let element = of_element.iter().find_map(|end| stat.strip_suffix(end));
+    match stat {
+        "healing_received" | "attack_speed" | "crit_rate" => true,
+        "crit_damage" => blow.crit == Some(false),
+        _ => {
+            element.is_some_and(|of| ELEMENTS.contains(&of) && blow.element.as_deref() != Some(of))
+        }
+    }
 }

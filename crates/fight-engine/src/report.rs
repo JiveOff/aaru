@@ -63,6 +63,8 @@ pub enum Reason {
     Guess,
     /// It does not add up, but too little of the character's damage does for that to be telling.
     Mismatch,
+    /// It does not add up, but what raises it changes at that moment.
+    Changing,
 }
 
 #[derive(Debug, Serialize)]
