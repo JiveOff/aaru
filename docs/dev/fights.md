@@ -309,7 +309,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Buffs do not end before they start, and a constellation's needs that constellation in `build`.
 - `build`: levels, refinements and artifacts that can exist, down to the rolls of their
   substats at 4 and 5 stars.
-- Not done: the length of the buffs, and the damage of the characters without rules.
+- Not done: the length of the buffs.
 - Tried on 159 saved fights (2027-01-01): 137 consistent. Left: energy added twice when its
   reason came 1 to 16 ms after the new value (7), characters whose coming was not recorded
   (10), and losses of HP without a hit (4), 14 of them by one boss, 29121101.
@@ -324,16 +324,33 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 
 ### Working out the damage
 
-`src/formula/` does it from `build`, the buffs and the enemy, with the tables of
-`tools/build_damage.py`. Only Skirk has rules (`skirk.rs`): a character needs a module there
-and a line in `TALENTS`.
+`src/formula/` does it from `build`, the buffs and the enemy, with `data/damage.json`, made by
+`tools/build_damage.py` and `tools/formulas.py`. No character has code of its own.
 
-- (ATK x multiplier + flat damage) x (1 + damage bonuses) x (1 + CRIT DMG) x DEF x resistance.
+- The game's data has the formula of each attack, in reverse Polish notation, under the same
+  ability (name or hash) as the hit of the file, or under those of its `gadget`. Its parameters
+  come from the talents (`changes`). The attacks made by the animation, arrows of bows
+  included, are found by kind and step (`animated`).
+- Usual damage: (ATK x multiplier + flat damage) x (1 + damage bonuses) x (1 + CRIT DMG) x DEF x
+  resistance, where the formula can also use HP, DEF or Elemental Mastery. Stellar damage
+  dealt by itself: no DEF nor damage bonus, but the multiplier of the field, 6 x EM / (EM +
+  2000) and the reaction bonuses, the base that the team's passives add, and the final factor of
+  some constellations.
+- What the game sets during the fight (`values`) is not in the file: each value of its list is
+  tried. A hit that fits with one of them, or with the stats of up to 1.5 s before or of the last
+  skill or burst, within 0.1%, is `inferred`, apart from `confirmed`. With more than 16
+  different amounts, it is not checked: one would fit by chance.
+- `rules.toml` has what is in neither the data nor the file, with the same few shapes for
+  everyone: stats kept from the launch, allies counted, energy spent, bonuses of a set or after a
+  press. A new character normally needs nothing there.
+- Findings only come for the characters of `tried`, those compared with real fights: Skirk so
+  far. They need at least 10 right hits, nine in ten of the character's hits right, and as many
+  right as wrong for that ability. If not, a buff is missing from the file, as in older
+  fights, or the rules are wrong: the hits count as not checked. So a file with every hit raised
+  shows nothing confirmed, and no finding. The same goes with a teammate of `unread`, whose
+  buffs Aaru does not read in full.
 - A hit within 0.5% is confirmed. GOOD rounds the substats: 0.041% at most was seen, 0.3% is
-  the worst case, and the smallest buff forgotten while looking for the rules moved a hit by 1%.
-- The others are only findings if nine in ten of the character's hits are right. If not, a
-  buff is missing from the file, as in older fights, or the rules are wrong: they count as not
-  checked. So a file with every hit raised shows nothing confirmed, and no finding.
+  the worst case. An ability with more than 4 possible amounts needs 0.1%.
 - Skirk's blades and charged attacks keep the ATK and CRIT DMG of when they were launched;
   damage bonuses, CRIT DMG for an element, flat damage and resistances are those of the impact.
 - In Seven-Phase Flash, her normal attacks use the levels of her skill, which gets one more in
@@ -346,15 +363,17 @@ and a line in `TALENTS`.
 - Older files: without `action` on the hits, it is the last one started, by the `move` events;
   without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
   constellation, without an amount, is the 50% of its description.
-- Not worked out: reactions, less DEF on the enemy, buffs with `only`, and, without her second
-  constellation, the normal attacks after Havoc: Extinction.
-- Tried on the same 159 fights (2027-01-01): no finding, and the 382 hits of Skirk confirmed in
-  the 7 fights with all their buffs, against level 100 enemies. Changing one hit at a time by
-  1% was noticed 50 times out of 50. Changing more than one in ten silences this check, by the
-  rule above: only the enemy's HP tell then.
-- Then tried on a shared file of another Skirk, level 95, from Aaru 0.1.3: 48 hits out of 48. The
-  first try gave 47, and the last one showed the rule about ATK buffs; the 159 fights were not
-  run again with it.
+- Not worked out: Melt, Vaporize, Aggravate and Spread, less DEF on the enemy, buffs with `only`
+  or without an amount, the Traveler, and the sets and weapons whose bonus is never shown as an
+  effect (Golden Troupe).
+- Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48,
+  and changing one of them by 1% was noticed 32 times out of 32. Two fights with Anastasya,
+  Odette, Danica and Alyosha: 139 of Danica's 147 hits confirmed, 118 of Odette's 217, and few of
+  the others. Anastasya's own buffs have no amount in the file, and Alyosha's second passive is
+  not in it.
+- The code it replaces, written for Skirk alone, had confirmed her 382 hits in 7 of 159 saved
+  fights, without a finding in the others. They were not run again with this one, which
+  gives the same amounts for her burst at 50 to 90 points.
 
 ## Enemy resistances
 

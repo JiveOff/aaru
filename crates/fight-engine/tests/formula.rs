@@ -27,20 +27,85 @@ fn build() -> Value {
     })
 }
 
+const NORMAL: &str = "Avatar_SkirkNew_NormalAttack";
+const CHARGED: &str = "Avatar_SkirkNew_ExtraAttack";
+const BURST: &str = "Avatar_SkirkNew_ElementalBurst";
+
+fn hash(name: &str) -> String {
+    let hash = |hash: u32, byte| hash.wrapping_mul(131).wrapping_add(u32::from(byte));
+    name.bytes().fold(0, hash).to_string()
+}
+
+/// A parameter that is a number of one of her talents.
+fn param(talent: &str, number: usize) -> Value {
+    json!({ "changes": [["Skirk", talent, null, [format!("%{number}")]]] })
+}
+
+/// One attack of 100% of a parameter, by kind, step and element.
+fn attack(kind: &str, step: usize, element: &str, param: &str) -> Value {
+    let formula = json!([param, "@atk", "*"]);
+    json!({ "kind": kind, "step": step, "element": element, "formula": formula })
+}
+
 fn tables() -> Value {
-    let normal = [1.0, 2.0, 3.0, 0.0, 4.0, 5.0, 6.0, 7.0];
-    let skill = |times: f64| normal.map(|param| param * times);
+    let skill = |times: f64| [1.0, 2.0, 0.5].map(|param| param * times);
+    let crossing = "SkirkNew_PermanentSkill_2_NormalAttack_BonusRatio";
+    let points = "SkirkNew_ElementalBurst_Num_Sum";
+    let talents = json!({
+        "auto": { "levels": [[1.0, 2.0]] },
+        "skill": { "levels": [skill(10.0), skill(1.0)] },
+        "burst": { "levels": [[2.0, 4.0, 0.1, 0.2, 0.3, 0.4, 0.5]] },
+        "a2": { "levels": [[0.1, 0.2, 0.7]] },
+    });
+    let character = |element: &str, talents: Value| {
+        json!({
+            "element": element, "stats": { "base_atk": [100.0, "flat"] }, "ascensions": [{}],
+            "talents": talents, "raised": {},
+        })
+    };
+    let stance = json!(["s2", "s2", crossing, "*", "+", "@atk", "*"]);
+    let burst = |own: &str| json!([own, points, "per", "*", "+", "@atk", "*"]);
     json!({
         "curves": { "flat": [1.0] },
         "characters": {
-            "Skirk": { "element": "cryo", "attack": 100.0, "curve": "flat", "ascensions": [{}] },
-            "Furina": { "element": "hydro", "attack": 100.0, "curve": "flat", "ascensions": [{}] },
+            "Skirk": character("cryo", talents),
+            "Furina": character("hydro", json!({})),
         },
-        "talents": { "Skirk": {
-            "auto": [normal],
-            "skill": [skill(10.0), skill(1.0)],
-            "burst": [[2.0, 4.0, 0.1, 0.2, 0.3, 0.4, 0.5]],
-        } },
+        "abilities": {
+            hash(NORMAL): {
+                "attacks": [
+                    attack("normal", 1, "physical", "n1"),
+                    attack("normal", 2, "physical", "n2"),
+                    { "kind": "normal", "step": 2, "element": "cryo", "formula": stance },
+                ],
+                "params": {
+                    "n1": param("auto", 1), "n2": param("auto", 2), "s2": param("skill", 2),
+                    crossing: { "values": [
+                        [1, [0.0]], [1, ["one"]], [1, ["two"]], [1, ["three"]],
+                    ] },
+                },
+            },
+            "1": { "attacks": [], "params": {
+                "one": param("a2", 1), "two": param("a2", 2), "three": param("a2", 3),
+            } },
+            hash(CHARGED): {
+                "attacks": [attack("charged", 1, "cryo", "c")],
+                "params": { "c": param("skill", 3) },
+            },
+            hash(BURST): {
+                "attacks": [
+                    { "kind": "burst", "element": "cryo", "formula": burst("slash") },
+                    { "kind": "burst", "element": "cryo", "formula": burst("last") },
+                    // She does not have that constellation.
+                    { "kind": "burst", "element": "cryo", "formula": ["six", "@atk", "*"] },
+                ],
+                "params": {
+                    "slash": param("burst", 1), "last": param("burst", 2), "six": param("c6", 1),
+                    "per": param("burst", 3), points: { "values": [null] },
+                },
+            },
+        },
+        "gadgets": {},
         "weapons": { "Sword": {
             "stats": { "base_atk": [50.0, "flat"] },
             "ascensions": [{}],
@@ -83,13 +148,14 @@ fn normal(t: i64, element: &str, step: u8, crit: bool, damage: f64) -> Value {
     json!({
         "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": crit,
         "element": element, "origin": "attack", "action": "normal", "step": step,
+        "ability": NORMAL,
     })
 }
 
 fn burst(t: i64, damage: f64) -> Value {
     json!({
         "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
-        "element": "cryo", "origin": "burst",
+        "element": "cryo", "origin": "burst", "ability": BURST,
     })
 }
 
@@ -138,9 +204,14 @@ fn the_burst_grows_with_the_points_it_takes() {
     let mut events = vec![swap(-10, "c1"), spent];
     events.extend((1..=5).map(|slash| burst(slash * 100, 310.5)));
     events.push(burst(600, 517.5));
-    let check = formula(&fight(events));
+    let check = formula(&fight(events.clone()));
     assert!(check.findings.is_empty(), "{:?}", check.findings);
     assert_eq!((check.confirmed, check.unchecked), (6, 0));
+
+    events.extend((7..=12).map(|slash| burst(slash * 100, 310.5)));
+    events.push(burst(1300, 315.0));
+    let check = formula(&fight(events));
+    assert_eq!((check.confirmed, check.findings.len()), (12, 1));
 }
 
 fn same_hits(right: i64, wrong: i64) -> Vec<Value> {
@@ -191,7 +262,7 @@ fn goes_by_the_last_attack_when_the_hit_does_not_tell() {
     fields.remove("action");
     fields.remove("step");
     let check = formula(&fight(vec![untold.clone()]));
-    assert_eq!((check.confirmed, check.unchecked), (0, 1));
+    assert_eq!((check.confirmed, check.inferred), (0, 1));
 
     let started = json!({ "t": 0, "type": "move", "by": "c1", "action": "normal", "step": 2 });
     let check = formula(&fight(vec![started, untold]));
@@ -219,5 +290,94 @@ fn a_new_amount_replaces_the_one_before() {
         hit,
     ]));
     assert!(check.findings.is_empty(), "{:?}", check.findings);
+    assert_eq!((check.confirmed, check.unchecked), (1, 0));
+}
+
+#[test]
+fn a_charged_attack_keeps_the_atk_of_its_launch() {
+    let hit = |t, damage| {
+        json!({
+            "t": t, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
+            "element": "cryo", "origin": "attack", "action": "charged", "ability": CHARGED,
+        })
+    };
+    let started = json!({ "t": 0, "type": "move", "by": "c1", "action": "charged" });
+    let check = formula(&fight(vec![
+        started,
+        buff(100, "c1", "atk", 70.0),
+        buff(100, "c1", "damage", 1.0),
+        // 230 x 0.5 x 2 / 2 x 0.9, then (230 + 70): launched too long ago.
+        hit(200, 103.5),
+        hit(2000, 135.0),
+    ]));
+    assert!(check.findings.is_empty(), "{:?}", check.findings);
+    assert_eq!((check.confirmed, check.unchecked), (2, 0));
+}
+
+/// Ten hits confirmed, then those.
+fn after_ten(mut events: Vec<Value>) -> Vec<Value> {
+    let mut all = same_hits(10, 0);
+    all.append(&mut events);
+    all
+}
+
+#[test]
+fn a_burst_gives_a_bonus_that_the_file_may_not_date() {
+    let pressed = json!({
+        "t": 1000, "type": "press", "by": "c1", "action": "burst", "skill": 11147,
+    });
+    // 230 x 2 x (1 + 0.2) / 2 x 0.9, then with 0.25, which is none of the burst's.
+    let hits = [248.4, 258.75].map(|damage| normal(1100, "cryo", 2, false, damage));
+    let mut events = vec![pressed];
+    events.extend(hits);
+    let check = formula(&fight(after_ten(events.clone())));
+    assert!(check.findings.is_empty(), "{:?}", check.findings);
+    let counts = |check: &Check| (check.confirmed, check.inferred, check.unchecked);
+    assert_eq!(counts(&check), (10, 1, 1));
+
+    // The buff of her second constellation dates it: 0.2 without a blade.
+    let mut dated = buff(1050, "c1", "def", 0.0);
+    dated["ability"] = json!(BURST);
+    events.insert(1, dated);
+    let mut file = fight(after_ten(events));
+    file["build"]["characters"][0]["constellation"] = json!(2);
+    let check = formula(&file);
+    assert_eq!(counts(&check), (11, 0, 0));
+    assert_eq!(check.findings.len(), 1);
+}
+
+#[test]
+fn says_nothing_with_a_team_whose_buffs_are_not_all_told() {
+    let mut file = fight(same_hits(10, 1));
+    file["team"][1]["key"] = json!("Candace");
+    let check = formula(&file);
+    assert!(check.findings.is_empty());
+    assert_eq!((check.confirmed, check.unchecked), (10, 1));
+}
+
+#[test]
+fn stellar_damage_ignores_def() {
+    let mut tables = tables();
+    tables["characters"]["Danica"] = tables["characters"]["Skirk"].clone();
+    let mut blow = attack("skill", 0, "cryo", "star");
+    blow["direct"] = json!("stellar_conduct");
+    tables["abilities"]["2"] = json!({ "attacks": [blow], "params": { "star": { "start": 2.0 } } });
+    let build = build().to_string().replace("Skirk", "Danica");
+    let mut file = fight(vec![
+        buff(0, "c1", "em", 1000.0),
+        buff(0, "c1", "stellar_conduct_reaction", 0.5),
+        buff(0, "c1", "stellar_conduct_multiplier", 1.5),
+        json!({
+            // 230 x 2 x 1.5 x (1 + 2 + 0.5) x 0.9, and 230 x 0.00007 from Danica's passive.
+            "t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": 2208.49, "crit": false,
+            "element": "cryo", "origin": "skill", "ability_hash": 2,
+        }),
+    ]);
+    file["build"] = serde_json::from_str(&build).unwrap();
+    file["team"] = json!([{ "ref": "c1", "key": "Danica" }]);
+    let file = fight_engine::read(&file.to_string()).unwrap();
+    let tables = Tables::read(&tables.to_string()).unwrap();
+    let report = fight_engine::check_with(&file, &tables);
+    let check = report.topic(Topic::Formula).unwrap();
     assert_eq!((check.confirmed, check.unchecked), (1, 0));
 }

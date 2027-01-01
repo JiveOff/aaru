@@ -1,0 +1,218 @@
+//! The game's formulas. What the game sets during the fight is not in the file: a formula is
+//! then worked out with each of the values it can have.
+
+use std::collections::HashMap;
+
+use crate::tables::{Formula, Tables, Token};
+
+/// Above it, a hit would fit by chance.
+const MOST_WAYS: usize = 64;
+
+/// What is known when a hit is worked out.
+pub(super) struct Known<'a> {
+    pub tables: &'a Tables,
+    /// The numbers of each talent, at the level of the character.
+    pub talents: &'a HashMap<String, &'a [f64]>,
+    pub key: &'a str,
+    pub params: HashMap<&'a str, Pinned>,
+    /// By name, such as `@atk`.
+    pub stat: &'a dyn Fn(&str) -> Option<f64>,
+}
+
+/// A parameter told by `rules.toml`.
+#[derive(Clone, Copy)]
+pub(super) enum Pinned {
+    Value(f64),
+    /// Which of the values that the game gives it.
+    Nth(usize),
+}
+
+/// The values of a formula.
+#[derive(Debug, Default)]
+pub(super) struct Values {
+    pub all: Vec<f64>,
+    /// It cannot have another one.
+    pub sure: bool,
+}
+
+impl Values {
+    pub fn one(value: f64) -> Self {
+        Self {
+            all: vec![value],
+            sure: true,
+        }
+    }
+}
+
+/// The value taken by each parameter that can have many, and how many it has.
+#[derive(Default)]
+struct Way<'a> {
+    taken: Vec<((u64, &'a str), usize, usize)>,
+    /// Being worked out, as some refer to themselves.
+    open: Vec<(u64, &'a str)>,
+}
+
+impl Way<'_> {
+    /// `false` after the last one.
+    fn next(&mut self) -> bool {
+        while let Some((_, taken, count)) = self.taken.last_mut() {
+            *taken += 1;
+            if taken < count {
+                return true;
+            }
+            self.taken.pop();
+        }
+        false
+    }
+}
+
+impl<'a> Known<'a> {
+    /// Without 0: the hit happened.
+    pub fn values(&self, ability: u64, formula: &'a Formula) -> Values {
+        if formula.is_empty() {
+            return Values {
+                all: Vec::new(),
+                sure: true,
+            };
+        }
+        let mut way = Way::default();
+        let mut all: Vec<f64> = Vec::new();
+        let mut lost = false;
+        for _ in 0..MOST_WAYS {
+            way.open.clear();
+            match self.value(ability, formula, &mut way) {
+                Some(value) if value > 0.0 => {
+                    if !all.iter().any(|known| (known / value - 1.0).abs() < 1e-9) {
+                        all.push(value);
+                    }
+                }
+                Some(_) => {}
+                None => lost = true,
+            }
+            if !way.next() {
+                let sure = all.len() <= 1 && !lost;
+                return Values { all, sure };
+            }
+        }
+        Values::default()
+    }
+
+    fn value(&self, ability: u64, formula: &'a Formula, way: &mut Way<'a>) -> Option<f64> {
+        let mut stack = Vec::new();
+        for token in formula {
+            let value = match token {
+                Token::Number(number) => *number,
+                Token::Name(name) => match operation(name) {
+                    Some(operation) => {
+                        let (second, first) = (stack.pop()?, stack.pop()?);
+                        operation(first, second)
+                    }
+                    None if name.starts_with('@') => (self.stat)(name)?,
+                    None => self.param(ability, name, way)?,
+                },
+            };
+            stack.push(value);
+        }
+        stack.pop().filter(|_| stack.is_empty())
+    }
+
+    fn param(&self, ability: u64, name: &'a str, way: &mut Way<'a>) -> Option<f64> {
+        let pinned = self.params.get(name);
+        if let Some(Pinned::Value(value)) = pinned {
+            return Some(*value);
+        }
+        let param = self.tables.abilities.get(&ability)?.params.get(name)?;
+        if let Some(Pinned::Nth(index)) = pinned {
+            let (there, formula) = param.values.get(*index)?.as_ref()?;
+            return self.value(*there, formula, way);
+        }
+        let own = if param.start.is_none() && param.changes.is_empty() {
+            None
+        } else {
+            Some(self.changed(param)?)
+        };
+        // A stat that the game keeps aside.
+        let stat = param.values.iter().flatten().find(|(_, formula)| {
+            matches!(formula.as_slice(), [Token::Name(name)] if name.starts_with('@'))
+        });
+        if let Some((there, formula)) = stat {
+            return self.value(*there, formula, way);
+        }
+        let here = (ability, name);
+        let index = match (param.values.len(), own) {
+            (0, own) => return own,
+            (1, None) => 1,
+            (count, _) => match way.taken.iter().find(|(known, ..)| *known == here) {
+                Some((_, taken, _)) => *taken,
+                None => {
+                    way.taken.push((here, 0, count + 1));
+                    0
+                }
+            },
+        };
+        let Some(index) = index.checked_sub(1) else {
+            return Some(own.unwrap_or_default());
+        };
+        if way.open.contains(&here) {
+            return None;
+        }
+        way.open.push(here);
+        let (there, formula) = param.values.get(index)?.as_ref()?;
+        let value = self.value(*there, formula, way);
+        way.open.pop();
+        value
+    }
+
+    /// What the talents of the character make of a parameter.
+    fn changed(&self, param: &'a crate::tables::Param) -> Option<f64> {
+        let mut value = param.start.unwrap_or_default();
+        for (key, talent, ratio, delta) in &param.changes {
+            let numbers = self.talents.get(talent).filter(|_| key == self.key);
+            if let Some(numbers) = numbers {
+                let of = |formula: &Option<Formula>| match formula {
+                    Some(formula) => numbered(formula, numbers),
+                    None => Some(0.0),
+                };
+                value = value * (1.0 + of(ratio)?) + of(delta)?;
+            }
+        }
+        Some(value)
+    }
+}
+
+/// A formula with only the numbers of a talent.
+fn numbered(formula: &Formula, numbers: &[f64]) -> Option<f64> {
+    let mut stack = Vec::new();
+    for token in formula {
+        let value = match token {
+            Token::Number(number) => *number,
+            Token::Name(name) => match operation(name) {
+                Some(operation) => {
+                    let (second, first) = (stack.pop()?, stack.pop()?);
+                    operation(first, second)
+                }
+                None => number(name.strip_prefix('%')?, numbers)?,
+            },
+        };
+        stack.push(value);
+    }
+    stack.pop().filter(|_| stack.is_empty())
+}
+
+/// From 1. The table has no zeros at the end.
+pub(super) fn number(index: &str, numbers: &[f64]) -> Option<f64> {
+    let index = index.parse::<usize>().ok()?.checked_sub(1)?;
+    Some(numbers.get(index).copied().unwrap_or_default())
+}
+
+fn operation(name: &str) -> Option<fn(f64, f64) -> f64> {
+    Some(match name {
+        "+" => |a, b| a + b,
+        "-" => |a, b| a - b,
+        "*" => |a, b| a * b,
+        "/" => |a, b| a / b,
+        "max" => f64::max,
+        "min" => f64::min,
+        _ => return None,
+    })
+}

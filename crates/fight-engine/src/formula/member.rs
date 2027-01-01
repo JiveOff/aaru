@@ -1,0 +1,467 @@
+//! What the rules and the talents say of one character of the team, and of its hits.
+
+use std::collections::{HashMap, HashSet};
+
+use super::expression::{Known, Pinned, Values, number};
+use super::rules::{Bonus, Counted, Launched, RULES, Started};
+use super::scene::{Scene, Strike};
+use crate::file::{Blow, Member as Name, What};
+use crate::tables::{Attack, Character, Tables, Token};
+
+/// How long a hit can come after the stats it was made with.
+const KEPT: i64 = 1500;
+/// The burst takes the special energy a while before its first hit.
+const SPENT: i64 = 4000;
+/// Between the hits of one burst.
+const BURST_GAP: i64 = 1500;
+const DIRECT: [&str; 5] = [
+    "lunar_bloom",
+    "lunar_charged",
+    "lunar_crystallize",
+    "stellar_conduct",
+    "stellar_swirl",
+];
+
+pub(super) struct Member<'a> {
+    scene: &'a Scene<'a>,
+    tables: &'a Tables,
+    pub key: &'a str,
+    name: &'a str,
+    kind: &'a Character,
+    constellation: u32,
+    talents: HashMap<String, &'a [f64]>,
+    bonuses: Vec<&'a Bonus>,
+}
+
+/// One way to work out a hit.
+pub(super) struct Recipe<'a> {
+    pub attack: &'a Attack,
+    /// Before any bonus.
+    pub base: f64,
+    /// Added to the other damage bonuses.
+    pub bonus: f64,
+    pub crit_damage: f64,
+    /// When the stats were read.
+    pub at: i64,
+    /// Nothing in it is a guess.
+    pub sure: bool,
+}
+
+impl<'a> Member<'a> {
+    pub fn new(scene: &'a Scene<'a>, tables: &'a Tables, member: &'a Name) -> Option<Self> {
+        let key = member.key.as_deref()?;
+        let sheet = scene.sheet(&member.name)?;
+        let kind = tables.characters.get(key)?;
+        let character = sheet.character;
+        let constellation = character.constellation;
+        let element = |m: &Name| {
+            let kind = tables.characters.get(m.key.as_deref()?)?;
+            kind.element.as_deref()
+        };
+        let team: Vec<_> = scene.file.team.iter().map(element).collect();
+        let level = |talent: &str| {
+            let own = match talent {
+                "auto" => character.talent.auto,
+                "skill" => character.talent.skill,
+                "burst" => character.talent.burst,
+                _ => return 1,
+            };
+            let raised = |(needed, raised): &(&u32, &String)| {
+                **needed <= constellation && raised.as_str() == talent
+            };
+            let together = RULES.raised.iter().filter(|rule| {
+                rule.of == key
+                    && rule.talent == talent
+                    && rule.team.iter().all(|e| team.contains(&Some(e)))
+                    && team
+                        .iter()
+                        .all(|e| e.is_some_and(|e| rule.team.iter().any(|known| known == e)))
+            });
+            own + 3 * kind.raised.iter().filter(raised).count() as u32
+                + together.map(|rule| rule.by).sum::<u32>()
+        };
+        let open = kind.talents.iter().filter(|(_, talent)| {
+            talent.constellation <= constellation && talent.ascension <= character.ascension
+        });
+        let talents = open.map(|(name, talent)| {
+            let index = (level(name) as usize).checked_sub(1)?;
+            Some((name.clone(), talent.levels.get(index)?.as_slice()))
+        });
+        let worn = |bonus: &&Bonus| {
+            let set = bonus.set.as_ref();
+            bonus.of == key && set.is_none_or(|set| sheet.wears(set, 4))
+        };
+        Some(Self {
+            scene,
+            tables,
+            key,
+            name: &member.name,
+            kind,
+            constellation,
+            talents: talents.collect::<Option<_>>()?,
+            bonuses: RULES.bonus.iter().filter(worn).collect(),
+        })
+    }
+
+    pub fn owns(&self, blow: &Blow) -> bool {
+        blow.from.as_deref() == Some(self.name)
+    }
+
+    pub fn is_tried(&self) -> bool {
+        RULES.tried.iter().any(|key| key == self.key)
+    }
+
+    /// The attacks that a hit can be, with the ability of their parameters. `false` if the
+    /// tables lack some.
+    fn attacks(&self, strike: &Strike) -> (Vec<(u64, &'a Attack)>, bool) {
+        let blow = strike.blow;
+        let told = blow.ability.hash();
+        let made = blow.gadget.and_then(|made| self.tables.gadgets.get(&made));
+        let mut whole = true;
+        let mut found = Vec::new();
+        for hash in told.into_iter().chain(made.into_iter().flatten().copied()) {
+            if let Some(effect) = self.tables.abilities.get(&hash) {
+                whole &= !effect.left;
+                found.extend(effect.attacks.iter().map(|attack| (hash, attack)));
+            }
+        }
+        if found.is_empty() && whole {
+            let animated = self.kind.animated.iter();
+            found.extend(animated.filter_map(|attack| Some((attack.ability?, attack))));
+        }
+        found.retain(|(_, attack)| {
+            strike.action.is_none_or(|action| {
+                attack.kind.as_deref() == Some(action)
+                    && (attack.step.is_none()
+                        || strike.step.is_none()
+                        || attack.step == strike.step)
+            })
+        });
+        let same = |attack: &Attack| attack.element == blow.element;
+        if found.iter().any(|(_, attack)| same(attack)) {
+            found.retain(|(_, attack)| same(attack));
+        } else {
+            // Infused.
+            found.retain(|(_, attack)| {
+                attack.element.as_deref().is_none_or(|e| e == "physical")
+                    && matches!(
+                        attack.kind.as_deref(),
+                        Some("normal" | "charged" | "plunge")
+                    )
+            });
+        }
+        (found, whole)
+    }
+
+    /// Every way to work out a hit, the surest first. `false` if there can be others.
+    pub fn recipes(&self, place: usize) -> (Vec<Recipe<'a>>, bool) {
+        let Some(strike) = self.scene.strikes.get(place) else {
+            return (Vec::new(), false);
+        };
+        let (attacks, mut whole) = self.attacks(strike);
+        let steps = attacks.iter().map(|(_, attack)| attack.step);
+        // Any attack of the character would do.
+        let untold = strike.action.is_none() && steps.collect::<HashSet<_>>().len() > 1;
+        let launched = RULES.launched.iter().filter(|rule| {
+            rule.of == self.key && rule.abilities.iter().any(|a| a.is(&strike.blow.ability))
+        });
+        let launched = launched
+            .map(|rule| self.launch(rule, strike.t).unwrap_or(strike.t))
+            .next();
+        let mut moments = vec![launched.unwrap_or(strike.t)];
+        if launched.is_none() {
+            moments.extend(self.scene.changes(self.name, strike.t - KEPT, strike.t));
+            moments.extend(self.pressed(strike.t));
+        }
+        let mut found = Vec::new();
+        for (index, at) in moments.into_iter().enumerate() {
+            for (ability, attack) in &attacks {
+                let known = self.known(place, strike, at);
+                let bases = known(*ability, &attack.formula);
+                let mut crit = known(*ability, &attack.crit_damage);
+                if crit.all.is_empty() {
+                    crit.all.push(0.0);
+                }
+                let kind = strike.action.or(attack.kind.as_deref());
+                let bonus = match attack.direct {
+                    Some(_) => Values::one(0.0),
+                    None => self.bonus(place, strike, kind),
+                };
+                let sure = bases.sure && crit.sure && bonus.sure;
+                // For an attack that the character does not have: nothing, for sure.
+                whole &= bases.sure || !bases.all.is_empty();
+                for &base in &bases.all {
+                    for &crit_damage in &crit.all {
+                        for &bonus in &bonus.all {
+                            found.push(Recipe {
+                                attack,
+                                base,
+                                bonus,
+                                crit_damage,
+                                at,
+                                sure: index == 0 && sure && !untold,
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        found.sort_by_key(|recipe| !recipe.sure);
+        (found, whole)
+    }
+
+    /// Works out formulas with the stats of a moment.
+    fn known(
+        &self,
+        place: usize,
+        strike: &Strike,
+        at: i64,
+    ) -> impl Fn(u64, &'a Vec<Token>) -> Values {
+        let params = self.pinned(place, strike);
+        move |ability, formula| {
+            let known = Known {
+                tables: self.tables,
+                talents: &self.talents,
+                key: self.key,
+                params: params.clone(),
+                stat: &|stat| self.scene.stat(stat, self.name, at),
+            };
+            known.values(ability, formula)
+        }
+    }
+
+    fn pinned(&self, place: usize, strike: &Strike) -> HashMap<&'a str, Pinned> {
+        let mut pinned = HashMap::new();
+        for rule in &RULES.allies {
+            let others = self.since(place, strike.t - rule.within).filter(|strike| {
+                let element = strike.blow.element.as_ref();
+                !self.owns(strike.blow)
+                    && element.is_some_and(|element| rule.elements.contains(element))
+            });
+            let names: HashSet<_> = others.map(|s| &s.blow.from).collect();
+            for param in &rule.params {
+                pinned.insert(param.as_str(), Pinned::Nth(names.len().min(3)));
+            }
+        }
+        for rule in &RULES.spent {
+            let most = rule.most.iter().filter(|(needed, _)| {
+                needed
+                    .parse::<u32>()
+                    .is_ok_and(|needed| needed <= self.constellation)
+            });
+            let most = most.map(|(_, most)| *most).fold(0.0, f64::max);
+            if let Some(spent) = self.spent(place, strike.t) {
+                let points = (spent - rule.over).clamp(0.0, most);
+                pinned.insert(rule.param.as_str(), Pinned::Value(points));
+            }
+        }
+        pinned
+    }
+
+    /// The special energy that the burst of a hit took.
+    fn spent(&self, place: usize, t: i64) -> Option<f64> {
+        let mut first = t;
+        let earlier = self.scene.strikes.iter().take(place).rev();
+        for earlier in earlier.filter(|s| self.owns(s.blow) && s.kind() == Some("burst")) {
+            if first - earlier.t > BURST_GAP {
+                break;
+            }
+            first = earlier.t;
+        }
+        let events = self.scene.file.events.iter().rev();
+        let mut around = events.filter(|e| (first - SPENT..=first + 300).contains(&e.t));
+        around.find_map(|event| match &event.what {
+            What::SpecialEnergy(level) if level.of == self.name => {
+                level.change.filter(|change| *change < 0.0).map(f64::abs)
+            }
+            _ => None,
+        })
+    }
+
+    /// Its last skill and burst.
+    fn pressed(&self, t: i64) -> Vec<i64> {
+        let last = |wanted: &str| {
+            let events = self.scene.file.events.iter().rev();
+            let mut before = events.skip_while(|event| event.t > t);
+            before.find_map(|event| match &event.what {
+                What::Press { by, action, .. } if by == self.name && action == wanted => {
+                    Some(event.t + 1)
+                }
+                _ => None,
+            })
+        };
+        ["skill", "burst"].into_iter().filter_map(last).collect()
+    }
+
+    /// When the stats of a hit were read, for those that keep them.
+    fn launch(&self, rule: &Launched, t: i64) -> Option<i64> {
+        let events = self.scene.file.events.iter().rev();
+        let mut recent = events
+            .skip_while(|event| event.t > t)
+            .take_while(|event| t - event.t <= rule.within);
+        recent.find_map(|event| {
+            let (pressed, action) = match &event.what {
+                What::Move { by, action, .. } if by == self.name => (false, action),
+                What::Press { by, action, .. } if by == self.name => (true, action),
+                _ => return None,
+            };
+            if !rule.after.contains(action) {
+                return None;
+            }
+            let lands = |strike: &&Strike| {
+                strike.t >= event.t && self.owns(strike.blow) && strike.action == Some(action)
+            };
+            let landed = self.scene.strikes.iter().find(lands);
+            Some(match landed.filter(|_| rule.landed && !pressed) {
+                Some(strike) => strike.t,
+                None => event.t + i64::from(pressed || rule.landed),
+            })
+        })
+    }
+
+    /// What the rules add to the damage bonuses.
+    fn bonus(&self, place: usize, strike: &Strike, kind: Option<&str>) -> Values {
+        let mut values = Values::one(0.0);
+        for rule in &self.bonuses {
+            let element = rule.element.as_deref();
+            if kind != Some(&rule.kind)
+                || element.is_some_and(|element| strike.blow.element.as_deref() != Some(element))
+                || rule.stopped_by.as_deref().is_some_and(|kind| {
+                    self.since(place, strike.t - rule.stopped_for)
+                        .any(|s| self.owns(s.blow) && s.kind() == Some(kind))
+                })
+            {
+                continue;
+            }
+            let more: Option<Vec<f64>> = rule.values.iter().map(|v| self.number(v)).collect();
+            let Some(mut more) = more else {
+                continue;
+            };
+            if let Some(started) = &rule.started {
+                match self.started(rule, started, place, strike) {
+                    Start::No => continue,
+                    Start::Maybe => more.insert(0, 0.0),
+                    Start::At(at) => {
+                        let counted = rule.counted.as_ref();
+                        let index = counted.map_or(0, |counted| self.count(counted, at));
+                        more = vec![more[index.min(more.len() - 1)]];
+                    }
+                }
+            }
+            values.sure &= more.len() == 1;
+            let sums = values
+                .all
+                .iter()
+                .flat_map(|sum| more.iter().map(move |v| sum + v));
+            values.all = sums.collect();
+        }
+        values
+    }
+
+    fn number(&self, token: &Token) -> Option<f64> {
+        match token {
+            Token::Number(number) => Some(*number),
+            Token::Name(name) => {
+                let (talent, index) = name.split_once('%')?;
+                number(index, self.talents.get(talent)?)
+            }
+        }
+    }
+
+    fn count(&self, counted: &Counted, at: i64) -> usize {
+        let hits = self.scene.strikes.iter().filter(|strike| {
+            self.owns(strike.blow)
+                && (strike.t - at).abs() <= counted.around
+                && counted.abilities.iter().any(|a| a.is(&strike.blow.ability))
+        });
+        hits.count()
+    }
+
+    fn started(&self, rule: &Bonus, started: &Started, place: usize, strike: &Strike) -> Start {
+        let mut pressed = false;
+        let mut given = None;
+        for event in &self.scene.file.events {
+            match &event.what {
+                What::Buff(buff)
+                    if buff.to == self.name
+                        && started.buff.is(&buff.ability)
+                        && event.t < strike.t
+                        && buff.until.is_none_or(|until| strike.t <= until) =>
+                {
+                    given = Some(event.t);
+                }
+                What::Press { by, skill, .. } if by == self.name => {
+                    pressed |= *skill == Some(started.skill)
+                        && (0..started.lasts).contains(&(strike.t - event.t));
+                }
+                _ => {}
+            }
+        }
+        let Some(at) = given else {
+            let told = self.constellation >= started.constellation;
+            return if told || !pressed {
+                Start::No
+            } else {
+                Start::Maybe
+            };
+        };
+        let raised = self.since(place, at).filter(|earlier| {
+            self.owns(earlier.blow)
+                && earlier.kind() == Some(rule.kind.as_str())
+                && (rule.element.is_none() || earlier.blow.element == rule.element)
+        });
+        if raised.count() >= started.hits {
+            Start::No
+        } else {
+            Start::At(at)
+        }
+    }
+
+    /// The hits before this one, back to a time.
+    fn since(&self, place: usize, from: i64) -> impl Iterator<Item = &Strike<'a>> {
+        let before = self.scene.strikes.iter().take(place).rev();
+        before.take_while(move |strike| strike.t >= from)
+    }
+
+    /// What the team multiplies the damage of a reaction dealt by itself by, or nothing if it
+    /// is not known.
+    pub fn team_factor(&self, reaction: &str, t: i64) -> Option<f64> {
+        if !DIRECT.contains(&reaction) {
+            return None;
+        }
+        let raises = |reactions: &[String]| reactions.iter().any(|known| known == reaction);
+        let mut base = 1.0;
+        let mut factor = 1.0;
+        for member in &self.scene.file.team {
+            let sheet = self.scene.sheet(&member.name)?;
+            let key = sheet.character.key.as_str();
+            for rule in RULES.base.iter().filter(|rule| raises(&rule.reactions)) {
+                if rule.of.iter().any(|of| of == key) {
+                    let least = self.scene.stat_at_least(&rule.stat, &member.name, t)?;
+                    base += if least * rule.share >= rule.most {
+                        rule.most
+                    } else {
+                        self.scene.stat(&rule.stat, &member.name, t)? * rule.share
+                    };
+                }
+            }
+            for rule in RULES
+                .elevation
+                .iter()
+                .filter(|rule| raises(&rule.reactions))
+            {
+                if rule.of == key && sheet.character.constellation >= rule.constellation {
+                    factor *= rule.factor;
+                }
+            }
+        }
+        Some(base * factor)
+    }
+}
+
+enum Start {
+    No,
+    /// The file does not tell when.
+    Maybe,
+    At(i64),
+}

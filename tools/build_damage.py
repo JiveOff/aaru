@@ -3,14 +3,16 @@
 
     python3 tools/build_damage.py [commit]
 
-Base stats of the characters and weapons, what gear always gives, and the talents of the
-characters whose hits are worked out. Same source as build_zones.py. The keys are those of the
-GOOD format, as in crates/aaru-core/src/export/good.rs.
+Base stats of the characters and weapons, what gear always gives, the talents, and the
+formula of each attack. Same source as build_zones.py. The keys are those of the GOOD format,
+as in crates/aaru-core/src/export/good.rs.
 """
 
 import json
 import sys
 
+import build_buffs as buffs
+from formulas import FOLDERS, Formulas, name_hash, names
 from source import source, text_files, write
 
 FILES = {
@@ -21,6 +23,7 @@ FILES = {
         "AvatarPromote",
         "AvatarSkillDepot",
         "AvatarSkill",
+        "AvatarTalent",
         "ProudSkill",
         "EquipAffix",
         "ReliquaryLevel",
@@ -41,6 +44,8 @@ ELEMENTS = {
 }
 STATS = {
     "BASE_ATTACK": "base_atk",
+    "BASE_HP": "base_hp",
+    "BASE_DEFENSE": "base_def",
     "ATTACK": "atk",
     "ATTACK_PERCENT": "atk_",
     "HP": "hp",
@@ -61,8 +66,13 @@ STATS = {
     "ROCK_ADD_HURT": "geo_dmg_",
     "ICE_ADD_HURT": "cryo_dmg_",
 }
-# Those whose rules are in crates/fight-engine/src/formula/.
-TALENTS = [10000114]
+FOLDERS_READ = [
+    *(buffs.ABILITIES + folder for folder in FOLDERS),
+    buffs.TALENTS,
+    buffs.GADGETS,
+    buffs.AVATARS,
+    buffs.GADGET_IDS,
+]
 # The usual ones, without the Traveler, who shares a name and has many elements.
 AVATARS = range(10000002, 10000900)
 TRAVELERS = {10000005, 10000007}
@@ -99,24 +109,93 @@ def curves(rows):
     return found
 
 
-def talents(avatar, t):
-    """For the normal attacks, the skill and the burst: the numbers of each level."""
+def numbers(rows):
+    """Of each level, without the zeros that end them all."""
+    rows = sorted(rows, key=lambda p: p["level"])
+    count = max((i + 1 for p in rows for i, v in enumerate(p["paramList"]) if v), default=0)
+    return [p["paramList"][:count] for p in rows]
+
+
+def talents(character, avatar, t, formulas):
+    """`{name: {levels, and what it needs}}`, and the talents that constellations raise."""
     depot = next(d for d in t["AvatarSkillDepot"] if d["id"] == avatar["skillDepotId"])
     groups = {s["id"]: s.get("proudSkillGroupId") for s in t["AvatarSkill"]}
-    found = {}
-    for name, skill in zip(("auto", "skill", "burst"), [*depot["skills"][:2], depot["energySkill"]]):
-        rows = [p for p in t["ProudSkill"] if p["proudSkillGroupId"] == groups[skill]]
-        rows.sort(key=lambda p: p["level"])
-        count = max(i + 1 for p in rows for i, v in enumerate(p["paramList"]) if v)
-        found[name] = [p["paramList"][:count] for p in rows]
+    found, raised = {}, {}
+
+    def add(name, rows, config, **needs):
+        found[name] = {"levels": numbers(rows), **needs}
+        return formulas.learn(character, name, config)
+
+    def of_group(name, group, **needs):
+        rows = [p for p in t["ProudSkill"] if group and p.get("proudSkillGroupId") == group]
+        if rows:
+            add(name, rows, rows[0].get("openConfig"), **needs)
+
+    skills = zip(("auto", "skill", "other"), depot["skills"])
+    for name, skill in [*skills, ("burst", depot.get("energySkill"))]:
+        of_group(name, groups.get(skill))
+    for i, passive in enumerate(depot.get("inherentProudSkillOpens", []), 1):
+        ascension = passive.get("needAvatarPromoteLevel", 0)
+        of_group(f"a{i}", passive.get("proudSkillGroupId"), ascension=ascension)
+    constellations = {c["talentId"]: c for c in t["AvatarTalent"]}
+    for i, talent in enumerate(depot.get("talents", []), 1):
+        if row := constellations.get(talent):
+            row = {"level": 1, **row}
+            if up := add(f"c{i}", [row], row.get("openConfig"), constellation=i):
+                raised[i] = up
+    return found, raised
+
+
+def attacks(formulas):
+    """The attacks by ability, with all the parameters that their formulas need."""
+    found, wanted = {}, []
+
+    def entry(name):
+        return found.setdefault(name_hash(name), {"name": name, "attacks": [], "params": {}})
+
+    def want(ability, formula):
+        wanted.extend((ability, param) for param in names(formula))
+
+    for name in formulas.abilities:
+        hits, left = formulas.hits(name)
+        if hits:
+            entry(name)["attacks"] = hits
+            if left:
+                entry(name)["left"] = True
+        for hit in hits:
+            want(name, hit["formula"] + hit.get("crit_damage", []))
+    while wanted:
+        name, param = wanted.pop()
+        params = entry(name)["params"]
+        if param in params:
+            continue
+        made = params[param] = {}
+        start = (formulas.abilities[name].get("abilitySpecials") or {}).get(param)
+        if start:
+            made["start"] = start
+        if changes := formulas.changes.get((name, param)):
+            made["changes"] = changes
+            for _, _, ratio, delta in changes:
+                want(name, ratio)
+                want(name, delta)
+        if values := formulas.values(name, param):
+            made["values"] = [value and [name_hash(value[0]), value[1]] for value in values]
+            for value in values:
+                if value:
+                    want(*value)
     return found
 
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [*FILES.values(), *text_files(["en"])]) as game:
+    with source(commit, [*FILES.values(), *FOLDERS_READ, *text_files(["en"])]) as game:
         t = {name: game.read(path) for name, path in FILES.items()}
         text = game.text("en")
+        formulas = Formulas(game)
+        write("damage.json", [json.dumps(build(game.commit, t, text, formulas), separators=(",", ":"))])
+
+
+def build(commit, t, text, formulas):
 
     def named(row):
         return key(text.get(str(row["nameTextMapHash"]), ""))
@@ -124,19 +203,25 @@ def main():
     elements = {s["id"]: ELEMENTS.get(s.get("costElemType")) for s in t["AvatarSkill"]}
     depots = {d["id"]: elements.get(d.get("energySkill")) for d in t["AvatarSkillDepot"]}
     ascensions = steps(t["AvatarPromote"], "avatarPromoteId", "promoteLevel")
-    characters, moves = {}, {}
+    characters = {}
     for a in t["Avatar"]:
         if a["id"] not in AVATARS or a["id"] in TRAVELERS or not named(a):
             continue
         growth = {p["type"]: p["growCurve"] for p in a["propGrowCurves"]}
         characters[named(a)] = {
             "element": depots.get(a["skillDepotId"]),
-            "attack": a["attackBase"],
-            "curve": growth["FIGHT_PROP_BASE_ATTACK"],
+            "stats": {
+                "base_atk": [a["attackBase"], growth["FIGHT_PROP_BASE_ATTACK"]],
+                "base_hp": [a["hpBase"], growth["FIGHT_PROP_BASE_HP"]],
+                "base_def": [a["defenseBase"], growth["FIGHT_PROP_BASE_DEFENSE"]],
+            },
             "ascensions": ascensions[a["avatarPromoteId"]],
         }
-        if a["id"] in TALENTS:
-            moves[named(a)] = talents(a, t)
+        moves, raised = talents(named(a), a, t, formulas)
+        characters[named(a)] |= {"talents": moves, "raised": raised}
+        config = a["iconName"].removeprefix("UI_AvatarIcon_")
+        if animated := formulas.animated(named(a), config):
+            characters[named(a)]["animated"] = animated
 
     affixes = {}
     for a in sorted(t["EquipAffix"], key=lambda a: a.get("level", 0)):
@@ -169,21 +254,27 @@ def main():
             for stat, value in given(row["addProps"]).items():
                 artifacts.setdefault(row["rank"], {}).setdefault(stat, []).append(value)
 
-    wanted = {c["curve"] for c in characters.values()}
+    wanted = {curve for c in characters.values() for _, curve in c["stats"].values()}
     levels = {name: c for name, c in curves(t["AvatarCurve"]).items() if name in wanted}
     wanted = {curve for w in weapons.values() for _, curve in w["stats"].values()}
     levels |= {name: c for name, c in curves(t["WeaponCurve"]).items() if name in wanted}
+    abilities = attacks(formulas)
+    gadgets = {}
+    for i, made in formulas.gadgets.items():
+        if made := [h for h in map(name_hash, made) if abilities.get(h, {}).get("attacks")]:
+            gadgets[i] = made
     table = {
-        "commit": game.commit,
+        "commit": commit,
         "curves": levels,
         "characters": characters,
-        "talents": moves,
+        "abilities": abilities,
+        "gadgets": gadgets,
         "weapons": weapons,
         "sets": sets,
         "artifacts": artifacts,
     }
-    write("damage.json", [json.dumps(table, separators=(",", ":"))])
     print({k: len(v) for k, v in table.items() if k != "commit"})
+    return table
 
 
 if __name__ == "__main__":

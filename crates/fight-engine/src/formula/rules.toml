@@ -1,0 +1,114 @@
+# What the game's formulas need and the file does not tell, by character. Everything else
+# comes from data/damage.json. Times are in milliseconds.
+
+# Compared with the hits of real fights: the others never give a finding.
+tried = ["Skirk"]
+
+# Some of what they give the team is not in the files: no finding with them.
+unread = [
+    "Candace",
+    "Columbina",
+    "Danica",
+    "Durin",
+    "KujouSara",
+    "Mika",
+    "RaidenShogun",
+    "Valeriy",
+    "Xianyun",
+]
+
+# The ATK they give changes by steps: a new amount comes while the one before still lasts.
+replaced = ["Weapon_Catalyst_Bludnye", "Avatar_Vodyanitsa_ElementalArt"]
+
+# The event has the amount of when it was given, but it follows a stat of who gave it.
+[[follows]]
+ability = "Avatar_Escoffier_Constellation_2"
+stat = "@atk"
+ratio = 2.4
+
+# Older files do not tell this amount.
+[[untold]]
+ability = "Bullet_Vodyanitsa_ElementalArt"
+value = 0.5
+
+# What their passives add to the base of the team's Stellar damage, from their own stat.
+[[base]]
+of = ["Anastasya", "Danica", "Odette"]
+reactions = ["stellar_conduct", "stellar_swirl"]
+stat = "@atk"
+share = 0.00007
+most = 0.14
+
+# Multiplies the Stellar damage of the team.
+[[elevation]]
+of = "Anastasya"
+constellation = 2
+reactions = ["stellar_conduct", "stellar_swirl"]
+factor = 1.05
+
+[[raised]]
+of = "Skirk"
+talent = "skill"
+by = 1
+# With a team of these elements only, all of them.
+team = ["hydro", "cryo"]
+
+# Keep the ATK, the CRIT DMG and the like of when they were launched.
+[[launched]]
+of = "Skirk"
+abilities = ["Avatar_SkirkNew_ExtraAttack", "Avatar_SkirkNew_ExtraAttack_Enhanced_Bullet"]
+after = ["charged"]
+within = 1500
+
+# The crystal blades of her first constellation. The number is the same one, unnamed.
+[[launched]]
+of = "Skirk"
+abilities = ["Avatar_SkirkNew_Pickable", 1189238326]
+after = ["charged", "skill", "burst"]
+# When the charged attack lands, not when it starts.
+landed = true
+within = 1500
+
+# How many of the others dealt these elements picks the value, in the game's order.
+[[allies]]
+params = [
+    "SkirkNew_PermanentSkill_2_NormalAttack_BonusRatio",
+    "SkirkNew_PermanentSkill_2_ElementalBurst_BonusRatio",
+]
+elements = ["hydro", "cryo"]
+within = 20000
+
+# The special energy that the burst took, without the first 50 points.
+[[spent]]
+param = "SkirkNew_ElementalBurst_Num_Sum"
+over = 50
+# By constellation.
+most = { 0 = 12, 2 = 22 }
+
+# Four pieces of Finale of the Deep Galleries: she never has Energy. Normal attacks and bursts
+# each stop the bonus of the other.
+[[bonus]]
+of = "Skirk"
+set = "FinaleOfTheDeepGalleries"
+kind = "normal"
+values = [0.6]
+stopped_by = "burst"
+stopped_for = 6000
+
+[[bonus]]
+of = "Skirk"
+set = "FinaleOfTheDeepGalleries"
+kind = "burst"
+values = [0.6]
+stopped_by = "normal"
+stopped_for = 6000
+
+# Havoc: Extinction, by the blades it absorbed. Her second constellation gives ATK with it: the
+# only trace of its start.
+[[bonus]]
+of = "Skirk"
+kind = "normal"
+element = "cryo"
+values = ["burst%4", "burst%5", "burst%6", "burst%7"]
+started = { skill = 11147, lasts = 15000, hits = 10, buff = "Avatar_SkirkNew_ElementalBurst", constellation = 2 }
+counted = { abilities = ["Avatar_SkirkNew_Pickable", 1189238326], around = 900 }

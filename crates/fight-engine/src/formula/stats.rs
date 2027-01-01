@@ -21,11 +21,11 @@ impl<'a> Sheet<'a> {
         let weapon = build.weapons.iter().find(|w| w.location == key)?;
         let mut sheet = Self {
             character,
-            stats: Stats::from([("critDMG_".into(), CRIT_DAMAGE)]),
+            stats: Stats::from([("critDMG_".into(), CRIT_DAMAGE), ("enerRech_".into(), 1.0)]),
             worn: HashMap::new(),
         };
         let kind = tables.characters.get(key)?;
-        sheet.add("base_atk", tables.base_attack(kind, character.level)?);
+        sheet.add_all(&tables.character_stats(kind, character.level)?);
         sheet.add_all(kind.ascensions.get(character.ascension as usize)?);
         let kind = tables.weapons.get(&weapon.key)?;
         sheet.add_all(&tables.weapon_stats(kind, weapon.level)?);

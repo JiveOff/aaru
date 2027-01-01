@@ -30,9 +30,10 @@ fn main() -> Result<ExitCode> {
         println!("{path}: {verdict}");
         for check in &report.checks {
             println!(
-                "  {:?}: {} confirmed, {} not checked, {} to look at",
+                "  {:?}: {} confirmed, {} inferred, {} not checked, {} to look at",
                 check.topic,
                 check.confirmed,
+                check.inferred,
                 check.unchecked,
                 check.findings.len()
             );

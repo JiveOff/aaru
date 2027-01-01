@@ -85,6 +85,7 @@ pub(crate) struct Blow {
     pub origin: Option<String>,
     #[serde(flatten)]
     pub ability: Ability,
+    pub gadget: Option<u64>,
     pub reaction: Option<String>,
     #[serde(default)]
     pub on_cryo: bool,

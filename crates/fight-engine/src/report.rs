@@ -46,6 +46,8 @@ pub enum Topic {
 pub struct Check {
     pub topic: Topic,
     pub confirmed: usize,
+    /// It adds up with one of the few values that something the file does not tell can have.
+    pub inferred: usize,
     /// What the file does not say enough about. It is not suspicious.
     pub unchecked: usize,
     pub findings: Vec<Finding>,
@@ -56,6 +58,7 @@ impl Check {
         Self {
             topic,
             confirmed: 0,
+            inferred: 0,
             unchecked: 0,
             findings: Vec::new(),
         }

@@ -7,13 +7,18 @@ use anyhow::Result;
 use serde::Deserialize;
 
 pub(crate) type Stats = HashMap<String, f64>;
+/// In reverse Polish notation.
+pub(crate) type Formula = Vec<Token>;
 
 #[derive(Debug, Deserialize)]
 pub struct Tables {
     /// How each kind of stat grows, by level.
     curves: HashMap<String, Vec<f64>>,
     pub(crate) characters: HashMap<String, Character>,
-    talents: HashMap<String, HashMap<String, Vec<Vec<f64>>>>,
+    /// By the hash of their name.
+    pub(crate) abilities: HashMap<u64, Effect>,
+    /// What projectiles and summons do, by their number.
+    pub(crate) gadgets: HashMap<u64, Vec<u64>>,
     pub(crate) weapons: HashMap<String, Weapon>,
     /// What two pieces give.
     pub(crate) sets: HashMap<String, Stats>,
@@ -21,18 +26,83 @@ pub struct Tables {
     artifacts: HashMap<u32, HashMap<String, Vec<f64>>>,
 }
 
+/// At level 1, with its curve.
+type Growth = HashMap<String, (f64, String)>;
+
 #[derive(Debug, Deserialize)]
 pub(crate) struct Character {
     pub element: Option<String>,
-    attack: f64,
-    curve: String,
+    stats: Growth,
     pub ascensions: Vec<Stats>,
+    /// `auto`, `skill`, `burst`, `other`, then `a1`... and `c1`...
+    pub talents: HashMap<String, Talent>,
+    /// The talents that constellations raise.
+    pub raised: HashMap<u32, String>,
+    /// Attacks made by the animation: the packets name no ability, or one that makes none.
+    #[serde(default)]
+    pub animated: Vec<Attack>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Talent {
+    /// The numbers of each level, in the game's order.
+    pub levels: Vec<Vec<f64>>,
+    #[serde(default)]
+    pub ascension: u32,
+    #[serde(default)]
+    pub constellation: u32,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Effect {
+    pub attacks: Vec<Attack>,
+    pub params: HashMap<String, Param>,
+    /// It also makes attacks that `attacks` does not have.
+    #[serde(default)]
+    pub left: bool,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Attack {
+    /// Of the talent, for buffs limited to some.
+    pub kind: Option<String>,
+    pub step: Option<usize>,
+    /// Nothing for the animated ones.
+    pub element: Option<String>,
+    /// The reaction whose damage it deals.
+    pub direct: Option<String>,
+    pub formula: Formula,
+    /// Added to the character's own.
+    #[serde(default)]
+    pub crit_damage: Formula,
+    /// Where the parameters of an animated attack are.
+    pub ability: Option<u64>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Param {
+    pub start: Option<f64>,
+    /// The character, the talent, and what it does: x (1 + first) + second.
+    #[serde(default)]
+    pub changes: Vec<(String, String, Option<Formula>, Option<Formula>)>,
+    /// What the game can set it to during the fight, with the ability of their parameters.
+    /// Nothing for a value that no list has.
+    #[serde(default)]
+    pub values: Vec<Option<(u64, Formula)>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Token {
+    Number(f64),
+    /// `@atk` is a stat, `%2` the second number of a talent, `+` adds the last two values, and
+    /// the rest are parameters.
+    Name(String),
 }
 
 #[derive(Debug, Deserialize)]
 pub(crate) struct Weapon {
-    /// At level 1, with its curve.
-    stats: HashMap<String, (f64, String)>,
+    stats: Growth,
     pub ascensions: Vec<Stats>,
     /// What it always gives. Empty if that is nothing.
     pub refinements: Vec<Stats>,
@@ -43,31 +113,24 @@ impl Tables {
         Ok(serde_json::from_str(text)?)
     }
 
-    fn grown(&self, first: f64, curve: &str, level: u32) -> Option<f64> {
+    fn grown(&self, stats: &Growth, level: u32) -> Option<Stats> {
         let index = (level as usize).checked_sub(1)?;
-        Some(first * self.curves.get(curve)?.get(index)?)
+        let grown = stats.iter().map(|(stat, (first, curve))| {
+            Some((stat.clone(), first * self.curves.get(curve)?.get(index)?))
+        });
+        grown.collect()
     }
 
-    pub(crate) fn base_attack(&self, character: &Character, level: u32) -> Option<f64> {
-        self.grown(character.attack, &character.curve, level)
+    pub(crate) fn character_stats(&self, character: &Character, level: u32) -> Option<Stats> {
+        self.grown(&character.stats, level)
     }
 
     pub(crate) fn weapon_stats(&self, weapon: &Weapon, level: u32) -> Option<Stats> {
-        let stats = weapon.stats.iter();
-        let stats = stats
-            .map(|(stat, (first, curve))| Some((stat.clone(), self.grown(*first, curve, level)?)));
-        stats.collect()
+        self.grown(&weapon.stats, level)
     }
 
     pub(crate) fn main_stat(&self, stars: u32, stat: &str, level: u32) -> Option<f64> {
         let values = self.artifacts.get(&stars)?.get(stat)?;
         values.get(level as usize).copied()
-    }
-
-    /// The numbers of a talent at a level, in the game's order.
-    pub(crate) fn talent(&self, character: &str, talent: &str, level: u32) -> Option<&[f64]> {
-        let index = (level as usize).checked_sub(1)?;
-        let levels = self.talents.get(character)?.get(talent)?;
-        levels.get(index).map(Vec::as_slice)
     }
 }

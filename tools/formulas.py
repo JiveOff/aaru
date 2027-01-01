@@ -1,0 +1,240 @@
+"""The formula of each attack of the characters, for build_damage.py.
+
+The game's data gives it in reverse Polish notation, with parameters. A parameter has a start
+value, changed by talents (`%3` is the third number of the talent) and, during a fight, by the
+game itself: then only the list of the values it can take is known.
+"""
+
+import re
+
+import build_buffs as buffs
+
+FOLDERS = ("AvatarAbilities/", "TeamAbilities/", "GadgetAbilities/")
+# Of the one who attacks. The names are those of crates/fight-engine/src/formula/expression.rs.
+STATS = {
+    "CUR_ATTACK": "@atk",
+    "BASE_ATTACK": "@base_atk",
+    "MAX_HP": "@hp",
+    "CUR_DEFENSE": "@def",
+    "ELEMENT_MASTERY": "@em",
+    "CHARGE_EFFICIENCY": "@recharge",
+    "HEAL_ADD": "@heal",
+}
+OPERATIONS = {"ADD": "+", "SUB": "-", "MUL": "*", "DIV": "/", "MAX": "max", "MIN": "min"}
+# Lunar and Stellar damage, dealt without another element. The block has its own formula.
+DIRECT = "MIELAPGOMPE"
+DIRECT_FORMULA = "JMHEIPMAIEF"
+REACTIONS = {
+    "MoonOvergrowDamage": "lunar_bloom",
+    "MoonShockDamage": "lunar_charged",
+    "MoonCrystallizeWaterDamage": "lunar_crystallize",
+    "StarSuperconductorIceDamage": "stellar_conduct",
+    "StarSuperconductorElectricDamage": "stellar_conduct",
+    "StarSwirlIceDamage": "stellar_swirl",
+    "StarSwirlWindDamage": "stellar_swirl",
+}
+TALENT_INDEX = {1: "auto", 2: "skill", 9: "burst"}
+SET_LOCAL = {"SetOverrideMapValue", "SetRandomOverrideMapValue"}
+SET_GLOBAL = {"SetGlobalValue", "SetGlobalValueV2"}
+# The value is then not one of a list.
+COUNTED = {"AddGlobalValue", "AddGlobalValueV2", "SetTargetNumToGlobalValue", "MultiplyGlobalValue"}
+
+
+def name_hash(name):
+    """Same as `hash` in crates/fight-engine/src/file.rs."""
+    found = 0
+    for byte in name.encode():
+        found = (found * 131 + byte) & 0xFFFFFFFF
+    return found
+
+
+def dicts(value):
+    if isinstance(value, dict):
+        yield value
+        for v in value.values():
+            yield from dicts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from dicts(v)
+
+
+def tokens(value):
+    """`None` for nothing."""
+    if value in (None, "", 0, [], [0], [0.0]):
+        return None
+    return [token(t) for t in (value if isinstance(value, list) else [value])]
+
+
+def token(t):
+    if isinstance(t, str):
+        if t in OPERATIONS:
+            return OPERATIONS[t]
+        if t.startswith("FIGHT_PROP_"):
+            return STATS.get(t.removeprefix("FIGHT_PROP_"), t)
+    return t
+
+
+def names(formula):
+    for t in formula or []:
+        if isinstance(t, str) and t[0] not in "@%" and t not in OPERATIONS.values():
+            yield t
+
+
+class Formulas:
+    def __init__(self, game):
+        root = game.root / buffs.ABILITIES
+        self.abilities, self.files = {}, {}
+        for folder in FOLDERS:
+            for path in sorted((root / folder).rglob("*.json")):
+                rows = buffs.json.loads(path.read_text("utf-8"))
+                for entry in rows if isinstance(rows, list) else []:
+                    for ability in entry.values():
+                        name = isinstance(ability, dict) and ability.get("abilityName")
+                        if name and name not in self.abilities:
+                            self.abilities[name] = ability
+                            self.files[name] = path.name
+        self.open = {}
+        for config in buffs.configs(game.root / buffs.TALENTS):
+            for name, actions in config.items() if isinstance(config, dict) else ():
+                if isinstance(actions, list):
+                    self.open.setdefault(name, actions)
+        made = {}
+        for config in buffs.configs(game.root / buffs.GADGETS):
+            if isinstance(config, dict):
+                made.update(config)
+        self.gadgets = {
+            row["id"]: [
+                a["abilityName"]
+                for a in (made.get(row.get("jsonName")) or {}).get("abilities") or []
+                if a.get("abilityName") in self.abilities
+            ]
+            for row in game.read(buffs.GADGET_IDS)
+        }
+        self.avatars = game.root / buffs.AVATARS
+        self.read_setters()
+        self.changes = {}
+
+    def read_setters(self):
+        """Who sets what: `local` by ability and name, `shared` by name."""
+        self.local, self.shared = {}, {}
+        for name, ability in self.abilities.items():
+            for d in dicts(ability):
+                kind = d.get("$type")
+                if kind in SET_LOCAL:
+                    there = (d.get("abilityName") or name, d.get("overrideMapKey"))
+                    self.local.setdefault(there, []).append((name, kind, d))
+                elif kind == "SetGlobalValueToOverrideMap":
+                    there = (d.get("abilityName") or name, d.get("overrideMapKey"))
+                    self.local.setdefault(there, []).append((name, kind, d))
+                elif kind in SET_GLOBAL or kind in COUNTED:
+                    self.shared.setdefault(d.get("key"), []).append((name, kind, d))
+                elif kind == "GetFightProperty":
+                    self.shared.setdefault(d.get("globalValueKey"), []).append((name, kind, d))
+                elif kind == "CopyGlobalValue" and d.get("srcKey") != d.get("dstKey"):
+                    self.shared.setdefault(d.get("dstKey"), []).append((name, kind, d))
+
+    def values(self, ability, param, seen=()):
+        """`[(ability, formula)]`, in the game's order. `None` in it: a value of any kind."""
+        if (ability, param) in seen:
+            return []
+        seen = (*seen, (ability, param))
+        found = []
+        for name, kind, d in self.local.get((ability, param), self.shared.get(param, [])):
+            if kind == "GetFightProperty":
+                found.append((name, [token(d.get("fightProp", ""))]))
+            elif kind in ("SetGlobalValueToOverrideMap", "CopyGlobalValue"):
+                source = d.get("globalValueKey" if kind != "CopyGlobalValue" else "srcKey")
+                found += self.values(None, source, seen)
+            elif kind in SET_LOCAL - {"SetRandomOverrideMapValue"} | SET_GLOBAL:
+                found.append((name, tokens(d.get("value")) or [0]))
+            else:
+                found.append(None)
+        return [v for i, v in enumerate(found) if v not in found[:i]]
+
+    def learn(self, character, source, config):
+        """What one talent changes, and the talent that it raises."""
+        raised = None
+        for action in self.open.get(config or "", []):
+            if action.get("$type") == "AddTalentExtraLevel":
+                raised = TALENT_INDEX.get(action.get("talentIndex"), raised)
+            name, param = action.get("abilityName"), action.get("paramSpecial")
+            if action.get("$type") != "ModifyAbility" or not param or name not in self.abilities:
+                continue
+            change = [character, source]
+            change += [tokens(action.get(k)) for k in ("paramRatio", "paramDelta")]
+            self.changes.setdefault((name, param), []).append(change)
+        return raised
+
+    def hits(self, name):
+        """The attacks of an ability, and whether some of them are left out."""
+        found, left = [], False
+        for d in dicts(self.abilities[name]):
+            p = d.get("attackProperty")
+            if not isinstance(p, dict):
+                continue
+            hit = self.hit(d.get("attackTag", ""), p)
+            if hit is None:
+                continue
+            if p.get("ignoreAttackerProperty") or p.get("trueDamage") or not hit["formula"]:
+                left = True
+            elif hit not in found:
+                found.append(hit)
+        return found, left
+
+    def hit(self, tag, p):
+        direct = p.get(DIRECT) or {}
+        formula = self.damage(p, tokens(direct.get(DIRECT_FORMULA)))
+        if formula is None:
+            return None
+        hit = self.kind(tag) | {"formula": formula}
+        element = p.get("elementType")
+        # As in build_buffs.py.
+        hit["element"] = buffs.ELEMENTS.get({"Electric": "Elec"}.get(element, element), "physical")
+        if direct:
+            hit["direct"] = REACTIONS.get(tag, tag)
+        if crit := tokens(p.get("bonusCriticalHurt")):
+            hit["crit_damage"] = crit
+        return hit
+
+    @staticmethod
+    def kind(tag):
+        kind = buffs.attack(tag)
+        hit = {"kind": kind} if kind else {}
+        number = tag.rpartition("_")[2]
+        if kind == "normal" and number.isdigit():
+            hit["step"] = int(number)
+        return hit
+
+    @staticmethod
+    def damage(p, direct=None):
+        share, extra = tokens(p.get("damagePercentage")), tokens(p.get("damageExtra"))
+        if share and (ratio := tokens(p.get("damagePercentageRatio"))):
+            share += [1, *ratio, "+", "*"]
+        parts = [f for f in (direct, share and [*share, "@atk", "*"], extra) if f]
+        if not parts:
+            return None
+        return [t for part in parts for t in part] + ["+"] * (len(parts) - 1)
+
+    def animated(self, character, config):
+        """The attacks that the animation makes: no ability in the packets, or one without any."""
+        path = self.avatars / f"ConfigAvatar_{config}.json"
+        # Some have a number for a name.
+        own = buffs.json.loads(path.read_text("utf-8")) if path.exists() else {}
+        events = (own.get("combat") or {}).get("animEvents") or {}
+        files = {self.files[n] for (n, _), c in self.changes.items() if c[0][0] == character}
+        found = []
+        for name in (n for n, file in self.files.items() if file in files):
+            for mixin in dicts(self.abilities[name]):
+                if mixin.get("$type") != "ModifyDamageMixin" or not mixin.get("animEventNames"):
+                    continue
+                formula = self.damage(mixin)
+                for event in mixin["animEventNames"]:
+                    tag = ((events.get(event) or {}).get("attackInfo") or {}).get("attackTag")
+                    # The arrows of bows are not among the events: ATK04_02 is the fourth attack.
+                    if not tag and (arrow := re.match(r"ATK(\d\d)", event)):
+                        tag = f"NormalAttack_{arrow[1]}"
+                    hit = self.kind(tag or "") | {"ability": name_hash(name)}
+                    hit["formula"] = formula
+                    if formula and hit.get("kind") and hit not in found:
+                        found.append(hit)
+        return found

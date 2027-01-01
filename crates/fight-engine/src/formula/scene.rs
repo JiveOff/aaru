@@ -2,21 +2,13 @@
 
 use std::collections::HashMap;
 
-use super::Attack;
+use super::rules::RULES;
 use super::stats::Sheet;
-use crate::file::{Blow, Buff, Change, Enemy, File, What, hash};
+use crate::file::{Blow, Buff, Change, Enemy, File, What};
 use crate::tables::Tables;
 
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
-const ESCOFFIER_C2: &str = "Avatar_Escoffier_Constellation_2";
-/// Of Escoffier's ATK. The event has the amount of when it was given, but it follows her ATK.
-const ESCOFFIER_C2_RATIO: f64 = 2.4;
-/// The ATK they give changes by steps: a new amount comes while the one before still lasts.
-const STEPS: [&str; 2] = ["Weapon_Catalyst_Bludnye", "Avatar_Vodyanitsa_ElementalArt"];
-/// CRIT DMG of Vodyanitsa's second constellation. Older files do not tell its amount.
-const VODYANITSA_C2: &str = "Bullet_Vodyanitsa_ElementalArt";
-const VODYANITSA_C2_CRIT: f64 = 0.5;
 
 pub(super) struct Scene<'a> {
     pub file: &'a File,
@@ -36,6 +28,14 @@ pub(super) struct Strike<'a> {
     /// `normal`, `charged` or `plunge`.
     pub action: Option<&'a str>,
     pub step: Option<usize>,
+}
+
+impl Strike<'_> {
+    pub fn kind(&self) -> Option<&str> {
+        let origin = self.blow.origin.as_deref();
+        self.action
+            .or(origin.filter(|o| matches!(*o, "skill" | "burst")))
+    }
 }
 
 /// What buffs add to one hit.
@@ -140,25 +140,67 @@ impl<'a> Scene<'a> {
 
     /// The sum of a stat given for every attack.
     pub fn plain(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
+        self.sum(stat, name, t, None)
+    }
+
+    /// With `untold` instead of an amount that the file does not have.
+    fn sum(&self, stat: &str, name: &str, t: i64, untold: Option<f64>) -> Option<f64> {
         let plain = |change: &&Change| {
             change.stat == stat && change.attacks.is_empty() && change.elements.is_empty()
         };
         let mut sum = 0.0;
         for (_, buff) in self.on(name, t) {
             for change in buff.stats.iter().filter(plain) {
-                if buff.only.is_some() {
-                    return None;
-                }
-                sum += change.value?;
+                let value = change.value.filter(|_| buff.only.is_none());
+                sum += value.or(untold)?;
             }
         }
         Some(sum)
     }
 
-    pub fn attack(&self, name: &str, t: i64) -> Option<f64> {
+    /// A stat of `@` formulas.
+    pub fn stat(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
+        self.stat_with(stat, name, t, None)
+    }
+
+    /// Enough to know that a stat reaches a limit, without all the amounts.
+    pub fn stat_at_least(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
+        self.stat_with(stat, name, t, Some(0.0))
+    }
+
+    fn stat_with(&self, stat: &str, name: &str, t: i64, untold: Option<f64>) -> Option<f64> {
         let sheet = self.sheet(name)?;
-        let share = 1.0 + sheet.get("atk_") + self.plain("atk%", name, t)?;
-        Some(sheet.get("base_atk") * share + sheet.get("atk") + self.plain("atk", name, t)?)
+        let plain = |stat: &str| self.sum(stat, name, t, untold);
+        let grown = |stat: &str| {
+            let share = 1.0 + sheet.get(&format!("{stat}_")) + plain(&format!("{stat}%"))?;
+            Some(sheet.get(&format!("base_{stat}")) * share + sheet.get(stat) + plain(stat)?)
+        };
+        match stat {
+            "@atk" => grown("atk"),
+            "@hp" => grown("hp"),
+            "@def" => grown("def"),
+            "@base_atk" => Some(sheet.get("base_atk")),
+            "@em" => Some(sheet.get("eleMas") + plain("em")?),
+            "@recharge" => Some(sheet.get("enerRech_") + plain("recharge")?),
+            "@heal" => Some(sheet.get("heal_") + plain("healing")?),
+            _ => None,
+        }
+    }
+
+    /// When the buffs of someone changed, the latest first.
+    pub fn changes(&self, name: &str, from: i64, to: i64) -> Vec<i64> {
+        let own = self.buffs.iter().filter(|(_, buff)| buff.to == name);
+        let times = own.flat_map(|(at, buff)| [Some(*at), buff.until]);
+        let mut times: Vec<_> = times.flatten().filter(|t| (from..to).contains(t)).collect();
+        times.sort_unstable_by(|a, b| b.cmp(a));
+        times.dedup();
+        times
+    }
+
+    /// The latest amount of a stat that does not add up.
+    pub fn latest(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
+        let changes = self.on(name, t).flat_map(|(_, buff)| &buff.stats);
+        changes.filter(|change| change.stat == stat).last()?.value
     }
 
     pub fn resistance(&self, enemy: &str, element: &str, t: i64) -> Option<f64> {
@@ -172,7 +214,7 @@ impl<'a> Scene<'a> {
     }
 
     /// What is read when the hit lands.
-    pub fn on_hit(&self, place: usize, attack: Attack) -> Option<Given> {
+    pub fn on_hit(&self, place: usize, kind: Option<&str>) -> Option<Given> {
         let strike = self.strikes.get(place)?;
         let blow = strike.blow;
         let (from, element) = (blow.from.as_deref()?, blow.element.as_deref()?);
@@ -182,7 +224,7 @@ impl<'a> Scene<'a> {
             if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
                 continue;
             }
-            for change in buff.stats.iter().filter(|c| applies(c, attack, element)) {
+            for change in buff.stats.iter().filter(|c| applies(c, kind, element)) {
                 let scoped = !change.attacks.is_empty() || !change.elements.is_empty();
                 let total = match change.stat.as_str() {
                     "flat_damage" => &mut given.flat,
@@ -195,12 +237,14 @@ impl<'a> Scene<'a> {
                 if buff.only.is_some() {
                     return None;
                 }
-                *total += if buff.ability.hash() == Some(hash(ESCOFFIER_C2)) {
-                    self.attack(buff.from.as_deref()?, strike.t)? * ESCOFFIER_C2_RATIO
-                } else if buff.ability.hash() == Some(hash(VODYANITSA_C2)) {
-                    change.value.unwrap_or(VODYANITSA_C2_CRIT)
-                } else {
-                    change.value?
+                let follows = RULES.follows.iter().find(|r| r.ability.is(&buff.ability));
+                let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
+                *total += match (follows, untold) {
+                    (Some(rule), _) => {
+                        self.stat(&rule.stat, buff.from.as_deref()?, strike.t)? * rule.ratio
+                    }
+                    (_, Some(rule)) => change.value.unwrap_or(rule.value),
+                    _ => change.value?,
                 };
             }
         }
@@ -244,11 +288,9 @@ fn step(buff: &Buff) -> Option<u64> {
         .stats
         .iter()
         .any(|change| change.stat.starts_with("atk"));
-    let ability = buff.ability.hash().filter(|_| gives_atk)?;
-    STEPS
-        .iter()
-        .any(|name| hash(name) == ability)
-        .then_some(ability)
+    let mut replaced = RULES.replaced.iter().filter(|_| gives_atk);
+    let known = replaced.any(|ability| ability.is(&buff.ability));
+    buff.ability.hash().filter(|_| known)
 }
 
 fn late(buff: &Buff) -> i64 {
@@ -261,7 +303,7 @@ fn lowers_defense(buff: &Buff) -> bool {
         .any(|change| change.stat.starts_with("def"))
 }
 
-fn applies(change: &Change, attack: Attack, element: &str) -> bool {
-    (change.attacks.is_empty() || change.attacks.iter().any(|a| a == attack.key()))
+fn applies(change: &Change, kind: Option<&str>, element: &str) -> bool {
+    (change.attacks.is_empty() || change.attacks.iter().any(|a| Some(a.as_str()) == kind))
         && (change.elements.is_empty() || change.elements.iter().any(|e| e == element))
 }
