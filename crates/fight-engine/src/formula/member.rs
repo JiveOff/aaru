@@ -41,6 +41,8 @@ pub(super) struct Recipe<'a> {
     pub attack: &'a Attack,
     /// Before any bonus.
     pub base: f64,
+    /// What effects add to the attack, after the bonuses of a Lunar or Stellar hit.
+    pub added: f64,
     /// Added to the other damage bonuses.
     pub bonus: f64,
     pub crit_damage: f64,
@@ -251,20 +253,24 @@ impl<'a> Member<'a> {
                 whole &= all;
                 let bases = bases.all.iter().flat_map(|base| {
                     let base = base + poured;
-                    added.iter().map(move |(add, likely)| (base + add, *likely))
+                    added.iter().map(move |(add, likely)| (base, *add, *likely))
                 });
-                let bases = bases.flat_map(|(base, sure)| match more {
+                let bases = bases.flat_map(|(base, add, sure)| match more {
                     Some((more, likely)) => {
-                        vec![(base, sure && !likely), (base + more, sure && likely)]
+                        vec![
+                            (base, add, sure && !likely),
+                            (base + more, add, sure && likely),
+                        ]
                     }
-                    None => vec![(base, sure)],
+                    None => vec![(base, add, sure)],
                 });
-                for (base, likely) in bases {
+                for (base, added, likely) in bases {
                     for &crit_damage in &crit.all {
                         for &bonus in &bonus.all {
                             found.push(Recipe {
                                 attack,
                                 base,
+                                added,
                                 bonus,
                                 crit_damage,
                                 at,
@@ -519,7 +525,18 @@ impl<'a> Member<'a> {
             {
                 continue;
             }
-            let more: Option<Vec<f64>> = rule.values.iter().map(|v| self.number(v)).collect();
+            let told = rule.told_by.as_ref();
+            if told.is_some_and(|told| self.scene.tells(told, self.name, strike.t)) {
+                continue;
+            }
+            let more: Option<Vec<f64>> = match &rule.each {
+                Some(each) => self.number(each).map(|each| {
+                    let most = at_constellation(&rule.most, self.constellation);
+                    let counts = 0..=most.unwrap_or_default();
+                    counts.map(|count| count as f64 * each).collect()
+                }),
+                None => rule.values.iter().map(|v| self.number(v)).collect(),
+            };
             let Some(mut more) = more else {
                 continue;
             };

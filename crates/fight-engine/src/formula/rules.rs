@@ -233,7 +233,15 @@ pub(super) struct Bonus {
     pub kind: String,
     pub element: Option<String>,
     /// Numbers, or `talent%number`.
+    #[serde(default)]
     pub values: Vec<Token>,
+    /// Instead of `values`: an amount for each of something that the file does not count, and how
+    /// many at most, by constellation.
+    pub each: Option<Token>,
+    #[serde(default)]
+    pub most: BTreeMap<String, usize>,
+    /// The buff that can have the amount.
+    pub told_by: Option<Named>,
     pub stopped_by: Option<String>,
     #[serde(default)]
     pub stopped_for: i64,

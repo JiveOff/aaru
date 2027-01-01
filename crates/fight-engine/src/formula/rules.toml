@@ -251,6 +251,14 @@ values = [0.6]
 stopped_by = "normal"
 stopped_for = 6000
 
+# The Veils of Falsehood that her burst takes.
+[[bonus]]
+of = "Nefer"
+kind = "burst"
+each = "burst%5"
+most = { 0 = 3, 2 = 5 }
+told_by = "Avatar_Nefer_ElementalBurst"
+
 # Havoc: Extinction, by the blades it absorbed. Her second constellation gives ATK with it: the
 # only trace of its start.
 [[bonus]]

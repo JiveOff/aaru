@@ -237,9 +237,14 @@ fn expected(
             "lunar_crystallize" => 1.6,
             _ => 1.0,
         });
-        return Ok((recipe.base * more * multiplier * bonus + given.flat) * all * crit * resisted);
+        return Ok(
+            (recipe.base * more * multiplier * bonus + given.flat + recipe.added)
+                * all
+                * crit
+                * resisted,
+        );
     }
-    let (mut flat, mut times) = (given.flat, 1.0);
+    let (mut flat, mut times) = (given.flat + recipe.added, 1.0);
     if let Some(reaction) = raised {
         let raise = Raise::new(reaction, element).ok_or(Reason::Reaction)?;
         let mastery = scene.stat("@em", from, recipe.at);

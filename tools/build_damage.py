@@ -77,6 +77,8 @@ FOLDERS_READ = [
 # The usual ones, without the Traveler, who shares a name and has many elements.
 AVATARS = range(10000002, 10000900)
 TRAVELERS = {10000005, 10000007}
+# The Elemental Mastery that a few have from the start. Each version of the game renames it.
+MASTERY = "CGFALOILBML"
 
 
 def key(name):
@@ -245,7 +247,10 @@ def build(commit, t, text, formulas):
                 "base_hp": [a["hpBase"], growth["FIGHT_PROP_BASE_HP"]],
                 "base_def": [a["defenseBase"], growth["FIGHT_PROP_BASE_DEFENSE"]],
             },
-            "ascensions": ascensions[a["avatarPromoteId"]],
+            "ascensions": [
+                stats | {"eleMas": stats.get("eleMas", 0) + a[MASTERY]} if a.get(MASTERY) else stats
+                for stats in ascensions[a["avatarPromoteId"]]
+            ],
         }
         moves, raised = talents(named(a), a, t, formulas)
         characters[named(a)] |= {"talents": moves, "raised": raised}

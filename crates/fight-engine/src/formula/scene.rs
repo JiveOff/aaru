@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use super::Raise;
 use super::expression::work_out;
 use super::given;
-use super::rules::RULES;
+use super::rules::{Named, RULES};
 use super::stats::Sheet;
 use crate::file::{Blow, Buff, Change, Enemy, File, What};
 use crate::tables::{Attack, Tables};
@@ -265,6 +265,13 @@ impl<'a> Scene<'a> {
         })
     }
 
+    /// Whether the file tells an amount of this effect.
+    pub fn tells(&self, ability: &Named, name: &str, t: i64) -> bool {
+        self.on(name, t).any(|(_, buff)| {
+            ability.is(&buff.ability) && buff.stats.iter().any(|change| change.value.is_some())
+        })
+    }
+
     /// What is left of the DEF of an enemy.
     pub fn defense(&self, enemy: &str, t: i64) -> Option<f64> {
         if self.plain("def", enemy, t)? != 0.0 {
@@ -344,8 +351,9 @@ impl<'a> Scene<'a> {
     fn has_rule(&self, buff: &Buff, from: &str, kind: Option<&str>, element: &str) -> bool {
         let key = self.sheet(from).map(|sheet| &sheet.character.key);
         RULES.bonus.iter().any(|rule| {
-            let started = rule.started.as_ref();
-            started.is_some_and(|started| started.buff.is(&buff.ability))
+            let started = rule.started.as_ref().map(|started| &started.buff);
+            let told_by = started.or(rule.told_by.as_ref());
+            told_by.is_some_and(|told_by| told_by.is(&buff.ability))
                 && key == Some(&rule.of)
                 && kind == Some(&rule.kind)
                 && rule.element.as_deref().is_none_or(|known| known == element)

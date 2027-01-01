@@ -1,0 +1,67 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "substats are grouped on one piece so that the totals are the ones of the character page",
+  "the steps of the a2 are dated by the hits",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "0": "one element: +6% max HP",
+  "2000": "her a2 at 4.5%: +3.5% every second, for her own dice when she is active",
+  "13600": "her a2 at 46.5%: +3.5% every second, for her own dice when she is active"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Yelan"}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 93, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Yelan", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 9, "burst": 10}}
+   ],
+   "weapons": [
+    {"key": "AquaSimulacra", "level": 90, "ascension": 6, "refinement": 1, "location": "Yelan"}
+   ],
+   "artifacts": [
+    {"setKey": "EmblemOfSeveredFate", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Yelan", "substats": [{"key": "hp", "value": 4399.01}, {"key": "critDMG_", "value": 65.3}, {"key": "enerRech_", "value": 50.5}]},
+    {"setKey": "EmblemOfSeveredFate", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Yelan", "substats": []},
+    {"setKey": "EmblemOfSeveredFate", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Yelan", "substats": []},
+    {"setKey": "EmblemOfSeveredFate", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "hydro_dmg_", "location": "Yelan", "substats": []},
+    {"setKey": "EmblemOfSeveredFate", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critDMG_", "location": "Yelan", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -5000, "type": "swap", "to": "c1"},
+   {"t": -50, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.01}], "until": 1950},
+   {"t": 0, "type": "hit", "from": "c1", "to": "e1", "damage": 15143.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice"},
+   {"t": 800, "type": "hit", "from": "c1", "to": "e1", "damage": 10095.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 1950, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.045}], "until": 2750},
+   {"t": 2000, "type": "hit", "from": "c1", "to": "e1", "damage": 10264.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 2050, "type": "hit", "from": "c1", "to": "e1", "damage": 2806.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 2750, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.08}], "until": 6150},
+   {"t": 2800, "type": "hit", "from": "c1", "to": "e1", "damage": 10432.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 2850, "type": "hit", "from": "c1", "to": "e1", "damage": 2852.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 6150, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.22}], "until": 7850},
+   {"t": 6200, "type": "hit", "from": "c1", "to": "e1", "damage": 3036.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 7850, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.255}], "until": 8150},
+   {"t": 7900, "type": "hit", "from": "c1", "to": "e1", "damage": 3082.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 8150, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.29}], "until": 10550},
+   {"t": 8200, "type": "hit", "from": "c1", "to": "e1", "damage": 11440.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 10550, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.36}], "until": 11750},
+   {"t": 10600, "type": "hit", "from": "c1", "to": "e1", "damage": 11776.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 11750, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.395}], "until": 12950},
+   {"t": 11800, "type": "hit", "from": "c1", "to": "e1", "damage": 11944.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 11850, "type": "hit", "from": "c1", "to": "e1", "damage": 3266.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 12950, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.43}], "until": 13550},
+   {"t": 13000, "type": "hit", "from": "c1", "to": "e1", "damage": 12112.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 13050, "type": "hit", "from": "c1", "to": "e1", "damage": 3312.5, "crit": false, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"},
+   {"t": 13550, "type": "buff", "from": "c1", "to": "c1", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice", "stats": [{"stat": "damage", "value": 0.465}], "until": 20000},
+   {"t": 13600, "type": "hit", "from": "c1", "to": "e1", "damage": 12281.5, "crit": true, "element": "hydro", "origin": "burst", "ability": "Avatar_Yelan_ElementalBurst_Dice_Bullet_01"}
+  ]
+ }
+}

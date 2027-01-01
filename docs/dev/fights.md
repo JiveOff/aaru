@@ -412,7 +412,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   Stellar-Conduct and Stellar Swirl has its field at a time: that leaves few possible amounts.
 - Some attacks have a placeholder in their ability, and their numbers in another one that knows them
   by a name of their own (Nefer's shadows): `handled()` joins them. Her Veils of Falsehood are not
-  told: 0 to 3 are tried, 5 from her second constellation.
+  told: 0 to 3 are tried, 5 from her second constellation. Her burst takes them too
+  (`each`).
+- Flat damage that an effect adds to a Lunar or Stellar hit comes after the multiplier and the
+  bonuses of the reaction, unlike its base: 104,812 on the screen for Zibai's first passive.
+- A few characters, such as Lauma and Nefer, start with Elemental Mastery of their own, in a field of the game's data
+  that each version renames (`MASTERY`).
 - Some amounts that older files leave out are in `rules.toml`: Kazuha's share of his EM and the
   second half of Golden Troupe, which ends 2 s after coming back to the field (`[[untold]]`,
   `[[follows]]`), and the bonus of Aqua Simulacra, never told and always counted (`[[near]]`).
