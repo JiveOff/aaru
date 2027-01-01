@@ -128,6 +128,8 @@ fn tools_are_on_unless_they_were_turned_off() {
     assert!(on("[tools]\non = false\nkey = \"\""));
     assert!(!on("[tools]\non = false\nkey = \"abc\""));
     assert!(on("[tools]\non = true\nkey = \"abc\""));
+    let to_ask = |text: &str| Settings::read(text).unwrap().tools.by_default;
+    assert!(to_ask("") && !to_ask("[tools]\non = true\nkey = \"abc\""));
 }
 
 #[test]

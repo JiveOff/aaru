@@ -126,8 +126,8 @@ IDs do not follow them. The Traveler has none, and counts as the oldest.
 
 ## First launch
 
-An entrance and the questions (Discord, one for each scene of the overlay, opening with the
-computer) come before the waiting screen (`crates/aaru/src/view/onboarding.rs`), only when nothing was
+An entrance and the questions (Discord, one for each scene of the overlay, the other tools,
+opening with the computer) come before the waiting screen (`crates/aaru/src/view/onboarding.rs`), only when nothing was
 ever saved: neither `settings.toml` nor an account (`accounts::first_launch`).
 
 After an update, only the questions that it brought are asked, once, without the entrance:
@@ -143,6 +143,11 @@ After an update, only the questions that it brought are asked, once, without the
 - The news of the update (`whats_new.rs`) wait for the end of the questions.
 - Exploration shows the radar and the circle, the fight the last actions, the DPS and the buffs,
   the wishes the pity and Radiance, drawn for real (`Preview`): each can be ticked, one at least.
+- The tools are on by default: their question tells that they exist, and "Not now" turns them off.
+  `Tools::by_default` is true until the player chooses, there or in the settings. Its picture
+  (`onboarding/tools.rs`) is a story of 9 seconds that starts again: every part is a function of
+  the time, without a state of its own, and without animations it stays on the moment when both
+  codes show.
 
 In both cases:
 

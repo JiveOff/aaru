@@ -706,8 +706,19 @@ impl Stats {
             )
     }
 
+    /// The server starts again only if it must: that disconnects the tools.
+    pub(super) fn let_tools_ask(&mut self, on: bool, cx: &mut Context<Self>) {
+        if self.settings.tools.on == on {
+            self.settings.tools.by_default = false;
+            self.save();
+        } else {
+            self.edit_tools(|tools| tools.on = on, cx);
+        }
+    }
+
     fn edit_tools(&mut self, edit: impl FnOnce(&mut Tools), cx: &mut Context<Self>) {
         edit(&mut self.settings.tools);
+        self.settings.tools.by_default = false;
         let key = self.settings.tools.make_key();
         self.engine.set_tools(&self.settings.tools);
         self.save();

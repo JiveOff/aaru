@@ -459,6 +459,7 @@ impl Settings {
         // Off by default up to 0.1.6. Those who turned them off after using them have a key.
         if settings.tools.key.is_empty() {
             settings.tools.on = true;
+            settings.tools.by_default = true;
         }
         let map = &mut settings.map;
         if map.challenges.take() == Some(true) && !map.puzzles {

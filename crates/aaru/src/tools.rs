@@ -48,6 +48,8 @@ pub struct Tools {
     pub port: u16,
     /// Empty until the tools are on for the first time.
     pub key: String,
+    /// They are on without the player having chosen it yet.
+    pub by_default: bool,
     /// Lets tools in without the key, web pages excepted.
     pub keyless: bool,
 }
@@ -59,6 +61,7 @@ impl Default for Tools {
             packets: false,
             port: 22780,
             key: String::new(),
+            by_default: false,
             keyless: false,
         }
     }
