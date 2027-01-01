@@ -281,9 +281,18 @@ rock = 106
 [challenge]
 command = 5228
 group = 13
-# Objects of the game that start one. The last two, another copy of the second and the start of a
-# boat race, were only seen once done.
-starters = [70350082, 70350083, 70350084, 70350093, 70350250]
+# Objects of the game that start one: the same pedestal under several numbers, and the start of
+# a boat race. Which ones were seen: docs/dev/map.md.
+starters = [
+    70350082, 70350083, 70350084, # first regions
+    70350092, 70350093, 70350094,
+    70330334, 70330343, 70330344, # Sumeru
+    70330438, 70330439, 70330440, # in a mirage
+    70330658, 70330659, 70330660, # under water
+    70330735, 70330736, 70330737,
+    70330763, 70330764, 70330765,
+    70350250,                     # boat race
+]
 # State of a starter, as in `[object_state]`. Missing when it is to do, or failed.
 running = 201
 done = 202
