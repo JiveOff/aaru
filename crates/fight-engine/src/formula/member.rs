@@ -278,12 +278,16 @@ impl<'a> Member<'a> {
         let (talent, index) = rule.ratio.split_once('%')?;
         let ratio = number(index, complete.get(talent)?)?;
         let more = ratio * self.scene.stat(&rule.stat, self.name, at)?;
-        let follows = self.scene.strikes.iter().any(|next| {
-            self.owns(next.blow)
-                && rule.followed_by.is(&next.blow.ability)
-                && (0..=rule.within).contains(&(next.t - strike.t))
+        let mut signs = self.scene.strikes.iter().filter_map(|next| {
+            let sign = self.owns(next.blow) && rule.followed_by.is(&next.blow.ability);
+            sign.then_some(next.t - strike.t)
         });
-        Some((more, follows))
+        let follows = signs
+            .clone()
+            .any(|after| (0..=rule.within).contains(&after));
+        // Another hit had it too recently, or has it too soon.
+        let taken = signs.any(|after| (rule.within - rule.every..rule.every).contains(&after));
+        (follows || !taken).then_some((more, follows))
     }
 
     /// Works out formulas with the stats of a moment.

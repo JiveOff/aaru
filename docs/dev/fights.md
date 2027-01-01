@@ -370,7 +370,7 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   nothing changes stays 0: the ATK part of Xilonen's attacks.
 - Yae Miko's sakura gets 80% of her ATK from the passive of a quest (`strengthened`). A Stellar hit
   of that passive within 150 ms tells which ones. Without it the hit is tried without the 80% first,
-  then with, as `inferred`.
+  then with, as `inferred`, unless another one had it less than 2.5 s away.
 - `crates/fight-engine/tests/cases/` has amounts read on the screen in the game and worked out by
   hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
   Stellar hits prove the passive that a quest gives and the base that Sandrone adds (her ATK is

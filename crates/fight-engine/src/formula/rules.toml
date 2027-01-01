@@ -167,6 +167,7 @@ stat = "@atk"
 ratio = "extra%1"
 followed_by = "Avatar_Yae_PermanentSkill_3"
 within = 150
+every = 2500
 
 # How many of the others dealt these elements picks the value, in the game's order.
 [[allies]]

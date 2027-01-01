@@ -460,19 +460,21 @@ fn another_hit_tells_which_ones_a_passive_raises() {
     };
     let mut after = hit(200, 1.0);
     after["ability"] = json!("Avatar_Yae_PermanentSkill_3");
-    // 230 x (2 + 0.8) / 2 x 0.9 with the sign, or without it; 230 x 2 / 2 x 0.9.
+    // 230 x (2 + 0.8) / 2 x 0.9 with the sign, or without it, but not twice within 2.5 s;
+    // 230 x 2 / 2 x 0.9.
     let events = vec![
         sakura(100, 289.8),
         after,
         sakura(1000, 207.0),
         sakura(2000, 289.8),
+        sakura(4000, 289.8),
     ];
     let (file, tables) = played_by("YaeMiko", &fight(events), &tables);
     let check = formula_with(&file, &tables);
     // The passive's own hit is not in these tables.
     assert_eq!(
         (check.confirmed, check.inferred, check.unchecked),
-        (2, 1, 1)
+        (2, 1, 2)
     );
 }
 

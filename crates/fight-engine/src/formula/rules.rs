@@ -163,6 +163,8 @@ pub(super) struct Strengthened {
     pub ratio: String,
     pub followed_by: Named,
     pub within: i64,
+    /// The shortest time between two.
+    pub every: i64,
 }
 
 #[derive(Debug, Deserialize)]
