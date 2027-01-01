@@ -326,7 +326,7 @@ impl Stats {
             .collect()
     }
 
-    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 4] {
+    fn state_rows(&self, model: &Model, cx: &mut Context<Self>) -> [AnyElement; 3] {
         let text = self.text().map;
         [
             self.filter_row(
@@ -350,14 +350,6 @@ impl Stats {
                 Toggle::Layer(Layer::Unseen),
                 dot(draw::color(None)),
                 text.unseen,
-                None,
-                cx,
-            ),
-            self.filter_row(
-                "map-names",
-                Toggle::Names,
-                menu_icon(IconName::Type),
-                text.names,
                 None,
                 cx,
             ),

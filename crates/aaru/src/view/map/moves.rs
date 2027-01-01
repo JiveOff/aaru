@@ -55,7 +55,6 @@ pub(super) enum Toggle {
     /// All kinds of them at once.
     Puzzles,
     Trail,
-    Names,
     /// What the official map adds to the list, once it is there.
     Official,
     Floor(u64),

@@ -244,8 +244,8 @@
   points under a name are faint (`Scene::paint_named`), and the letters have a soft shadow.
 - A figure leaves while another name on display is in its way (`Label::shows_figure`). Names and
   figures come and go in time (`Turn`), never along the zoom: it can stop anywhere.
-- The names are asked even when they are turned off: without the game, the corner at the bottom left
-  shows the mean of the areas of the map on display.
+- The names have no switch since 0.1.6: one that was turned off before is ignored. Without the game,
+  the corner at the bottom left shows the mean of the areas of the map on display.
 
 ## Points ticked on the official map
 

@@ -148,9 +148,7 @@ impl Stats {
             _ => {}
         }
         // The player goes back to choosing what shows.
-        if toggle != Toggle::Names {
-            view.only = None;
-        }
+        view.only = None;
         match toggle {
             Toggle::Group(_) | Toggle::Materials(_) | Toggle::Official | Toggle::Floor(_) => {}
             Toggle::Puzzles => {
@@ -158,7 +156,6 @@ impl Stats {
             }
             Toggle::Points(group) => view.turn_points(group, animated),
             Toggle::Trail => filters.trail ^= true,
-            Toggle::Names => filters.names ^= true,
             Toggle::Layer(layer) => match layer {
                 Layer::Chests(kind) => filters.turn_kind(kind),
                 Layer::Points(id) => {
@@ -389,8 +386,7 @@ impl Stats {
             None => self.map_view.light(Toggle::Trail).on,
         };
         // Those of the surface: not over a floor.
-        let surface = 1. - scene.shade / floors::SHADE;
-        let names = self.map_view.light(Toggle::Names).on * surface;
+        let names = 1. - scene.shade / floors::SHADE;
         let parts = div()
             .absolute()
             .size_full()
