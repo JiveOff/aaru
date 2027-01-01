@@ -3,7 +3,7 @@
   "info": {
     "title": "Aaru",
     "version": "1",
-    "description": "What Aaru answers over HTTP to the tools of the same computer. Only reads: nothing can be changed. Turn it on under Settings, Tools. Rules and examples: http.md. For what happens live, see websocket.md.",
+    "description": "What Aaru answers over HTTP to the tools of the same computer. Only reads: nothing of the game or of the account can be changed. On by default since 0.1.7, see Settings, Tools. Rules and examples: http.md. For what happens live, see websocket.md.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -367,6 +367,175 @@
           }
         }
       }
+    },
+    "/access": {
+      "post": {
+        "operationId": "askAccess",
+        "summary": "Ask the player for a key",
+        "description": "Aaru shows the request, and the player accepts or refuses. No key is needed. See http.md.",
+        "security": [
+          {}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Asked. Show the code to the player.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessAsked"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "No name, or not JSON.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`blocked`: the player blocked this site. `unknown origin`: a page without an address, such as a file.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "The body must be sent as application/json.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "The player has just refused, or other requests wait.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TooManyRequests"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "followAccess",
+        "summary": "What the player answered",
+        "description": "About once a second.",
+        "security": [
+          {
+            "request": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccessAnswer"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The request expired, or its key was already used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/identity": {
+      "get": {
+        "operationId": "proveIdentity",
+        "summary": "Check that it is the same Aaru as before",
+        "description": "No key is needed: a tool checks the answer before it gives its key. See http.md.",
+        "security": [
+          {}
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "query",
+            "required": true,
+            "description": "`identity`, given with the key.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "challenge",
+            "in": "query",
+            "required": true,
+            "description": "Random, and new each time.",
+            "schema": {
+              "type": "string",
+              "minLength": 16,
+              "maxLength": 128,
+              "pattern": "^[A-Za-z0-9_-]+$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IdentityProof"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The challenge is missing or not as described.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No tool with an access has this identity.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -374,13 +543,18 @@
       "bearer": {
         "type": "http",
         "scheme": "bearer",
-        "description": "The key of the settings."
+        "description": "The key given to the tool, or the one of the settings."
       },
       "key": {
         "type": "apiKey",
         "in": "query",
         "name": "key",
         "description": "The same key. Neither is needed if the user does without it, except for web sites."
+      },
+      "request": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "`request`, from the answer of `POST /access`."
       }
     },
     "responses": {
@@ -576,6 +750,26 @@
           }
         }
       },
+      "OnTimer": {
+        "type": "object",
+        "required": [
+          "seconds",
+          "damage",
+          "dps"
+        ],
+        "properties": {
+          "seconds": {
+            "type": "number"
+          },
+          "damage": {
+            "type": "number"
+          },
+          "dps": {
+            "type": "number"
+          }
+        },
+        "description": "A DPS test of the Miliastra Wonderland, as the game counts it."
+      },
       "Fight": {
         "type": "object",
         "required": [
@@ -586,6 +780,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "absorbed",
           "characters",
           "enemies"
@@ -621,6 +816,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "absorbed": {
             "type": "number",
@@ -744,6 +949,7 @@
           "seconds",
           "damage",
           "dps",
+          "timer",
           "characters",
           "enemies",
           "whole"
@@ -772,6 +978,16 @@
           },
           "dps": {
             "type": "number"
+          },
+          "timer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/OnTimer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "characters": {
             "type": "array",
@@ -905,9 +1121,11 @@
               "absorbed",
               "reaction",
               "application",
+              "aura",
               "hp",
               "energy",
               "special_energy",
+              "bond",
               "buff",
               "press",
               "move",
@@ -934,7 +1152,29 @@
           },
           "of": {
             "type": "string",
-            "description": "`ref`, for `hp` and energy."
+            "description": "`ref`, for `hp`, energy, `bond` and `aura`."
+          },
+          "aura": {
+            "type": "string",
+            "examples": [
+              "pyro",
+              "hydro",
+              "cryo",
+              "electro",
+              "dendro",
+              "quicken",
+              "frozen",
+              "burning",
+              "burning_fuel"
+            ]
+          },
+          "left": {
+            "type": "number",
+            "description": "What is left of the aura, in U."
+          },
+          "rate": {
+            "type": "number",
+            "description": "What goes away each second, in U."
           },
           "by": {
             "type": "string",
@@ -1601,6 +1841,100 @@
           "value": {
             "type": "number",
             "description": "0.466 is 46.6%. `atk`, `hp`, `def` and `em` are in points."
+          }
+        }
+      },
+      "AccessRequest": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Shown to the player, cut at 40 characters."
+          },
+          "description": {
+            "type": "string",
+            "description": "What the tool does with it. Cut at 160 characters."
+          }
+        }
+      },
+      "AccessAsked": {
+        "type": "object",
+        "required": [
+          "request",
+          "code",
+          "expires_in"
+        ],
+        "properties": {
+          "request": {
+            "type": "string",
+            "description": "Secret. Follows this request, and gives access to nothing else."
+          },
+          "code": {
+            "type": "string",
+            "description": "4 characters, for the player to compare with Aaru's window."
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds left to the player."
+          }
+        }
+      },
+      "AccessAnswer": {
+        "type": "object",
+        "required": [
+          "status"
+        ],
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "allowed",
+              "denied"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "Only when allowed. Given until it is first used."
+          },
+          "identity": {
+            "type": "string",
+            "description": "Who this Aaru is for the tool: an Ed25519 public key, in base64url. Missing if Aaru could not keep its secret."
+          }
+        }
+      },
+      "IdentityProof": {
+        "type": "object",
+        "required": [
+          "identity",
+          "signature"
+        ],
+        "properties": {
+          "identity": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string",
+            "description": "Ed25519, in base64url, of `aaru-identity-v1`, the identity and the challenge, separated by a line feed."
+          }
+        }
+      },
+      "TooManyRequests": {
+        "type": "object",
+        "required": [
+          "error",
+          "retry_after"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "retry_after": {
+            "type": "integer",
+            "description": "Seconds."
           }
         }
       }

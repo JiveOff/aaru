@@ -1,4 +1,4 @@
-//! HP and energy of the team, HP of the enemies.
+//! HP, energy and Bond of Life of the team, HP of the enemies.
 
 use std::collections::HashMap;
 
@@ -10,6 +10,8 @@ use crate::protocol::{self, PROP_HP, PROP_MAX_HP};
 const PROP_ENERGY: std::ops::RangeInclusive<u64> = 1000..=1006;
 /// What some characters have instead, such as Skirk or Mavuika.
 const PROP_SPECIAL: u64 = 1007;
+/// Bond of Life left, in HP.
+const PROP_BOND: u64 = 2004;
 const ENERGY_TO_MAX: u64 = 1000 - 70;
 
 /// Latest known properties of each entity: those above and their maximums.
@@ -26,6 +28,7 @@ impl Gauge {
         let gauge = match current {
             PROP_HP => Self::Hp,
             PROP_SPECIAL => Self::Special,
+            PROP_BOND => Self::Bond,
             id if PROP_ENERGY.contains(&id) => Self::Energy,
             _ => return None,
         };
@@ -130,6 +133,13 @@ impl Combat {
                 r if r == p.statue => Some(Cause::Statue),
                 _ => None,
             })
+        } else if gauge == Gauge::Bond {
+            message.int(p.bond_reason).and_then(|reason| match reason {
+                r if r == p.bond_given => Some(Cause::Talent),
+                r if r == p.bond_taken => Some(Cause::Drain),
+                r if r == p.bond_paid => Some(Cause::Paid),
+                _ => None,
+            })
         } else {
             message.int(p.energy_reason).and_then(|r| match r {
                 r if r == p.burst => Some(Cause::Burst),
@@ -144,10 +154,9 @@ impl Combat {
         if !fight.fielded(id) {
             return;
         }
-        let mut vitals = fight.vitals.iter_mut().rev();
-        let mut same = vitals
-            .by_ref()
-            .filter(|v| (v.entity, v.gauge) == (id, gauge));
+        let vitals = fight.levels(gauge);
+        let mut told = vitals.iter_mut().rev();
+        let mut same = told.by_ref().filter(|v| (v.entity, v.gauge) == (id, gauge));
         let Some(last) = same.next() else {
             return;
         };
@@ -168,7 +177,7 @@ impl Combat {
         } else {
             // Without the new value, which should have come just before.
             let value = (last.value + amount).clamp(0.0, max);
-            fight.vitals.push(Vital {
+            vitals.push(Vital {
                 at,
                 value,
                 ..explained
@@ -183,6 +192,13 @@ impl Fight {
     pub fn fielded(&self, id: EntityId) -> bool {
         let avatar = self.own.get(&id);
         avatar.is_some_and(|avatar| self.team.is_empty() || self.team.contains(avatar))
+    }
+
+    fn levels(&mut self, gauge: Gauge) -> &mut Vec<Vital> {
+        match gauge {
+            Gauge::Bond => &mut self.bonds,
+            _ => &mut self.vitals,
+        }
     }
 
     /// The most HP this enemy could have while it was being hit: a test dummy goes back to
@@ -207,21 +223,30 @@ impl Fight {
                 continue;
             };
             let max = match gauge {
-                Gauge::Hp => PROP_MAX_HP,
-                Gauge::Energy | Gauge::Special => prop - ENERGY_TO_MAX,
+                Gauge::Hp => Some(PROP_MAX_HP),
+                Gauge::Energy | Gauge::Special => Some(prop - ENERGY_TO_MAX),
+                Gauge::Bond => None,
             };
-            let max = known.get(&max).copied().filter(|max| *max > 0.0);
+            let max = max
+                .and_then(|max| known.get(&max).copied())
+                .filter(|max| *max > 0.0);
             // Skirk also has an energy that she does not use, without a maximum.
-            if gauge == Gauge::Hp || max.is_some() {
+            let whole = match gauge {
+                Gauge::Hp => true,
+                Gauge::Bond => self.own.contains_key(&id),
+                _ => max.is_some(),
+            };
+            if whole {
                 found.push((gauge, *value, max));
             }
         }
         found.sort_by_key(|(gauge, ..)| *gauge);
         for (gauge, value, max) in found {
-            let mut last = self.vitals.iter().rev();
+            let vitals = self.levels(gauge);
+            let mut last = vitals.iter().rev();
             let last = last.find(|v| (v.entity, v.gauge) == (id, gauge));
             if last.is_none_or(|v| (v.value, v.max) != (value, max)) {
-                self.vitals.push(Vital {
+                vitals.push(Vital {
                     at,
                     entity: id,
                     gauge,

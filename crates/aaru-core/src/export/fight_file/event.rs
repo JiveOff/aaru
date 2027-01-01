@@ -77,6 +77,14 @@ pub(super) enum Event {
         to: String,
         element: &'static str,
     },
+    /// What is left of an element on an enemy.
+    Aura {
+        of: String,
+        aura: &'static str,
+        left: f64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        rate: Option<f64>,
+    },
     /// Someone comes onto the field.
     Swap {
         to: String,
@@ -85,6 +93,8 @@ pub(super) enum Event {
     Energy(Level),
     #[serde(rename = "special_energy")]
     SpecialEnergy(Level),
+    /// Bond of Life.
+    Bond(Level),
 }
 
 #[derive(Serialize)]

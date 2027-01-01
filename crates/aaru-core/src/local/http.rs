@@ -14,10 +14,10 @@ pub(super) struct Request {
     pub(super) path: String,
     pub(super) query: String,
     headers: HashMap<String, String>,
+    pub(super) body: Vec<u8>,
 }
 
 impl Request {
-    /// Without its body, if any.
     pub(super) fn read(stream: &mut TcpStream, timeout: Duration) -> Result<Self> {
         let started = Instant::now();
         let mut bytes = Vec::new();
@@ -30,7 +30,9 @@ impl Request {
             bytes.extend(&part[..read]);
         }
         let end = bytes.windows(4).position(|end| end == b"\r\n\r\n");
-        bytes.truncate(end.unwrap_or_default());
+        let end = end.unwrap_or_default();
+        let mut body = bytes.split_off(end + 4);
+        bytes.truncate(end);
         let text = String::from_utf8(bytes)?;
         let mut lines = text.split("\r\n");
         let mut first = lines.next().unwrap_or_default().split(' ');
@@ -47,11 +49,25 @@ impl Request {
                 .and_modify(|all| *all += &format!(",{value}"))
                 .or_insert_with(|| value.into());
         }
+        let length = headers.get("content-length");
+        let length = length.map_or(Ok(0), |length| length.parse::<usize>())?;
+        if length > MAX_REQUEST {
+            bail!("too long");
+        }
+        while body.len() < length {
+            let read = stream.read(&mut part)?;
+            if read == 0 || started.elapsed() > timeout {
+                bail!("cut short");
+            }
+            body.extend(&part[..read]);
+        }
+        body.truncate(length);
         Ok(Self {
             method: method.into(),
             path: path.into(),
             query: query.into(),
             headers,
+            body,
         })
     }
 

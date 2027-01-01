@@ -7,6 +7,7 @@ mod gear;
 pub mod tests;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread;
@@ -16,18 +17,23 @@ use aaru_core::capture::decoder::Decoded;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::{Count, Fight, Kind, Source, fight_store};
 use aaru_core::export::{fight_file, good};
+use aaru_core::local::access::Access;
+use aaru_core::local::access::identity::Master;
 use aaru_core::local::server;
 use aaru_core::local::server::{Ask, Library, Packets, Server};
 use aaru_core::names::Names;
+use aaru_core::online::secret;
 use chrono::{DateTime, Local};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use self::events::{Follower, Gains, Numbers, Words};
-use crate::accounts;
 use crate::engine::{Model, Status, lock};
 use crate::view::ENGLISH_NAMES;
+use crate::{accounts, settings};
 
+/// Its name among the secrets kept by the system.
+const MASTER: &str = "tools-identity";
 const LOOK_EVERY: Duration = Duration::from_millis(200);
 
 /// Messages kept of each type, to show them in the settings.
@@ -40,8 +46,10 @@ pub struct Tools {
     /// Also gives the game's packets to those who ask. Ignored outside debug builds.
     pub packets: bool,
     pub port: u16,
-    /// Empty until the first use.
+    /// Empty until the tools are on for the first time.
     pub key: String,
+    /// They are on without the player having chosen it yet.
+    pub by_default: bool,
     /// Lets tools in without the key, web pages excepted.
     pub keyless: bool,
 }
@@ -49,16 +57,33 @@ pub struct Tools {
 impl Default for Tools {
     fn default() -> Self {
         Self {
-            on: false,
+            on: true,
             packets: false,
             port: 22780,
             key: String::new(),
+            by_default: false,
             keyless: false,
         }
     }
 }
 
 impl Tools {
+    pub fn off() -> Self {
+        Self {
+            on: false,
+            ..Self::default()
+        }
+    }
+
+    /// True if they had none and needed it.
+    pub fn make_key(&mut self) -> anyhow::Result<bool> {
+        let missing = self.on && self.key.is_empty();
+        if missing {
+            self.key = server::new_key()?;
+        }
+        Ok(missing)
+    }
+
     pub fn address(&self) -> String {
         server::address(self.port, (!self.keyless).then_some(self.key.as_str()))
     }
@@ -69,16 +94,42 @@ impl Tools {
         server::http_address(self.port, key, path)
     }
 
-    fn start(&self, library: Library) -> Result<Option<Arc<Server>>, String> {
+    fn start(&self, library: Library, access: Arc<Access>) -> Result<Option<Arc<Server>>, String> {
         // Without a key, anyone could come in.
         if !self.on || self.key.is_empty() {
             return Ok(None);
         }
-        match Server::start(self.port, &self.key, self.keyless, self.packets, library) {
+        let server = Server::start(
+            self.port,
+            &self.key,
+            self.keyless,
+            self.packets,
+            library,
+            access,
+        );
+        match server {
             Ok(server) => Ok(Some(Arc::new(server))),
             Err(e) => Err(format!("{e:#}")),
         }
     }
+}
+
+/// The secret behind what Aaru proves to tools, made the first time that it is needed.
+fn master() -> Option<Master> {
+    let folder = settings::file("")?;
+    let kept = secret::read(MASTER, &folder).and_then(|text| Master::from_text(&text).ok());
+    kept.or_else(|| {
+        let made = Master::new().and_then(|master| {
+            secret::write(MASTER, &folder, &master.to_text())?;
+            Ok(master)
+        });
+        made.inspect_err(|e| eprintln!("no identity for the tools: {e:#}"))
+            .ok()
+    })
+}
+
+pub fn forget_identity(folder: &Path) -> anyhow::Result<()> {
+    secret::delete(MASTER, folder)
 }
 
 #[derive(Clone)]
@@ -94,6 +145,8 @@ pub struct Passed {
 #[derive(Default)]
 pub struct Running {
     server: Option<Arc<Server>>,
+    /// The tools that the player let in, and those that ask.
+    pub access: Arc<Access>,
     /// Why it could not start.
     pub error: Option<String>,
     packets: Packets,
@@ -107,6 +160,19 @@ pub struct Running {
 impl Running {
     pub fn packet(&mut self, decoded: &Decoded) {
         self.packets.send(self.server.as_deref(), decoded);
+    }
+
+    pub fn is_connected(&self, tool: &str) -> bool {
+        let server = self.server.as_ref();
+        server.is_some_and(|server| server.is_connected(tool))
+    }
+
+    /// Takes the access back from this tool, known by its hash.
+    pub fn revoke(&self, tool: &str) {
+        self.access.revoke(tool);
+        if let Some(server) = &self.server {
+            server.disconnect(tool);
+        }
     }
 
     pub fn clients(&self) -> usize {
@@ -150,13 +216,27 @@ impl Running {
     }
 }
 
+/// Reads the tools that the player let in.
+pub fn open(model: &Mutex<Model>) {
+    let mut model = lock(model);
+    if model.persistent {
+        model.tools.access = Arc::new(Access::open(settings::file("tools.toml"), Box::new(master)));
+    }
+}
+
 pub fn apply(model: &Arc<Mutex<Model>>, tools: &Tools) {
     // Unlocked meanwhile: stopping waits for a thread.
-    let old = lock(model).tools.server.take();
+    let (old, access) = {
+        let running = &mut lock(model).tools;
+        (running.server.take(), running.access.clone())
+    };
     if let Some(old) = old {
         old.stop();
     }
-    let started = tools.start(library(Arc::downgrade(model)));
+    if !tools.on {
+        access.forget_requests();
+    }
+    let started = tools.start(library(Arc::downgrade(model)), access);
     let mut model = lock(model);
     let running = &mut model.tools;
     running.generation += 1;
@@ -203,8 +283,19 @@ fn fights(model: &Mutex<Model>, limit: usize, before: Option<i64>) -> Value {
     json!({ "fights": fights.collect::<Vec<_>>() })
 }
 
+const ON_TIMER: Count = Count {
+    shields: false,
+    timer: true,
+};
+
+/// A DPS test of the Miliastra Wonderland, as the game counts it.
+fn on_timer(seconds: f64, damage: f64, dps: f64) -> Value {
+    json!({ "seconds": seconds, "damage": damage, "dps": dps })
+}
+
 fn summary(fight: &Summary, whole: bool, names: &Names) -> Value {
     let tally = fight.tally(Count::default());
+    let timer = fight.tally(ON_TIMER);
     let characters = tally.characters.iter().map(|part| {
         let mut entry = character(part.avatar, names);
         entry["damage"] = json!(part.damage);
@@ -223,6 +314,7 @@ fn summary(fight: &Summary, whole: bool, names: &Names) -> Value {
         "seconds": tally.seconds,
         "damage": tally.total,
         "dps": tally.dps(),
+        "timer": timer.timed.then(|| on_timer(timer.seconds, timer.total, timer.dps())),
         "characters": characters.collect::<Vec<_>>(),
         "enemies": enemies.collect::<Vec<_>>(),
         "whole": whole,
@@ -345,6 +437,7 @@ struct Watch {
     seen: Option<(u64, u64)>,
     finished: Option<(u64, i64, i64)>,
     clients: usize,
+    access: u64,
     follower: Follower,
     gains: Gains,
     words: Option<Words>,
@@ -353,6 +446,10 @@ struct Watch {
 impl Watch {
     fn look(&mut self, shared: &Mutex<Model>) {
         let mut model = lock(shared);
+        let access = model.tools.access.version();
+        if std::mem::replace(&mut self.access, access) != access {
+            model.touch();
+        }
         let Some(server) = model.tools.server.clone() else {
             return;
         };
@@ -470,6 +567,7 @@ fn character(avatar: u64, names: &Names) -> Value {
 fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Option<Value> {
     let started = fight.started()?;
     let absorbed = fight.absorbed_shares();
+    let timer = fight.tally(ON_TIMER);
     let characters = fight.shares().into_iter().filter_map(|share| {
         let Source::Avatar { avatar, team, .. } = share.source else {
             return None;
@@ -509,6 +607,7 @@ fn fight(fight: &Fight, over: bool, names: &Names, numbers: &mut Numbers) -> Opt
         "seconds": fight.seconds(),
         "damage": fight.total(),
         "dps": fight.dps(),
+        "timer": timer.timed().then(|| on_timer(timer.seconds(), timer.total(), timer.dps())),
         "absorbed": fight.total_absorbed(),
         "characters": characters,
         "enemies": enemies,

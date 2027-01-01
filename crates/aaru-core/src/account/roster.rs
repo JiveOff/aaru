@@ -11,8 +11,9 @@ use std::collections::{BTreeMap, HashMap};
 use serde::{Deserialize, Serialize};
 
 pub use self::character::{
-    ATTACK, BASE_ATTACK, BASE_DEFENSE, BASE_HP, CRIT_DAMAGE, CRIT_RATE, Character, DAMAGE_BONUSES,
-    DEFENSE, ELEMENTAL_MASTERY, ENERGY_RECHARGE, HEALING, MAX_HP, Sort, first_depot,
+    ATTACK, ATTACK_RATIO, BASE_ATTACK, BASE_DEFENSE, BASE_HP, CRIT_DAMAGE, CRIT_RATE, Character,
+    DAMAGE_BONUSES, DEFENSE, ELEMENTAL_MASTERY, ENERGY_RECHARGE, HEALING, MAX_HP, Sort,
+    first_depot,
 };
 use self::items::Stack;
 pub use self::items::{Artifact, Item, Owned, Standing, Weapon};

@@ -1,4 +1,7 @@
-//! Made-up content, for the settings and the first launch.
+//! Content for the settings and the first launch, without the game.
+
+mod playing;
+mod recorded;
 
 use aaru_core::combat::training::{Rotation, Verdict};
 use aaru_core::combat::{Element as Affinity, training};
@@ -6,7 +9,7 @@ use aaru_core::names::Names;
 use chrono::Local;
 use gpui_kit::*;
 
-use super::buffs::{Buffs, Ring};
+use super::buffs::Buffs;
 use super::content::{Damage, Display, Log, Member, Moment, Played, Training, color, toughest};
 use super::drawing::{Drawing, Ui};
 use super::guide::Lead;
@@ -20,6 +23,9 @@ use crate::engine::Model;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::theme;
+
+pub use self::recorded::Recorded;
+pub(super) use self::recorded::{Given, seconds};
 
 const DEMO_SECONDS: i64 = 29;
 
@@ -41,6 +47,9 @@ pub struct Preview {
     pub(super) text: &'static Text,
     pub(super) display: Display,
     pub(super) motion: Motion,
+    /// How far the radar shows, in metres. `None`: as chosen, without the zoom.
+    span: Option<f32>,
+    light: f32,
 }
 
 impl Preview {
@@ -118,6 +127,8 @@ impl Preview {
                 in_fight: false,
             },
             motion,
+            span: None,
+            light: 1.,
         }
     }
 
@@ -130,53 +141,6 @@ impl Preview {
         });
         preview.display.in_fight = scene == Scene::Fight;
         preview
-    }
-
-    /// A made-up fight that goes on, for someone who has not played yet.
-    pub fn fighting(text: &'static Text, names: &Names, time: f32) -> Self {
-        let team = |time: f32| {
-            let members = DEMO.into_iter().enumerate();
-            let members = members.map(|(i, (avatar, element, dps))| {
-                let dps = dps * f64::from(1. + 0.09 * (time * 1.3 + i as f32 * 2.).sin());
-                Member {
-                    avatar,
-                    color: theme::element(element),
-                    dps,
-                    damage: dps * (DEMO_SECONDS as f64 + f64::from(time)),
-                }
-            });
-            members.collect::<Vec<_>>()
-        };
-        // The bars slide, but the numbers have to be readable.
-        let mut motion = Motion::default();
-        motion.bars.approach(&team(time), 1.);
-        let team = team((time * 3.).floor() / 3.);
-        let turns = DEMO.into_iter().zip(DEMO_WORDS).enumerate();
-        let turns = turns.map(|(index, ((avatar, element, _), words))| Played {
-            avatar,
-            name: names.avatar(avatar),
-            color: theme::element(element),
-            words: words.iter().map(|word| (*word).into()).collect(),
-            index,
-            current: index + 1 == DEMO.len(),
-        });
-        Self {
-            text,
-            display: Display {
-                damage: Some(Damage {
-                    live: true,
-                    seconds: DEMO_SECONDS + time as i64,
-                    dps: team.iter().map(|m| m.dps).sum(),
-                    total: team.iter().map(|m| m.damage).sum(),
-                    enemy: None,
-                    team,
-                }),
-                log: Some(Log::fitting(turns.collect())),
-                buffs: Some(Buffs::example(text, false, Ring::Element).after(time)),
-                ..Display::default()
-            },
-            motion,
-        }
     }
 
     /// Without its other elements.
@@ -199,44 +163,6 @@ impl Preview {
                 in_fight: all.in_fight,
             },
             ..self
-        }
-    }
-
-    pub fn exploring(settings: &Settings, shape: Shape) -> Self {
-        let settings = Settings {
-            language: settings.language,
-            images: settings.images,
-            overlay_chests: Chests {
-                on: true,
-                shape,
-                ..Chests::default()
-            },
-            ..Settings::default()
-        };
-        Self {
-            text: Text::of(settings.language),
-            display: Display {
-                nearby: Nearby::example(&settings),
-                ..Display::default()
-            },
-            motion: Motion::default(),
-        }
-    }
-
-    /// The pity and the count of Radiance, or one of them, over a wish screen.
-    pub fn wishing(text: &'static Text, [pity, radiance]: [bool; 2]) -> Self {
-        let settings = Settings {
-            overlay_pity: Some(pity),
-            overlay_radiance: Some(radiance),
-            ..Settings::default()
-        };
-        Self {
-            text,
-            display: Display {
-                pity: Pity::example().wanted(&settings),
-                ..Display::default()
-            },
-            motion: Motion::default(),
         }
     }
 
@@ -275,11 +201,12 @@ impl Preview {
             ui,
             screen,
         };
-        // As far as chosen, without the zoom.
-        let span = self.display.nearby.as_ref().map(|nearby| nearby.range);
+        let chosen = self.display.nearby.as_ref().map(|nearby| nearby.range);
+        let span = self.span.or(chosen);
         div()
             .absolute()
             .inset_0()
+            .opacity(self.light)
             .text_color(theme::text())
             .text_size(ui.px(13.))
             .children(drawing.elements(&self.display, None, span))

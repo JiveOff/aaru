@@ -3,6 +3,7 @@
 //! Each step goes through a door in the shape of the logo.
 
 mod examples;
+mod tools;
 
 use self::examples::{above, chosen};
 use super::loading::colored;
@@ -10,7 +11,7 @@ use super::logo::{Place, doors};
 use super::motion::{glide, smooth};
 use super::*;
 use crate::assets::LOGO_ICON;
-use crate::overlay::DEMO;
+use crate::overlay::{DEMO, Recorded};
 use crate::{accounts, overlay, startup, tray};
 
 const LEAVING: f32 = 0.2;
@@ -29,7 +30,10 @@ const SETTLED: f32 = 1.1;
 const DOOR: f32 = 2.3;
 
 /// Doors drawn at once, the smallest ones not reached yet included.
-const DOORS: usize = 6;
+const DOORS: usize = 7;
+
+/// Among them, how many are smaller than the logo at the entrance.
+const SMALLER: usize = 3;
 
 /// Light of the doors, from the one with the size of the logo to those whose
 /// edges are outside the window.
@@ -72,6 +76,7 @@ enum Step {
     Exploration,
     Combat,
     Wishes,
+    Tools,
     Startup,
     Done,
 }
@@ -83,6 +88,7 @@ impl Step {
             (Self::Exploration, overlay::AVAILABLE),
             (Self::Combat, overlay::AVAILABLE),
             (Self::Wishes, overlay::AVAILABLE),
+            (Self::Tools, true),
             (Self::Startup, startup::available()),
         ];
         let asked = questions.into_iter().filter(|(_, available)| *available);
@@ -98,6 +104,7 @@ impl Step {
             // With the last actions, which came with the DPS in 0.1.3.
             Self::Combat => &["overlay", BUFFS],
             Self::Wishes => &["pity"],
+            Self::Tools => &["tools"],
             Self::Startup => &["startup"],
             Self::Entrance | Self::Done => &[],
         }
@@ -122,10 +129,14 @@ pub(super) struct Onboarding {
     step: Step,
     since: Instant,
     before: Option<Step>,
+    /// How long that one was on display.
+    shown: f32,
     /// How many doors were behind when it began.
     from: f32,
     /// Whether Aaru has to open with the computer. The system keeps it, not the settings.
     startup: Option<bool>,
+    /// Whether tools may ask, once answered.
+    tools: Option<bool>,
     /// What an update did not bring in its questions: the player already decided.
     known: Vec<&'static str>,
     /// Whether the last actions, the DPS and the buffs are ticked.
@@ -179,6 +190,9 @@ impl Onboarding {
         for (avatar, ..) in DEMO {
             has_image(&format!("avatars/{avatar}"));
         }
+        for image in Recorded::get().images() {
+            has_image(&image);
+        }
         let now = Instant::now();
         Self {
             questions,
@@ -187,8 +201,10 @@ impl Onboarding {
             step: Step::Entrance,
             since: now,
             before: None,
+            shown: 0.,
             from: 0.,
             startup: None,
+            tools: None,
             known: vec![],
             over_fights: [true; 3],
             over_wishes: [true; 2],
@@ -231,6 +247,7 @@ impl Onboarding {
     fn go(&mut self, step: Step) {
         self.from = self.behind();
         self.before = Some(self.step);
+        self.shown = self.time().max(SETTLED);
         self.step = step;
         self.since = Instant::now();
     }
@@ -253,7 +270,7 @@ impl Onboarding {
                 Step::Entrance if !self.still => 0.55 + 0.45 * beat(time / 4.2 - i as f32 * 0.11),
                 _ => 1.,
             };
-            let size = LOGO_SIZE * DOOR.powf(i as f32 - 2. + behind);
+            let size = LOGO_SIZE * DOOR.powf(i as f32 - SMALLER as f32 + behind);
             (light > 0.).then(|| (around(size), light * pulse))
         });
         doors(shown.collect())
@@ -275,7 +292,7 @@ fn around(size: f32) -> Place {
 /// Light of this door during a step. On the questions, the first door would go
 /// through the text.
 fn light(door: usize, step: Step) -> f32 {
-    let size = (door + step as usize).saturating_sub(2);
+    let size = (door + step as usize).saturating_sub(SMALLER);
     let light = LIGHTS.get(size).copied().unwrap_or_default();
     match step {
         Step::Entrance => light,
@@ -302,9 +319,7 @@ impl Stats {
     ) -> Option<AnyElement> {
         let onboarding = self.onboarding.as_ref()?;
         let (step, time) = (onboarding.step, onboarding.time());
-        // These examples are still. Discord's only changes each second, see `ticking`.
-        let calm = matches!(step, Step::Discord | Step::Exploration | Step::Wishes);
-        if !onboarding.still && (!calm || time < SETTLED) {
+        if !onboarding.still {
             window.request_animation_frame();
         }
         let logo = match (step, onboarding.before) {
@@ -315,7 +330,7 @@ impl Stats {
         };
         let size = LOGO_SIZE * DOOR.powf(onboarding.behind());
         let content = match onboarding.before {
-            Some(before) if time < LEAVING => self.screen(before, SETTLED, window, cx),
+            Some(before) if time < LEAVING => self.screen(before, onboarding.shown, window, cx),
             _ => self.screen(step, time, window, cx),
         };
         let leaving = onboarding.before.is_some() && time < LEAVING;
@@ -390,7 +405,7 @@ impl Stats {
                 .absolute()
                 .size_full()
                 .opacity(1. - time / LEAVING)
-                .child(self.screen(before, SETTLED, window, cx))
+                .child(self.screen(before, onboarding.shown, window, cx))
         });
         let layer = div().absolute().inset_0().child(onboarding.doors());
         Some(layer.children(question))
@@ -434,6 +449,7 @@ impl Stats {
                 self.settings.overlay_pity = Some(pity);
                 self.settings.overlay_radiance = Some(radiance);
             }
+            Step::Tools => onboarding.tools = Some(yes),
             Step::Startup => onboarding.startup = Some(yes),
             Step::Entrance | Step::Done => return,
         }
@@ -446,12 +462,16 @@ impl Stats {
             return;
         };
         let (startup, update) = (onboarding.startup, onboarding.update);
+        let tools = onboarding.tools;
         let asked = onboarding.questions.iter().flat_map(|step| step.offers());
         let asked = asked.map(|offer| (*offer).to_owned());
         self.settings.asked.extend(asked);
         self.stage = Stage::Loading;
         self.loader = Loader::new();
         self.set_discord(self.settings.discord);
+        if let Some(on) = tools {
+            self.let_tools_ask(on, cx);
+        }
         self.open_overlay(cx);
         if let Some(on) = startup
             && self.startup != Some(on)
@@ -487,7 +507,7 @@ impl Stats {
                 let yes = text
                     .onboarding
                     .chests_yes(self.settings.overlay_chests.shape);
-                let example = self.chests_example(example, cx);
+                let example = self.chests_example(time, example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Combat => {
@@ -512,7 +532,13 @@ impl Stats {
             Step::Wishes => {
                 let texts = [text.onboarding.ask_pity, text.onboarding.ask_pity_detail];
                 let yes = text.onboarding.pity_yes(self.over_wishes());
-                let example = self.wishes_example(example, cx);
+                let example = self.wishes_example(time, example, cx);
+                self.question(step, texts, yes, time, example, cx)
+            }
+            Step::Tools => {
+                let texts = [text.onboarding.ask_tools, text.onboarding.ask_tools_detail];
+                let yes = text.onboarding.tools_yes;
+                let example = self.tools_example(time, example, cx);
                 self.question(step, texts, yes, time, example, cx)
             }
             Step::Startup => {
@@ -744,7 +770,8 @@ mod tests {
             (Step::Discord, Step::Exploration),
             (Step::Exploration, Step::Combat),
             (Step::Combat, Step::Wishes),
-            (Step::Wishes, Step::Startup),
+            (Step::Wishes, Step::Tools),
+            (Step::Tools, Step::Startup),
         ] {
             for door in 0..DOORS - 1 {
                 assert_eq!(light(door + 1, step), light(door, after), "{door}");
@@ -752,8 +779,8 @@ mod tests {
         }
         assert!((0..DOORS).all(|door| light(door, Step::Done) == 0.));
         // Nothing smaller than the logo, which stands alone.
-        assert_eq!(light(2, Step::Entrance), 0.);
-        assert!(light(3, Step::Entrance) > light(4, Step::Entrance));
+        assert_eq!(light(3, Step::Entrance), 0.);
+        assert!(light(4, Step::Entrance) > light(5, Step::Entrance));
     }
 
     #[test]
@@ -803,7 +830,7 @@ mod tests {
         let new = all.filter(|offer| !asked.contains(**offer));
         let new: Vec<_> = new.copied().filter(|offer| *offer != "startup").collect();
         if overlay::AVAILABLE {
-            assert_eq!(new, ["chests", BUFFS, "pity"]);
+            assert_eq!(new, ["chests", BUFFS, "pity", "tools"]);
         }
     }
 
@@ -817,6 +844,12 @@ mod tests {
         assert!(settings.shows_buffs() && !chosen(BUFFS, &settings));
         settings.overlay_buffs = Some(false);
         assert!(chosen(BUFFS, &settings) && !chosen("pity", &settings));
+
+        // On by themselves, then as the player wants.
+        settings.tools.by_default = true;
+        assert!(!chosen("tools", &settings));
+        settings.tools.by_default = false;
+        assert!(chosen("tools", &settings));
     }
 
     #[test]

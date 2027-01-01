@@ -13,7 +13,7 @@ use gpui_kit::{
 };
 
 use super::node::Child;
-use crate::assets::{has_image, read_image};
+use crate::assets::{damages, has_image, read_image};
 
 /// Images side by side in the piece drawn over the game: the one in the middle is where the
 /// middle of the piece is, and each is at least as large as half of it.
@@ -95,6 +95,12 @@ impl Grid {
             name.is_some_and(|name| has_image(&format!("{}/{name}", self.folder)))
         });
         there.map(|(i, _)| 1 << i).sum()
+    }
+
+    fn damages(self, plan: Option<&Plan>) -> usize {
+        let names = self.names().filter_map(|(.., name)| name);
+        let tiles = names.map(|name| damages(&format!("{}/{name}", self.folder)));
+        tiles.sum::<usize>() + plan.map_or(0, |plan| damages(&plan.image))
     }
 
     fn compose(self, plan: Option<&Plan>) -> Option<RenderImage> {
@@ -338,13 +344,14 @@ fn look(wanted: Grid, plan: Option<Arc<Plan>>, cx: &mut App) {
     cx.spawn(async move |cx| {
         cx.background_executor().timer(wait).await;
         let make = async move {
+            let damaged = wanted.damages(plan.as_deref());
             let there = wanted.there(plan.as_deref());
-            (
-                there,
-                (there != before)
-                    .then(|| wanted.compose(plan.as_deref()))
-                    .flatten(),
-            )
+            let picture = (there != before)
+                .then(|| wanted.compose(plan.as_deref()))
+                .flatten();
+            // One was found damaged meanwhile, and left a hole: to be made again.
+            let whole = wanted.damages(plan.as_deref()) == damaged;
+            (if whole { there } else { 0 }, picture)
         };
         let (there, picture) = cx.background_executor().spawn(make).await;
         cx.update(|cx| {
