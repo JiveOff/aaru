@@ -20,6 +20,8 @@
     {"t": 0, "type": "energy", "of": "c2", "value": 60, "max": 60},
     {"t": 0, "type": "energy", "of": "c3", "value": 40.6, "max": 60},
     {"t": 0, "type": "special_energy", "of": "c1", "value": 45, "max": 100},
+    {"t": 0, "type": "fps", "value": 60},
+    {"t": 0, "type": "ping", "value": 14},
     {"t": 0, "type": "move", "by": "c1", "action": "normal", "step": 1},
     {"t": 40, "type": "hp", "of": "e1", "value": 3981750, "max": 4000000},
     {"t": 40, "type": "application", "from": "c1", "to": "e1", "element": "cryo"},
