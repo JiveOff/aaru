@@ -127,6 +127,9 @@ impl Enemy {
                 // No hit counts until its HP move again.
                 let until = changed.map_or(i64::MAX, |next| next.t);
                 excuse(window(&mut self.hits, from, until), until);
+                if pending + margin < lost {
+                    check.unchecked += 1;
+                }
             } else if gone || share {
                 check.unchecked += 1;
             } else {

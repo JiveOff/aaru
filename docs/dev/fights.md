@@ -310,9 +310,11 @@ the game. `cargo run -p fight-engine -- <file>...` prints what it finds, and the
   substats at 4 and 5 stars.
 - Not done: the length of the buffs, and the damage of a hit from the stats, buffs and
   resistances behind it. Both need the game's data.
-- Tried on 159 saved fights (2027-01-01, before the rule on the steps of bosses): 118 were
-  consistent. The others showed energy added twice when its reason came 1 to 16 ms after the
-  new value, and changes of character missing from the export.
+- Tried on 159 saved fights (2027-01-01): 137 consistent. Left: energy added twice when its
+  reason came 1 to 16 ms after the new value (7), characters whose coming was not recorded
+  (10), and losses of HP without a hit (4), 14 of them by one boss, 29121101.
+- In 16 of them, changing one confirmed hit at a time by 10% was noticed 282 times out of
+  320. The others dealt less than 5: HP are compared to half a point.
 - A saved fight keeps the amounts that Aaru read that day: a fix only shows on new ones.
 
 ## Enemy resistances

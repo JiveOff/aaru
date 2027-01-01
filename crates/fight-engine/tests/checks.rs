@@ -137,7 +137,7 @@ fn a_boss_can_stop_at_a_share_of_its_hp() {
     ]));
     let report = check(&file);
     assert!(report.is_consistent(), "{:?}", problems(&report));
-    assert_eq!(counts(&report, Topic::Damage), (1, 2));
+    assert_eq!(counts(&report, Topic::Damage), (1, 3));
 }
 
 #[test]
