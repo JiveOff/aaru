@@ -95,7 +95,12 @@ impl Stats {
         let tally = fight.tally(self.settings.count());
         let detail = fight
             .started()
-            .map(|at| self.when(at, fight.endgame, fight.stage, model));
+            .map(|at| self.when(at, fight.endgame, fight.stage, model))
+            .map(|when| {
+                let fps = fight.mean_fps().map(|fps| format!(" · {fps} FPS"));
+                let ping = fight.mean_ping().map(|ping| format!(" · ping {ping} ms"));
+                when + &fps.unwrap_or_default() + &ping.unwrap_or_default()
+            });
         let enemies = history::enemies(fight);
         let title = self.title(&enemies);
         let header = self

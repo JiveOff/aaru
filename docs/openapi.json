@@ -913,7 +913,9 @@
               "move",
               "swap",
               "distance",
-              "motion"
+              "motion",
+              "fps",
+              "ping"
             ],
             "description": "Which of the other fields are there: see fight-format.md."
           },
