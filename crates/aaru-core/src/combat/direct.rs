@@ -5,7 +5,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::combat::origins::hash;
+use crate::combat::origins::{self, hash};
 use crate::combat::reactions::Reaction;
 
 #[derive(Deserialize)]
@@ -37,14 +37,13 @@ static DIRECT: LazyLock<[Places; 2]> = LazyLock::new(|| {
 });
 
 /// `place` is the action of the ability that dealt the hit, or of the object's own ability
-/// when the game does not name it.
+/// when the game names none, or one that only says that an object hit.
 pub fn reaction(ability: Option<u64>, gadget: Option<u64>, place: u64) -> Option<Reaction> {
     let [abilities, gadgets] = &*DIRECT;
-    match ability {
-        Some(ability) => abilities.get(&(ability, place)),
-        None => gadgets.get(&(gadget?, place)),
-    }
-    .copied()
+    let own = ability.and_then(|ability| abilities.get(&(ability, place)));
+    let named = ability.and_then(origins::name).is_some();
+    let object = || gadgets.get(&(gadget.filter(|_| !named)?, place));
+    own.or_else(object).copied()
 }
 
 #[cfg(test)]
@@ -64,6 +63,8 @@ mod tests {
         assert_eq!(named(ineffa, 98819), Some(Reaction::LunarCharged));
         let flins = "Avatar_Flins_ElementalBurst_Attack";
         assert_eq!(named(flins, 163867), Some(Reaction::LunarCharged));
+        let short = "Avatar_Flins_ElementalArt_Q";
+        assert_eq!(named(short, 163883), Some(Reaction::LunarCharged));
         let odette = "Avatar_Odette_ElementalArt";
         assert_eq!(named(odette, 65739), None);
         assert_eq!(named(odette, 229515), Some(Reaction::StellarConduct));
@@ -79,5 +80,9 @@ mod tests {
         assert_eq!(object(41125002, 68107), Some(Reaction::LunarCharged));
         assert_eq!(object(41125003, 1041), Some(Reaction::LunarBloom));
         assert_eq!(object(41125003, 529), None);
+        let known = Some(hash(lauma));
+        assert_eq!(reaction(known, Some(41125003), 1041), None);
+        let unknown = reaction(Some(1189238326), Some(41125003), 1041);
+        assert_eq!(unknown, Some(Reaction::LunarBloom));
     }
 }
