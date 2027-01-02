@@ -103,7 +103,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   - A limit on an amount is written as two bonuses with opposite tests: Alyosha's 200% recharge.
   - `reactions`: only for their damage (Lauma's burst, Anastasya's constellation 2). The packets
     do not tell it from the other hits, so a bonus of this kind shows on each hit of the right
-    element, and its hits are not counted.
+    element, and its hits are not counted. Illuga's burst also has an amount for attacks, from the
+    same count: those attacks are counted, Zibai's Lunar ones among them, not the damage of the
+    reaction itself (the Moondrifts). Checked on two shared fights with constellation 2, which
+    answers every 7th: 24 of 24.
   - A plunge has hits on the way down and one at the end, and the packets give the same effect to
     both: a bonus for the end only, such as Xianyun's, is `some_attacks` and shows on no hit.
 - "Elevated" damage is a property of its own (`...EffectFactor`), which the packets tell like
@@ -118,6 +121,11 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
 - Vodyanitsa's skill goes to Stellar Swirl instead for some characters
   (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`).
 - Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
+- Those do not have the EM that buffs add, and the game works out the bonuses on hits at each of
+  them: Aaru adds it, and works them out again when it changes (`give_with_new_mastery`), with the
+  same count. Checked on two shared fights with Illuga: 816 EM, then 936 and 1,127 with buffs, give
+  the damage of every normal attack of Zibai. The ATK and DEF of whoever gives a bonus still are
+  those out of a fight.
 - Stellar-Conduct's field (`TeamAbility_StarSuperconductor`): the game sends the number of stacks
   to each character (`_StarSuperconductor_AllCountGV_OnAvatar`, 0 to 12), then puts the effect
   back, about every 4 s. The amounts come from two tables of the game's data (`FIELD_TABLES` in
@@ -155,6 +163,23 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
 - Reactions and team effects (Superconduct, Moonsign) name nobody.
+- Nor do the effects of domains, the Spiral Abyss and events (origin `ley_line`). Each row of
+  `DungeonLevelEntityConfigData` links a text of the game to an effect: those with a text get its
+  title, the name of the Abyss's blessing, or "Ley Line Disorder" (`ley_lines` in
+  `tools/build_buffs.py`). Their usual amounts and durations are in
+  `AbilityOverrideExcelConfigData`. The rows of the halves of an Abyss floor have no
+  `levelConfigName`: they hold the name of the effect themselves, in a field without a readable name. Seen on 2027-01-02 in a 7.3 domain (+20% ATK, +40% Stellar
+  reactions, one effect on each character). The others are only known from the data.
+- The benedictions that the player chooses in the Spiral Abyss (origin `benediction`, with the
+  game's ID) come from `TowerBuffExcelConfigData`, then `BuffExcelConfigData` and
+  `ItemAbilities.json`. They have no name: their text is shown. The server
+  puts them on the team, as it does for food. Food was seen on a recording (22 messages): its effect
+  comes in the usual report (command 6247, kind 1), with the hash of its name, no caster, no amount,
+  and `server` in its head. Benedictions come the same way, with their amount: seen in the Abyss on
+  2027-01-02 (Elemental Mastery +80 on both teams and in the next chamber, ATK +20%), 60 to
+  120 ms after command 5339.
+- The server numbers its effects on a character apart from the game's (`instance` of `[effect]`):
+  both start from 1. Mixed up, the end of a talent's effect took a benediction off.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the

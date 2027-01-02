@@ -7,7 +7,7 @@ use super::{
     Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Started, Triggered,
     running, unfinished,
 };
-use crate::combat::buffs::{self, Buff, Lasts};
+use crate::combat::buffs::{self, Buff, Lasts, Stat};
 use crate::combat::holds;
 use crate::combat::reactions::Reaction;
 use crate::protocol;
@@ -51,6 +51,7 @@ impl Combat {
             && let step = int(p.effect.step).unwrap_or_default()
             && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
             && (is_from_another(entry, target)
+                || int(p.effect.server).is_some()
                 || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
@@ -130,10 +131,40 @@ impl Combat {
     }
 
     fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let before = self.added_mastery(target);
+        self.change_buff(at, target, entry, data);
+        if self.added_mastery(target) != before {
+            self.give_with_new_mastery(at, target);
+        }
+    }
+
+    /// What buffs add to the EM of a character: the stats of their page do not have it.
+    fn added_mastery(&self, entity: EntityId) -> f32 {
+        let on = self.buffs.iter().filter(|b| b.target == entity);
+        let stats = on.flat_map(|b| &b.stats);
+        let mastery = stats.filter(|(stat, _)| *stat == Stat::Mastery);
+        mastery.filter_map(|(_, value)| *value).sum()
+    }
+
+    /// The game works out at each hit the damage that goes by the EM of whoever gives it.
+    fn give_with_new_mastery(&mut self, at: i64, caster: EntityId) {
+        let concerned =
+            |g: &&Giver| g.caster == caster && buffs::depends(g.effect, g.step, *buffs::MASTERY);
+        let givers: Vec<Giver> = self.givers.iter().filter(concerned).copied().collect();
+        for giver in givers {
+            let running = |b: &&Buff| (b.target, b.number) == (giver.target, giver.number);
+            let stacks = self.buffs.iter().filter(running).filter_map(Buff::stacks);
+            // The count goes on.
+            let since = stacks.map(|stacks| stacks.since).min();
+            self.replace_bonuses(at, giver, since.unwrap_or(at));
+        }
+    }
+
+    fn change_buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
         let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
-        let Some(number) = int(head, p.instance) else {
+        let Some(number) = instance(entry) else {
             return;
         };
         // Also when the end of the one before was missed.
@@ -183,11 +214,7 @@ impl Combat {
         } else {
             computed.unwrap_or_default()
         };
-        let source = if caster == target {
-            self.source(target)
-        } else {
-            self.origin(caster, target).0
-        };
+        let source = self.giver(head, caster, target);
         let lasts = effect.and_then(|effect| {
             self.start_step(at, (caster, effect, step), (target, number));
             let started = |step| {
@@ -214,7 +241,7 @@ impl Combat {
                 lasts,
             };
             self.givers.push(giver);
-            self.give(at, giver);
+            self.give(at, giver, at);
         }
         // An enemy's own effects are only worth showing when we know what they do.
         if stats.is_empty() || own && stats.iter().any(|(_, value)| value.is_none()) {
@@ -235,6 +262,18 @@ impl Combat {
         self.start_buff(buff);
     }
 
+    fn giver(&self, head: Option<Message>, caster: EntityId, target: EntityId) -> Source {
+        let p = &protocol::current().effect;
+        if head.is_some_and(|head| head.int(p.server).is_some()) {
+            // Food or a benediction of the Abyss: nobody's talent.
+            Source::Unattributed
+        } else if caster == target {
+            self.source(target)
+        } else {
+            self.origin(caster, target).0
+        }
+    }
+
     fn start_step(&mut self, at: i64, step: (EntityId, u64, u64), place: (EntityId, u64)) {
         let place = Some(place);
         let reused = self.started.values_mut().filter(|s| s.place == place);
@@ -246,8 +285,7 @@ impl Combat {
     /// The game tells what is left of an effect: it was given again, or hits slow it down.
     fn timer(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
-        let place = entry.message(p.head).and_then(|h| h.int(p.instance));
-        let place = place.map(|number| (target, number));
+        let place = instance(entry).map(|number| (target, number));
         let rate = data.and_then(|d| d.float(p.rate)).filter(|r| *r > 0.0);
         let (Some(data), Some(place), Some(rate)) = (data, place, rate) else {
             return;
@@ -328,10 +366,10 @@ impl Combat {
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
-    fn give(&mut self, at: i64, giver: Giver) {
+    fn give(&mut self, at: i64, giver: Giver, since: i64) {
         let Giver { effect, step, .. } = giver;
         let own = giver.caster == giver.target;
-        for (stats, limits) in buffs::bonuses(effect, step, at, own, &(&*self, giver)) {
+        for (stats, limits) in buffs::bonuses(effect, step, since, own, &(&*self, giver)) {
             self.start_buff(Buff {
                 at,
                 end: None,
@@ -354,13 +392,17 @@ impl Combat {
         };
         let givers: Vec<Giver> = self.givers.iter().filter(concerned).copied().collect();
         for giver in givers {
-            let (target, number) = (giver.target, giver.number);
-            buffs::end_bonuses(&mut self.buffs, target, number, at);
-            if let Some(fight) = unfinished(&mut self.fights, self.end) {
-                buffs::end_bonuses(&mut fight.buffs, target, number, at);
-            }
-            self.give(at, giver);
+            self.replace_bonuses(at, giver, at);
         }
+    }
+
+    fn replace_bonuses(&mut self, at: i64, giver: Giver, since: i64) {
+        let (target, number) = (giver.target, giver.number);
+        buffs::end_bonuses(&mut self.buffs, target, number, at);
+        if let Some(fight) = unfinished(&mut self.fights, self.end) {
+            buffs::end_bonuses(&mut fight.buffs, target, number, at);
+        }
+        self.give(at, giver, since);
         self.buffs.retain(|b| b.end.is_none());
     }
 
@@ -573,6 +615,15 @@ impl Combat {
     }
 }
 
+/// The number of an effect on its target. The server counts its own apart, from 1 too.
+pub(super) fn instance(entry: Message) -> Option<u64> {
+    const SERVER: u64 = 1 << 32;
+    let p = &protocol::current().effect;
+    let head = entry.message(p.head)?;
+    let number = head.int(p.instance)?;
+    Some(head.int(p.server).map_or(number, |_| number | SERVER))
+}
+
 /// Whether a step of an effect comes from somebody else, or from a zone.
 fn is_from_another(entry: Message, target: EntityId) -> bool {
     let p = &protocol::current().effect;
@@ -593,7 +644,11 @@ impl buffs::Known for (&Combat, Giver) {
     fn param(&self, name: u64) -> Option<f32> {
         let (combat, giver) = self;
         let ability = giver.ability.map(|ability| (giver.caster, ability));
-        ability.and_then(|ability| combat.amount(ability, name))
+        let amount = ability.and_then(|ability| combat.amount(ability, name))?;
+        if name == *buffs::MASTERY {
+            return Some(amount + combat.added_mastery(giver.caster));
+        }
+        Some(amount)
     }
 
     fn theirs(&self, name: u64) -> Option<f32> {

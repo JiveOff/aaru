@@ -274,8 +274,16 @@ impl Point {
     }
 }
 
-/// Cut when it is too long for a card.
-pub(super) fn note(answer: &[u8]) -> Result<String> {
+/// What a player gave about a point, often one without the other.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Note {
+    /// Cut when they are too long for a card.
+    pub words: String,
+    /// The address of its picture, for `images::ask`.
+    pub picture: Option<String>,
+}
+
+pub(super) fn note(answer: &[u8]) -> Result<Note> {
     #[derive(Deserialize)]
     struct Answer {
         data: Option<Data>,
@@ -288,15 +296,18 @@ pub(super) fn note(answer: &[u8]) -> Result<String> {
     struct Info {
         #[serde(default)]
         content: String,
+        #[serde(default)]
+        img: String,
     }
     let answer: Answer = serde_json::from_slice(answer)?;
-    let content = answer.data.context("no point")?.info.content;
+    let Info { content, img } = answer.data.context("no point")?.info;
     let mut words = content.split_whitespace().collect::<Vec<_>>().join(" ");
     if let Some((end, _)) = words.char_indices().nth(NOTE) {
         words.truncate(end);
         words.push('…');
     }
-    Ok(words)
+    let picture = images::is_of_the_map(&img).then_some(img);
+    Ok(Note { words, picture })
 }
 
 pub(super) fn points(answer: &[u8]) -> Result<Vec<Point>> {

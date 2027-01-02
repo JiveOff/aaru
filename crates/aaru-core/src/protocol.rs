@@ -665,6 +665,7 @@ pub struct Effect {
     pub instance: u32,
     pub number: u32,
     pub caster: u32,
+    pub server: u32,
     pub ended: u32,
     pub effect: u32,
     pub effect_hash: u32,

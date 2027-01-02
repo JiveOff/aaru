@@ -31,7 +31,8 @@ gather from there, in order.
 ## Floors and heights
 
 - The site gives the floor of a point (`floor_id`, named by `point_group`), never its height. A
-  step stays on one floor. Mondstadt to Sumeru have nearly no floors on the site.
+  step stays on one floor. Qiqi's Notebook has other numbers for its floors, not matched: for a
+  player's step, the page shows the floor of its teleport point. Mondstadt to Sumeru have nearly no floors on the site.
 - The height shown is the game's own: it announces what grows about 100 m away
   (`World::gathers`), with its exact place, which replaces the site's.
 

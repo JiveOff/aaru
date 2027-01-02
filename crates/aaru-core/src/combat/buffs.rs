@@ -15,9 +15,9 @@ pub use self::lines::{Line, sum};
 pub(crate) use self::stat::element_key;
 pub use self::stat::{Attack, Bonus, Scope, Stat};
 pub(crate) use self::table::{
-    Known, OwnEffects, Reach, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
-    heal_name, heal_tagged, heals_as, is_burst_energy, is_cryo, is_resonance, lasts, shield,
-    shield_name, told, uses_event,
+    Known, MASTERY, OwnEffects, Reach, bonuses, computed, depends, driver, fight_prop, follows,
+    has_bonuses, heal_name, heal_tagged, heals_as, is_burst_energy, is_cryo, is_resonance, lasts,
+    shield, shield_name, told, uses_event,
 };
 use self::table::{Step, TABLE, names, step};
 use crate::combat::origins::hash;
@@ -50,6 +50,10 @@ pub enum Origin {
     Resonance,
     Reaction,
     Moonsign,
+    /// Of a domain, the Spiral Abyss or an event.
+    LeyLine,
+    /// Chosen by the player in the Spiral Abyss.
+    Benediction(u64),
 }
 
 impl Origin {
@@ -59,6 +63,7 @@ impl Origin {
             return match kind {
                 "weapon" => Some(Self::Weapon(id)),
                 "set" => Some(Self::Set(id)),
+                "benediction" => Some(Self::Benediction(id)),
                 _ => None,
             };
         }
@@ -70,6 +75,7 @@ impl Origin {
             "resonance" => Self::Resonance,
             "reaction" => Self::Reaction,
             "moonsign" => Self::Moonsign,
+            "ley_line" => Self::LeyLine,
             _ => Self::Constellation(key.strip_prefix('c')?.parse().ok()?),
         })
     }
@@ -85,7 +91,8 @@ pub struct Buff {
     /// `None` while it lasts, and for good if the fight ended first.
     pub end: Option<i64>,
     pub target: EntityId,
-    /// The game's number for it on that target. Used again later for others.
+    /// The game's number for it on that target. Used again later for others. See
+    /// `effects::instance`.
     pub number: u64,
     /// Whose effect it is. `Unattributed` when the packets do not tell, as for a
     /// reaction.
@@ -438,5 +445,41 @@ mod tests {
         for from in steps.filter_map(|step| step.from.as_deref()) {
             assert!(Origin::new(from).is_some(), "{from}");
         }
+    }
+
+    #[test]
+    fn names_a_ley_line_disorder() {
+        let buff = |name| Buff {
+            at: 0,
+            end: None,
+            target: 1,
+            number: 1,
+            source: Source::Unattributed,
+            effect: Some(hash(name)),
+            step: 2,
+            stats: vec![],
+            bonus: None,
+            lasts: None,
+        };
+        let domain = buff("LevelBuff_LoopDungeon_StarRection_7_3");
+        // As in a fight recorded on 7.3.
+        assert_eq!(domain.effect, Some(3433884917));
+        assert_eq!(domain.origin(), Some(Origin::LeyLine));
+        assert_eq!(domain.name(Lang::English), Some("Ley Line Disorder"));
+        assert_eq!(domain.name(Lang::French), Some("Anomalie énergétique"));
+        let stats = computed(hash("LevelBuff_LoopDungeon_StarRection_7_3"), 2, |_| None);
+        assert!(stats.unwrap().contains(&(Stat::AtkRatio, Some(0.2))));
+        // Those of the halves of the Spiral Abyss.
+        let abyss = buff("LevelBuff_TowerBuff_StarReactionUp_7_1");
+        let origin = Buff { step: 0, ..abyss }.origin();
+        assert_eq!(origin, Some(Origin::LeyLine));
+        let step = |step| Buff {
+            step,
+            ..buff("Atk_Dungeon")
+        };
+        assert_eq!(step(6).origin(), Some(Origin::Benediction(701001)));
+        assert_eq!(step(6).name(Lang::English), Some("Character ATK +20%"));
+        // Given by another step, below half HP.
+        assert_eq!(step(2).origin(), Some(Origin::Benediction(701026)));
     }
 }
