@@ -119,6 +119,10 @@ pub(super) enum Event {
         gained: f64,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         food: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
     },
     Shield {
         #[serde(skip_serializing_if = "Option::is_none")]
