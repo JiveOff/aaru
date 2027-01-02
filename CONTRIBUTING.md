@@ -53,3 +53,15 @@ cargo test -p aaru-core --locked
   [drops the signatures](https://docs.github.com/en/authentication/managing-commit-signature-verification/about-commit-signature-verification).
 
 `git log --first-parent main` then shows one line for each pull request.
+
+## Version numbers
+
+They say what an update changes for the people who use Aaru, not for its code:
+
+- **Patch** (0.2.0 to 0.2.1): fixes and small additions.
+- **Minor** (0.1.7 to 0.2.0): a big feature, or a change that matters for their data or their
+  tools, such as moving the data folders, or breaking the format of fight files or the local API.
+- **1.0**: once the fight format and the local API are stable enough to promise not to break them.
+
+The maintainer chooses the number when releasing: leave it alone in a pull request, and say
+there if your change breaks one of these.

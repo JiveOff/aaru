@@ -21,8 +21,8 @@ since 2026-12-28, and the first version is 0.1.0.
 
 To publish, with the maintainer's agreement each time:
 
-1. Change the version in a pull request, run `cargo check` so that `Cargo.lock`
-   follows, and merge it.
+1. Change the version in a pull request ([which number](../CONTRIBUTING.md#version-numbers)),
+   run `cargo check` so that `Cargo.lock` follows, and merge it.
 2. Tag that commit of `main` with `v` and the version, and push the tag. The workflow
    refuses a tag that is not the version in `Cargo.toml`.
 3. Try the archive of the draft release on the PC, and replace its automatic notes with
