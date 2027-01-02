@@ -354,7 +354,7 @@ impl<'a> Member<'a> {
         moments.extend(changes(t - KEPT, t));
         moments.extend(self.pressed(t));
         let likely = moments.len();
-        moments.extend(self.scene.ends(self.name, t).then_some(t + 1));
+        moments.extend(self.scene.turns(self.name, t).then_some(t + 1));
         // What is launched can be so a while after the press.
         for press in self.pressed(t) {
             let slow = RULES.slow.iter().find(|rule| {

@@ -60,6 +60,7 @@ replaced = [
     { ability = "Weapon_Catalyst_Bludnye", stat = "atk" },
     { ability = "Avatar_Vodyanitsa_ElementalArt", stat = "atk" },
     { ability = "Avatar_Lauma_ElementalBurst", stat = "flat_damage" },
+    { ability = "Relic_RaiseDefenceAndRock", stat = "def" },
 ]
 
 # The file tells what is left of it after each hit, and its giver takes some too. Up to 0.1.6, it

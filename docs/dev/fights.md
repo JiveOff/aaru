@@ -571,16 +571,19 @@ see below.
 - The Lunar-Crystallize reaction is the same with Geo or Hydro and 0.96, in two fights of Zibai: 0.6
   of the x 1.6 of direct damage, so a flat bonus counts for 0.6 in each share too. Linnea's first
   constellation does (`on_shares`), Illuga's burst does not, and the reaction takes none of its
-  charges. Who has a share is settled when the hit's owner triggers the reaction, 0.1 to 1 s before.
-  How long an element counts is less clear: 1.7 s was once too long, 2.7 s was not. So it is sure up
-  to 1.5 s, and tried with and without up to 5.1 s. Lumi deals the same damage beside her own hits.
+  charges. A few hits come from one reaction, the first 0.28 to 0.48 s after it: who has a share is
+  settled by that reaction, and is everyone who brought Geo or Hydro since the reaction that set off
+  the hits before, however long ago. Nobody knows who did before the fight: the first hits are tried
+  with and without them. Lumi deals the same damage beside her own hits, always with a share of
+  everyone who brought an element so far. All 120 hits of the reaction in the two fights fit.
 - All the shares and CRITs can make up to 64 amounts. Above 16, the more there are, the closer one
   has to be to the hit: a random amount does not fit more often. They are guesses, never sure.
 - `[[exposed]]`: a lower resistance that files do not tell, after the giver's presses (Linnea's
   Lumi). It depends on the Moonsign, counted from the characters of `moonsign`.
 - A buff that ends at the very moment of a hit can be gone already, when who had it has just left the
-  field (Nahida's Elemental Mastery, Lauma's skill 61 ms after the swap): the hit is tried with and
-  without it, and is inferred at most.
+  field (Nahida's Elemental Mastery, Lauma's skill 61 ms after the swap), and one that starts then
+  can count already: what is launched and the shares of a reaction are tried with and without it,
+  and the hit is inferred at most.
 - `[[cast]]`: an effect of a press for the whole team, tried with and without when the file never has
   it: Lauma's Pale Hymn and first passive, missing in a file of 0.1.6. What her skill adds to the
   hymn is not told, so up to 36 hits can have it. A recording had 30.

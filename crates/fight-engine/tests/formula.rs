@@ -1172,12 +1172,14 @@ fn who_shares_a_lunar_crystallize_is_settled_by_the_reaction() {
             "t": t, "type": "reaction", "from": from, "to": "e1", "reaction": "lunar_crystallize",
         })
     };
-    let check = |events: Vec<Value>, damage: f64| {
-        let hit = json!({
-            "t": 6000, "type": "hit", "from": "c1", "to": "e1", "element": "geo",
+    let hit = |t: i64, damage: f64| {
+        json!({
+            "t": t, "type": "hit", "from": "c1", "to": "e1", "element": "geo",
             "ability_hash": 1_270_591_090, "damage": damage, "crit": true,
-        });
-        let mut file = fight(events.into_iter().chain([hit]).collect());
+        })
+    };
+    let check = |events: Vec<Value>, damage: f64| {
+        let mut file = fight(events.into_iter().chain([hit(6000, damage)]).collect());
         file["enemies"][0]["resistances"]["geo"] = json!(0.1);
         dress_the_second(&mut file);
         let check = formula_with(&file, &tables);
@@ -1186,10 +1188,23 @@ fn who_shares_a_lunar_crystallize_is_settled_by_the_reaction() {
     // 96 each, and twice as much for the one with a CRIT: 192 + 96 / 2, by 0.9.
     let both = || vec![reacts(5000, "c2"), reacts(5500, "c1")];
     assert_eq!(check(both(), 216.0), 1);
-    // The other one came after the reaction: 192 by 0.9.
-    let late = || vec![reacts(5500, "c1"), reacts(5600, "c2")];
-    assert_eq!(check(late(), 172.8), 1);
-    assert_eq!(check(late(), 216.0), 0);
+    // What they brought before the fight would count too.
+    assert_eq!(check(vec![reacts(5500, "c1")], 216.0), 1);
+    // The hits of the reaction before took everyone who had brought an element until then.
+    let after = |t: i64| {
+        let events = [reacts(2000, "c1"), hit(2300, 1.0), reacts(5500, "c1")];
+        let mut events = Vec::from(events);
+        let place = events.iter().filter(|e| e["t"].as_i64() < Some(t)).count();
+        events.insert(place, reacts(t, "c2"));
+        events
+    };
+    assert_eq!(check(after(1500), 172.8), 1);
+    assert_eq!(check(after(1500), 216.0), 0);
+    assert_eq!(check(after(2100), 216.0), 1);
+    assert_eq!(check(after(1500), 237.6), 0);
+    assert_eq!(check(after(2100), 237.6), 1);
+    // Too late for these hits.
+    assert_eq!(check(after(5600), 216.0), 0);
 }
 
 #[test]
