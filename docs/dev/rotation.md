@@ -22,7 +22,9 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   `tools/build_holds.py` from their names in the game data. Seen on 2026-12-28 with one
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
-  press of skill 10609, which is ignored.
+  press of skill 10609, which is ignored. Varesa is not in the table: her held skill goes on
+  as a sprint, whose motion is that of a dash. Seen once, 209 ms after the press, when a tap
+  cannot be followed by a dash before about 600 ms: under 400 ms, it is the skill (`onrushes`).
 - What a button does comes from its place in the character's talents, not from its icon: the
   icons of the skill and the burst are swapped for the Cryo and Dendro Travelers. Only the
   variants, which have no place there, are told by their icon (`casts` in

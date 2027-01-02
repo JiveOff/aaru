@@ -40,6 +40,12 @@ pub(super) const SKIRK: u64 = 10000114;
 
 pub(super) const MAVUIKA: u64 = 10000106;
 
+pub(super) const VARESA: u64 = 10000111;
+
+/// Held, her skill goes on as a sprint, 209 ms after the press in game. Tapped, no dash can
+/// follow before about 600 ms.
+const ONRUSH_MS: i64 = 400;
+
 /// Durin's second skills, a moment after the first: with the skill button, and with the
 /// attack button. Nothing in the game's data tells them from Kazuha's plunge.
 const DURIN_PURITY: u64 = 11233;
@@ -304,8 +310,23 @@ pub(super) fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
         });
     }
     hold_skills(fight, start, &mut actions);
+    onrushes(&mut actions);
     walk_cancels(fight, start, &mut actions);
     actions
+}
+
+/// The sprint of Varesa's held skill looks like a dash.
+fn onrushes(actions: &mut Vec<Action>) {
+    for i in (1..actions.len()).rev() {
+        let [skill, dash] = [actions[i - 1], actions[i]];
+        if [skill.avatar, dash.avatar] == [VARESA; 2]
+            && (skill.kind, dash.kind) == (Move::Skill, Move::Dash)
+            && dash.at - skill.at < ONRUSH_MS
+        {
+            actions[i - 1].held = true;
+            actions.remove(i);
+        }
+    }
 }
 
 /// Marks the attacks and dashes cut short by a walk, itself cut short by the next action.

@@ -1,6 +1,6 @@
 use super::config::{KNOWN, key, max_level, target};
 use super::notation::turns_words;
-use super::rotation::{MAVUIKA, SKIRK, ends_spin, spins};
+use super::rotation::{MAVUIKA, SKIRK, VARESA, ends_spin, spins};
 use super::*;
 use crate::account::gear;
 use crate::account::roster::Roster;
@@ -257,6 +257,25 @@ fn tells_which_button_ends_durins_skill() {
         "EN"
     );
     assert_eq!(durin(&[(0, 11232), (150, 11232)]), "E");
+}
+
+#[test]
+fn varesas_held_skill_is_not_a_dash() {
+    use Move::{Charged, Dash, Plunge, Skill};
+    let played = |avatar, dash| {
+        let fight = fight(&[
+            (0, avatar, Skill),
+            (dash, avatar, Dash),
+            (1720, avatar, Charged),
+            (2509, avatar, Plunge),
+            (3400, avatar, Dash),
+        ]);
+        turns_words(&rotation_so_far(&fight, i64::MAX), true).join(" ")
+    };
+    // A player's fight, 2027-01-02.
+    assert_eq!(played(VARESA, 209), "hE CPD");
+    assert_eq!(played(VARESA, 650), "E DCPD");
+    assert_eq!(played(SKIRK, 209), "E DCPD");
 }
 
 #[test]
