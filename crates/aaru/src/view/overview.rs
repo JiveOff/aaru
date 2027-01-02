@@ -5,7 +5,7 @@ use std::borrow::Cow;
 use aaru_core::account::achievements::{Achievement, TABLE};
 use aaru_core::account::gear;
 use aaru_core::account::roster;
-use aaru_core::combat::endgame::{self, Endgame, WONDERLAND_KEY};
+use aaru_core::combat::endgame::{self, Endgame, MODES, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
 
 use crate::assets::{LOGO_LINE, STAGES, has_image, is_coming};
@@ -801,18 +801,18 @@ impl Stats {
 }
 
 fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
-    match boss {
-        Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
-        None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
-            picture("materials", WONDERLAND_KEY)
-                .size(px(60.))
-                .into_any_element()
-        }
-        None => Icon::new(IconName::Swords)
-            .size(px(26.))
-            .text_color(theme::secondary())
-            .into_any_element(),
+    let (folder, name, size) = match (boss, at.emblem()) {
+        (Some(boss), _) => ("bosses", boss.to_string(), 72.),
+        (None, Some(emblem)) => (MODES, emblem.to_owned(), 72.),
+        (None, None) => ("materials", WONDERLAND_KEY.to_string(), 60.),
+    };
+    if boss.is_some() || shows(folder, &name) {
+        return picture(folder, name).size(px(size)).into_any_element();
     }
+    Icon::new(IconName::Swords)
+        .size(px(26.))
+        .text_color(theme::secondary())
+        .into_any_element()
 }
 
 /// Once downloaded: until then, the picture of the mode.
@@ -828,9 +828,9 @@ fn stage_cover(model: &Model) -> Option<AnyElement> {
     })
 }
 
-/// The picture of this material is here, or on its way: not with the images turned off.
-fn shows(material: u64) -> bool {
-    let name = format!("materials/{material}");
+/// The picture is here, or on its way: not with the images turned off.
+fn shows(folder: &str, name: &str) -> bool {
+    let name = format!("{folder}/{name}");
     has_image(&name) || is_coming(&name)
 }
 
