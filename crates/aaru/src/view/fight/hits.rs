@@ -90,6 +90,8 @@ impl Stats {
             let Some(fight) = this.displayed(&model) else {
                 return Vec::new();
             };
+            // The times of the hits are those without the pauses.
+            let fight = &*fight.played();
             let seen = seen.map(|line| {
                 let place = first + line;
                 let (hit, outcome) = &hits[place];
