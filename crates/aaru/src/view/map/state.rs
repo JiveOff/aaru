@@ -556,6 +556,8 @@ impl MapView {
             which: Chosen::Spot(s.id),
             chosen: chosen == Some(Chosen::Spot(s.id)),
             size: moves.size(&[Some(Layer::Chests(s.kind)), Layer::of(state)], s.at),
+            layers: self.floors.of_point(s.id).map(|f| self.floors.shows(f)),
+            beaten: false,
         });
         let chests = model.world.chests.iter();
         let chests = chests
@@ -574,6 +576,8 @@ impl MapView {
                 which: Chosen::Chest(c.group, c.config),
                 chosen: chosen == Some(Chosen::Chest(c.group, c.config)),
                 size: moves.size(&layers, at),
+                layers: seen(at).then(|| self.layers_at(c.at)).flatten(),
+                beaten: false,
             }
         });
         let zoom = self.camera.map_or(1., |camera| camera.zoom);
@@ -632,6 +636,8 @@ impl MapView {
                 which: Chosen::Challenge(c.group, c.config),
                 chosen: chosen == Some(Chosen::Challenge(c.group, c.config)),
                 size: self.moves.size(&layers, at),
+                layers: seen(at).then(|| self.layers_at(c.place())).flatten(),
+                beaten: false,
             }
         });
         challenges.collect()
@@ -673,7 +679,11 @@ fn pile_up(marks: Vec<Mark>, zoom: f32) -> Vec<Mark> {
             state: Some(State::Ready),
             which: same[0].which,
             chosen: false,
+            beaten: false,
             size: same.iter().map(|m| m.size).fold(0., f32::max),
+            layers: same[0]
+                .layers
+                .filter(|_| same.iter().all(|m| m.layers == same[0].layers)),
         });
     }
     all
@@ -725,6 +735,8 @@ mod tests {
             which: Chosen::Chest(x as u64, 1),
             chosen,
             size: 1.,
+            layers: None,
+            beaten: false,
         };
         let marks = || {
             vec![

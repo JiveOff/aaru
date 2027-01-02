@@ -232,10 +232,13 @@ pub(super) fn reaction_bit(key: &str) -> Option<u32> {
 
 /// Whether a hit has an element that the damage of this reaction can have.
 fn may_be(hit: &Hit, reaction: Reaction) -> bool {
+    let plain = hit.step.is_some() && hit.ability.is_none() && hit.gadget.is_none();
     let elements: &[Element] = match reaction {
         Reaction::StellarConduct => &[Element::Cryo, Element::Electro],
         Reaction::StellarSwirl => &[Element::Cryo, Element::Anemo],
         Reaction::LunarCharged => &[Element::Electro],
+        // No character deals it with a plain attack of their weapon.
+        Reaction::LunarCrystallize if plain => &[],
         Reaction::LunarCrystallize => &[Element::Geo],
         Reaction::LunarBloom | Reaction::Bloom | Reaction::Burgeon | Reaction::Hyperbloom => {
             &[Element::Dendro]

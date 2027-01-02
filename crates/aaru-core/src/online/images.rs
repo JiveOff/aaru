@@ -2,6 +2,7 @@
 //! this computer. `data/images.json` says where they are.
 
 mod catalog;
+mod map_picture;
 mod pixels;
 #[cfg(test)]
 mod tests;
@@ -21,6 +22,8 @@ pub use self::catalog::{
     CHESTS, LABELS, PLANS, TALENTS, UPCOMING_SPLASH, UPCOMING_TALENTS, is_talent, label_name,
 };
 pub(crate) use self::catalog::{address, floor_name};
+pub use self::map_picture::ask;
+pub(crate) use self::map_picture::is_of_the_map;
 pub use self::pixels::{decode, drawn};
 use self::pixels::{is_damaged, shrink};
 use crate::map::MAPS;
