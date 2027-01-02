@@ -20,6 +20,14 @@
   state 0 to do, 201 running, 202 done, still sent after a teleport and a new login,
   and for the challenges done long before Aaru (six of them, 2026-12-29);
   the map shows it (`World::challenges`). Command 8557 ends one; its field 7 is 1 on success.
+  Its pedestal has many numbers, all named `Challengestarter` in `GadgetExcelConfigData`. Seen in
+  game: 70350082 to 84 and 93. 70350092, 94 and those of Sumeru and of the mirages are in the
+  public scene scripts, with the same three states; with them, 274 of the 283 Time Trial Challenges
+  of the official map that have a script nearby are followed, 207 before. Of those under water,
+  70330658 to 660, 735 and 764 stand in Teyvat; the others are only known by their name. The ones of
+  events (`PursinaActivity`, `_Keep`, `MichiaeMatsuri`) are left out, and so is `_Special204`
+  (73003068): it stands four times in Natlan at state 204, and what it becomes once won is not
+  known. Which number stands on the Frost Moon and the other separate maps is not checked.
 - A Seelie (`seelie`) waits away from its court, which is in the same group: 0 empty, 201 when
   it arrives, 203 2 s later, with the chest. The map shows it where it was first seen, then its
   court. Seen twice; a group with several Seelies was not. A finished one stays finished: its
@@ -33,8 +41,13 @@
 - A pile of rocks (`rocks`) in the group of a chest: locked until it is broken. Seen once.
 - State 103 was seen on 3 chests without anything else in their group: another lock, unknown.
   The 5 seen since are all in `data/earned.json`: something gives them.
-- `scene.place` above 1 is taken as someone else's world, whose chests are ignored. Guess:
-  seen in the Wonderland's lobby, never in co-op. The chests sent to Teyvat.me have a second check,
+- In co-op, nothing is noted (`World::shared`), as a guest or a host: chests, challenges, harvest, steps
+  of a route, "probably opened", nor sent to Teyvat.me; the radar and the route hide. The maintainer's decision. A
+  guest is known by their number in the world (`scene.player`), which is not the host's (`scene.host`): seen
+  in the Wonderland's lobby. A host is known by the list of pings, every second, with one line for
+  each player. Without these numbers, it counts as co-op. It starts again at the next loading screen
+  alone: what came meanwhile was not looked at. Never tried in co-op.
+  The chests sent to Teyvat.me have a second check,
   `crates/aaru-core/src/map/world/hosts.rs`: see [teyvat.md](teyvat.md).
 - `data/chests.json` (`tools/build_chests.py`) gives the kind of each object of the game. Many
   objects of type `Chest` are not chests: investigation spots, runes. The name shown in game decides,
@@ -170,7 +183,8 @@
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
-  The game does not say whether most are solved: the map only shows where they are. A challenge
+  The game does not say whether most are solved: the map only shows where they are, and the card
+  says so, except for the kinds that are followed (`Puzzle::is_followed`). A challenge
   or a Seelie that the game has shown replaces its point, and follows the switch of its kind
   (`Task::label`), with the same icon.
 - Each kind of puzzle has its icon and its switch: 113 of them in Teyvat, the 15 most common always

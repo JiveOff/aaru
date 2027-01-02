@@ -1104,6 +1104,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "reactions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         }
       },
@@ -1131,6 +1137,7 @@
               "move",
               "swap",
               "distance",
+              "position",
               "motion",
               "fps",
               "ping"
@@ -1294,6 +1301,20 @@
           },
           "meters": {
             "type": "number"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where `of` was, in metres: the height is the second number."
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where a hit landed, as `at`."
           },
           "state": {
             "type": "string"

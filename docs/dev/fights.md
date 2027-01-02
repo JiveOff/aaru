@@ -60,6 +60,12 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The game sends the list of enemies fighting the player about every second
   (`[engaged]`), then once an empty list when the last one dies or gives up. The
   fight is over 5 s after that empty list, because it sometimes comes mid-fight.
+- A domain says itself that it is over (`[domain_end]`): the fight ends 1 s later, the time
+  for the last HP to come, and the last hits: two were seen 48 and 170 ms after it. Seen on
+  2027-01-01 once in each of six fights of a recording, 18 to 50 ms after the last hit, and on
+  2026-12-27 six times in another; artifact domains and the Stygian Onslaught are not told
+  apart there. Tried in game in domains. Never in the Miliastra Wonderland. Not known in the
+  Abyss. Its content describes the player: never log it.
 - While enemies are listed, up to 60 s without a hit stay in the same fight.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
@@ -120,6 +126,24 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Fights recorded before that, against these animals only, are hidden by `Model::kept`
   unless pinned. Nothing is erased: `history.jsonl` and their details stay.
 - An animal that appeared before Aaru started is unknown, so it counts.
+
+## Where everyone was
+
+- Asked by the maintainer on 2027-01-01, for the bonuses that depend on the distance (Aqua Simulacra)
+  and to make a shared fight harder to invent. In `Fight::positions` and `Hit::impact`.
+- Measured on 4,322 hits of seven recordings: none lacks its point of impact, nor a position of
+  the target and of the character played. At the hit, the last one told is 0.3 to 0.5 s old for the
+  character, 1 s at most, and 0.4 to 2.4 s for an enemy, at times over 5 s: it is only sent when it
+  moves.
+- Going in a straight line to the next one changes the place by 10 to 25 cm in most recordings, and by
+  0.6 to 3 m for one hit in ten, up to 17 m for an enemy that jumps. It changes the side of an 8 m limit
+  for 73 hits. So the file has what was told, with its time, and the reader works out the rest.
+- Replayed on four recordings (22 fights, 523 s): the exports are the same as before, apart from these
+  two. They add 11 to 13% to a file, 48% where many enemies move, or about 3 KB compressed for
+  each minute.
+- Characters off the field send nothing: their entity stays where it left.
+- A position told while the fight is thought to be over is lost, but the last one comes back with
+  the next hit.
 
 ## Past fights
 

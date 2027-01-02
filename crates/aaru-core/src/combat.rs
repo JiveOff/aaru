@@ -44,6 +44,8 @@ const FIGHT_GAP_MS: i64 = 10_000;
 const ENGAGED_GAP_MS: i64 = 60_000;
 /// Enemies may come back, or the next wave appear, this soon after the last one left.
 const RELEASE_MS: i64 = 5_000;
+/// The last hits, the HP left and the energy still come this soon after the end of a domain.
+const DOMAIN_END_MS: i64 = 1_000;
 /// The game lists the enemies fighting every second: beyond this, it has stopped.
 const LISTED_MS: i64 = 3_000;
 const KEPT_FIGHTS: usize = 20;
@@ -110,14 +112,24 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     early_casts: VecDeque<Cast>,
     early_motions: VecDeque<Motion>,
-    /// Last known position and state of each entity.
-    places: HashMap<EntityId, ([f32; 3], u64)>,
+    places: HashMap<EntityId, Place>,
     mover: Option<EntityId>,
     end: End,
     engaged: Engaged,
+    /// When the game said that the domain is over.
+    domain_end: Option<i64>,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
     client: client::Client,
+}
+
+/// Where an entity was last told to be.
+#[derive(Clone, Copy, Debug)]
+struct Place {
+    at: i64,
+    here: [f32; 3],
+    /// Unknown when it has only appeared.
+    state: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -217,6 +229,7 @@ impl Combat {
                 // Entering, leaving or restarting: the next hit opens a fight.
                 self.end = End::Final;
                 self.engaged = Engaged::Unknown;
+                self.domain_end = None;
                 self.early_casts.clear();
                 self.played.drain(..self.played.len().saturating_sub(1));
                 self.early_motions.clear();
@@ -258,6 +271,7 @@ impl Combat {
             Command::Union
             | Command::Combat
             | Command::Engaged
+            | Command::DomainEnd
             | Command::Appear
             | Command::LocalGadget
             | Command::FirstEffects
@@ -341,6 +355,7 @@ impl Combat {
         }
         let idle = at - last;
         let over = match self.engaged {
+            _ if let Some(end) = self.domain_end => at - end > DOMAIN_END_MS,
             Engaged::Yes { at: listed } if at - listed <= LISTED_MS => idle > ENGAGED_GAP_MS,
             // Paused, as on a victory screen: the game only tells the end afterwards.
             Engaged::Yes { at: listed } if listed >= first && fight.all_dead() => {
@@ -394,6 +409,7 @@ impl Combat {
             self.end = End::Running;
             // What the game said before is about the pause that just ended.
             self.engaged = Engaged::Unknown;
+            self.domain_end = None;
             let casts = std::mem::take(&mut self.early_casts);
             let motions = std::mem::take(&mut self.early_motions);
             let buffs = self.concerning_buffs();
@@ -470,6 +486,7 @@ impl Combat {
             }
             Command::Combat => self.actions(at, message),
             Command::Engaged => self.engaged(at, message),
+            Command::DomainEnd => self.domain_end = Some(at),
             Command::Appear => self.appear(at, message),
             Command::LocalGadget => self.local_gadget(at, message),
             Command::FirstEffects => self.first_effects(at, message),

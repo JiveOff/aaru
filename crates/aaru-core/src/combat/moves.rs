@@ -1,6 +1,8 @@
 //! What the player does: buttons pressed, hits of a string, dashes, distance.
 
-use super::{Cast, Combat, Distance, EntityId, Gait, Kind, Motion, Move, running};
+use super::{
+    Cast, Combat, Distance, EntityId, Fight, Gait, Kind, Motion, Move, Place, Position, running,
+};
 use crate::account::gear;
 use crate::combat::holds;
 use crate::combat::origins::Origin;
@@ -63,18 +65,21 @@ impl Combat {
         };
         let state = info.int(p.motion.state).unwrap_or_default();
         let before = self.places.get(&id).copied();
-        // A zero coordinate is omitted; without a position, the old one still holds.
-        let place = match info.message(p.motion.position) {
-            Some(place) => [1, 2, 3].map(|axis| place.float(axis).unwrap_or_default()),
-            None => match before {
-                Some((place, _)) => place,
-                None => return,
-            },
+        // Without a position, the old one still holds.
+        let (told, here) = match (info.message(p.motion.position).and_then(point), before) {
+            (Some(here), _) => (at, here),
+            (None, Some(before)) => (before.at, before.here),
+            (None, None) => return,
         };
-        self.places.insert(id, (place, state));
+        let place = Place {
+            at: told,
+            here,
+            state: Some(state),
+        };
+        self.place(id, place);
         if self.team.contains(&id) {
             self.mover = Some(id);
-            if before.map(|(_, state)| state) != Some(state) {
+            if before.and_then(|before| before.state) != Some(state) {
                 if state == p.motion.dash {
                     self.step(at, Some(id), Move::Dash);
                 } else if state == p.motion.jump {
@@ -84,6 +89,15 @@ impl Combat {
             }
         }
         self.measure(at);
+    }
+
+    pub(super) fn place(&mut self, id: EntityId, place: Place) {
+        self.places.insert(id, place);
+        if let Some(fight) = running(&mut self.fights, self.end)
+            && (self.team.contains(&id) || fight.enemies.contains_key(&id))
+        {
+            fight.place(id, place);
+        }
     }
 
     fn gait(&mut self, at: i64, id: EntityId, gait: Gait) {
@@ -105,7 +119,8 @@ impl Combat {
     }
 
     pub(super) fn measure(&mut self, at: i64) {
-        let Some((here, _)) = self.mover.and_then(|id| self.places.get(&id)).copied() else {
+        let Some(Place { here, .. }) = self.mover.and_then(|id| self.places.get(&id)).copied()
+        else {
             return;
         };
         let Some(avatar) = self.mover.and_then(|id| match self.kind(id)? {
@@ -117,7 +132,7 @@ impl Combat {
         if let Some(fight) = running(&mut self.fights, self.end) {
             let alive = fight.enemies.iter().filter(|(_, e)| e.hp != Some(0.0));
             let distances = alive.filter_map(|(id, _)| {
-                let (there, _) = self.places.get(id)?;
+                let there = self.places.get(id)?.here;
                 // Height is ignored: some enemies fly.
                 Some((here[0] - there[0]).hypot(here[2] - there[2]))
             });
@@ -150,6 +165,23 @@ impl Combat {
             self.early_casts.pop_front();
         }
         cast.kind
+    }
+}
+
+/// A zero coordinate is left out of the message.
+pub(super) fn point(message: Message) -> Option<[f32; 3]> {
+    let point = [1, 2, 3].map(|axis| message.float(axis).unwrap_or_default());
+    point.iter().all(|axis| axis.is_finite()).then_some(point)
+}
+
+impl Fight {
+    /// Told again, as at each hit, it changes nothing.
+    pub(super) fn place(&mut self, entity: EntityId, place: Place) {
+        let Place { at, here, .. } = place;
+        let last = self.positions.iter().rev().find(|p| p.entity == entity);
+        if last.is_none_or(|last| last.at < at) {
+            self.positions.push(Position { at, entity, here });
+        }
     }
 }
 

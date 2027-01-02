@@ -67,6 +67,11 @@ pub(super) enum Event {
         by: String,
         meters: f64,
     },
+    /// Where someone was, as the game told it.
+    Position {
+        of: String,
+        at: [f64; 3],
+    },
     Motion {
         by: String,
         state: &'static str,
@@ -126,6 +131,8 @@ pub struct Change {
     pub(super) attacks: Vec<&'static str>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub(super) elements: Vec<&'static str>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(super) reactions: Vec<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) value: Option<f64>,
 }
@@ -154,6 +161,13 @@ pub(super) struct Blow {
     action: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     step: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    impact: Option<[f64; 3]>,
+}
+
+/// To the centimetre.
+pub(super) fn point(point: [f32; 3]) -> [f64; 3] {
+    point.map(|axis| (f64::from(axis) * 100.0).round() / 100.0)
 }
 
 #[derive(Serialize)]
@@ -242,6 +256,7 @@ impl<'a> Refs<'a> {
             on_cryo: hit.on_cryo,
             action,
             step: step.flatten(),
+            impact: hit.impact.map(point),
         })
     }
 }

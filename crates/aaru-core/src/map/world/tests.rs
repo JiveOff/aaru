@@ -58,9 +58,17 @@ fn received(world: &mut World, at: i64, id: u16, body: &[u8]) -> bool {
     world.command(at, Direction::Received, id, body)
 }
 
+fn enters(player: u64, host: u64) -> Vec<u8> {
+    [int(8, 3), int(2, player), int(13, host)].concat()
+}
+
+fn home() -> Vec<u8> {
+    enters(1, 1)
+}
+
 fn in_teyvat() -> World {
     let mut world = World::default();
-    received(&mut world, 0, 9390, &int(8, 3));
+    received(&mut world, 0, 9390, &home());
     world
 }
 
@@ -157,6 +165,17 @@ fn a_chest_can_be_the_reward_of_a_challenge() {
     received(&mut world, 4, 23648, &message(7, &parts));
     assert_eq!(world.challenges.len(), 1);
     assert_eq!(world.chests[0].state, State::Locked);
+}
+
+#[test]
+fn every_pedestal_tells_an_old_success() {
+    for pedestal in [70350082, 70350094, 70330343, 70330438, 70330658] {
+        let mut world = in_teyvat();
+        let starter = [int(1, pedestal), int(2, 133319035), int(3, 9), int(6, 202)];
+        let parts = [int(2, 5), message(4, &[at(0., 0.)]), message(13, &starter)];
+        assert!(received(&mut world, 1, 23648, &message(7, &parts)));
+        assert_eq!(world.challenges[0].progress, Progress::Done, "{pedestal}");
+    }
 }
 
 #[test]
@@ -313,7 +332,7 @@ fn no_longer_comes(kind: u64) {
     };
     // Beside it, then after a teleport: the game sends it, then does not.
     assert!(!walk(&mut world, 1000, 10.));
-    received(&mut world, 9000, 9390, &int(8, 3));
+    received(&mut world, 9000, 9390, &home());
     assert!(world.settled().is_none());
     assert_eq!(world.chests[0].shown(), State::Ready);
     received(&mut world, 9000, 23648, &avatar);
@@ -376,8 +395,14 @@ fn ignores_what_is_not_in_the_open_world() {
     received(&mut world, 2, 9390, &int(8, 20001));
     assert!(!received(&mut world, 3, 23648, &chest(77, 0)));
     // As a guest of someone else.
-    received(&mut world, 4, 9390, &[int(8, 3), int(13, 2)].concat());
+    received(&mut world, 4, 9390, &enters(2, 1));
     assert!(!received(&mut world, 5, 23648, &chest(77, 0)));
+    // Nothing says whose world it is.
+    received(&mut world, 5, 9390, &int(8, 3));
+    assert!(!received(&mut world, 5, 23648, &chest(77, 0)));
+    // Back home.
+    received(&mut world, 6, 9390, &home());
+    assert!(received(&mut world, 7, 23648, &chest(77, 0)));
 }
 
 #[test]
@@ -398,7 +423,7 @@ fn only_follows_the_player_s_own_characters() {
     world.command(4, Direction::Sent, 4746, &batch);
     let player = world.player.unwrap();
     assert_eq!((player.at, player.facing), ([10., 200., 20.], 0.));
-    received(&mut world, 5, 9390, &int(8, 3));
+    received(&mut world, 5, 9390, &home());
     assert_eq!(world.player, None);
 }
 
@@ -593,7 +618,7 @@ fn the_world_of_someone_else_is_told_apart() {
     assert!(world.at_home(HOME, &seen, 2_000));
 
     // The chests of the host come before the question that names them.
-    received(&mut world, 100_000, 9390, &int(8, 3));
+    received(&mut world, 100_000, 9390, &home());
     received(&mut world, 100_500, 23648, &chest(77, 0));
     let seen = world.chests[0].clone();
     assert!(!world.at_home(HOME, &seen, 101_000));
@@ -601,11 +626,42 @@ fn the_world_of_someone_else_is_told_apart() {
     assert!(!world.at_home(HOME, &seen, 200_000));
 
     // A teleport at home asks nothing.
-    received(&mut world, 300_000, 9390, &int(8, 3));
+    received(&mut world, 300_000, 9390, &home());
     asks(&mut world, 301_000, HOME, 3);
-    received(&mut world, 400_000, 9390, &int(8, 3));
+    received(&mut world, 400_000, 9390, &home());
     received(&mut world, 400_500, 23648, &chest(77, 101));
     let seen = world.chests[0].clone();
     assert!(!world.at_home(HOME, &seen, 401_000));
     assert!(world.at_home(HOME, &seen, 415_000));
+}
+
+#[test]
+fn notes_nothing_in_co_op() {
+    let players = |count| message(7, &[int(5, 20)]).repeat(count);
+    let mut world = in_teyvat();
+    received(&mut world, 1, 9350, &players(1));
+    assert!(received(&mut world, 2, 23648, &chest(77, 101)));
+
+    // Someone joins: neither what was around nor what comes next counts.
+    received(&mut world, 1_000, 9350, &players(2));
+    assert!(world.shared());
+    assert!(!received(&mut world, 1_001, 20205, &int(8, 77)));
+    assert!(!received(&mut world, 1_002, 23648, &chest(78, 0)));
+    assert_eq!(world.chests.len(), 1);
+    assert_eq!(world.chests[0].state, State::Locked);
+
+    // A teleport among friends, then alone: what came meanwhile is unknown.
+    received(&mut world, 2_000, 9390, &home());
+    assert!(!received(&mut world, 2_001, 23648, &chest(77, 0)));
+    received(&mut world, 3_000, 9350, &players(1));
+    assert!(!received(&mut world, 3_001, 23648, &chest(77, 0)));
+    received(&mut world, 4_000, 9390, &home());
+    assert!(received(&mut world, 4_001, 23648, &chest(77, 0)));
+
+    // Back from someone else's world, before the game counts the players again.
+    received(&mut world, 5_000, 9390, &enters(2, 1));
+    received(&mut world, 5_001, 9350, &players(2));
+    assert!(!received(&mut world, 5_002, 23648, &chest(77, 101)));
+    received(&mut world, 6_000, 9390, &home());
+    assert!(received(&mut world, 6_001, 23648, &chest(77, 101)));
 }

@@ -86,6 +86,7 @@ the game was paused, when it is sure of it.
 | `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
 | `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a skill's stance have it too: `normal` can come with `origin` `skill` or `other`. Missing if it is something else, or not identified |
 | `step` | no | Which hit of the string, from 1, for `normal` |
+| `impact` | no | Where it landed, as `at` of `position` |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.
@@ -201,19 +202,24 @@ did not tell. The damage of a hit is in its `hit`.
 | `hits` | no | How many hits it is for |
 | `stacks` | no | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12 |
 | `on_cryo` | no | `true` if it only counts for hits with `on_cryo` |
-| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit |
-| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits |
+| `only` | no | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, `enemy` if it depends on the enemy's HP or on what is on it |
+| `stats` | yes | What changes: a list of `stat`, and `value` if the amount is known. With `attacks` or `elements`, only for these hits, and with `reactions`, only for the damage of these reactions |
 
 `t` can be long before the fight. Percentages are ratios: `-0.2` is 20% less. The
 stats are `atk`, `hp`, `def` and `em` in points, and as ratios `atk%`, `hp%`, `def%`,
 `ignored_def`, `crit_rate`, `crit_damage`, `recharge`, `healing`, `healing_received`,
 `attack_speed`, `damage`, `flat_damage` in points, `resist`, `<element>_damage`, `<element>_resist`,
-`<reaction>_reaction` and `<reaction>_multiplier` (what its whole damage is multiplied by: 1.5 is
-50% more), with the elements of `hit` and the reactions of `reaction`.
+`<reaction>_reaction`, `<reaction>_multiplier` (what its whole damage is multiplied by: 1.5 is
+50% more) and `<reaction>_elevation` (what the game calls "Elevated": 0.05 is 5% more on its whole
+damage), with the elements of `hit` and the reactions of `reaction`.
 
 `attacks` is a list of `normal`, `charged`, `plunge`, `skill` and `burst`, and `elements`
-of the elements of `hit`, or `physical`. Characters can share the `hits` of one buff: it
+of the elements of `hit`, or `physical`. `reactions` is a list of the reactions of `reaction`: no
+field of a `hit` tells their damage from the rest. Characters can share the `hits` of one buff: it
 is then one event per character, with the same `ability`.
+
+Without a `value`, the amount is not known, and sometimes the game does not tell either whether the
+bonus counts at that time.
 
 An amount that changes during an effect, as with Furina's burst, gives one event per
 amount.
@@ -247,6 +253,26 @@ fight.
 ### `distance`: distance to the nearest enemy
 
 `by`, and `meters`, height ignored. It holds until the next `distance` event.
+
+### `position`: where someone was
+
+`of`, the `ref` of a character or of an enemy, and `at`, three numbers in metres in the
+game's world: the height is the second one. Two places are only worth comparing within a file.
+
+The game does not tell them at each hit: about twice a second for the character who is played,
+and for an enemy when it moves, sometimes seconds apart. Each event is what was told, at the time
+when it was told, and writers do not guess the rest:
+
+- to place someone at a hit, take the events before and after it, and go from one to the other
+  in a straight line. The first event of someone can be long before the fight: they had not
+  moved since. One event of each can follow the last hit, for that reason;
+- the result is often within 30 cm, but metres away during a dash or a jump of the enemy. A rule
+  such as "within 8 m" is not settled near its limit;
+- `impact` is exact, at the time of the hit, but it is on the enemy's body, and not at its
+  centre;
+- a character off the field has no position: the game counts from the one who is played.
+
+A file without any may come from a writer that does not record them.
 
 ### `motion`: how a character moves
 
