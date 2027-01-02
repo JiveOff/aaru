@@ -298,6 +298,7 @@ mod tests {
             ability: None,
             gadget: None,
             boost: None,
+            direct: None,
             on_cryo: false,
             event: None,
             step: None,

@@ -28,6 +28,9 @@ pub struct Hit {
     pub gadget: Option<u64>,
     #[serde(default)]
     pub boost: Option<Reaction>,
+    /// The reaction that this attack counts as, such as Lunar-Bloom for Nefer's shadows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct: Option<Reaction>,
     /// Cryo or Frozen was already on the target.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_cryo: bool,
@@ -48,11 +51,6 @@ impl Hit {
     /// the attacker all the same, as for Odette's partner.
     pub fn is_summon(&self) -> bool {
         self.indirect || self.gadget.is_some()
-    }
-
-    /// The reaction that this attack counts as, such as Lunar-Bloom for Nefer's shadows.
-    pub fn direct(&self) -> Option<Reaction> {
-        Reaction::of_attack(self.ability?, self.gadget, self.element)
     }
 
     /// Looks for the origin once more: with all that the hit tells, and in the fights saved up

@@ -512,6 +512,7 @@ fn hit(at: i64, source: Source, origin: Origin) -> Hit {
         ability: None,
         gadget: None,
         boost: None,
+        direct: None,
         on_cryo: false,
         event: None,
         step: None,

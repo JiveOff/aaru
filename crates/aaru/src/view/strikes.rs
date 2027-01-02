@@ -216,7 +216,7 @@ impl Stats {
         let facts = [
             Some(text.element(hit.element).to_owned()),
             action,
-            hit.direct().map(|reaction| text.reaction(reaction)),
+            hit.direct.map(|reaction| text.reaction(reaction)),
             hit.boost.map(|reaction| text.reaction(reaction)),
             on_shield.then(|| text.fight.on_shield.to_owned()),
             // Only worth a word when there is a choice.

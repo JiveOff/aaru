@@ -17,6 +17,7 @@ request, no name of what is new, and no newer
 | Characters known to gcsim | The commit of `[gcsim]`, likewise | When gcsim adds them: change it again |
 | Picture of a new region | `IMAGES` in `tools/build_zones.py` | By hand, if there is one |
 | Characters whose skill replaces their attacks | `FORMS` and `STANCES` in `tools/build_steps.py` | By hand, for each new character, then checked in a fight |
+| Hits that count as Lunar or Stellar | `NESTED` in `tools/build_direct.py` has a name that changes with every version: the actions of `DoActionBySelectTargetsInShape` | By hand, then checked in a fight |
 | Highest exploration known per area | `config/exploration_max.toml` | By hand, once genshin-anomaly has the new areas. It has none of the special ones: those come from the highest points known. If it is no longer kept up, leave the table as it is: an area without a line only shows its true percentage |
 | Packet numbers | `config/protocol.toml` | **Needs a recording made on the PC**, once the patch is out |
 | Key of the login | `keys/gi.json` | Only if `record` asks for it |

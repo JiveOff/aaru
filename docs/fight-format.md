@@ -83,7 +83,7 @@ the game was paused, when it is sure of it.
 | `ability_hash` | no | The hash of that name, when the name is not known |
 | `gadget` | no | The game's type ID of the summon or projectile that hit |
 | `reaction` | no | The reaction that raised this damage: `vaporize`, `melt`, `aggravate` or `spread` |
-| `counts_as` | no | The reaction that this damage belongs to, one of those of [`reaction`](#reaction-an-elemental-reaction-was-triggered): dealt by the reaction itself, such as `swirl`, or by an attack that always counts as it, such as Nefer's shadows for `lunar_bloom`. Missing if not identified, which does not mean that there is none |
+| `counts_as` | no | The reaction that this damage belongs to, one of those of [`reaction`](#reaction-an-elemental-reaction-was-triggered): dealt by the reaction itself, such as `swirl`, or by an attack that counts as it, such as Nefer's shadows for `lunar_bloom`. Missing if it is ordinary damage, or not identified |
 | `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
 | `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a skill's stance have it too: `normal` can come with `origin` `skill` or `other`. Missing if it is something else, or not identified |
 | `step` | no | Which hit of the string, from 1, for `normal` |

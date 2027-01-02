@@ -26,16 +26,18 @@ Who triggered a reaction, and who buffs whom.
   Lunar-Crystallize (`MoonCrystallize_Water_Totem`, 120 hits in two shared fights). Nobody owns
   Shatter's damage, nor some Swirls: those go by the enemy, and stay without a character. Shatter's
   was seen once: 5,729 Physical, 124 ms after it. Burgeon's is a Dendro hit under the name of the
-  Pyro attack that made the core burst: all of Xiangling's and Durin's in the shared fights. In the game's data, Stellar-Conduct only puts down
-  its field, and Lunar-Bloom only its cores: neither hurts by itself. Nor do Crystallize, Frozen and
+  Pyro attack that made the core burst: all of Xiangling's and Durin's in the
+  shared fights. In the game's data, Stellar-Conduct only puts down its field, and Lunar-Bloom only its cores: neither hurts by itself. Nor do Crystallize, Frozen and
   Quicken; Vaporize, Melt, Aggravate and Spread raise the hit that triggers them.
-- `Hit::direct` names the reaction that an attack counts as (`Reaction::of_attack`). The hit does not
-  tell, so only the abilities whose every attack has a Lunar tag in the game's data are there
-  (`MoonOvergrowDamage`, `MoonShockDamage`, `MoonCrystallizeWaterDamage`): Nefer's shadows, Columbina's
-  moon, Flins' `ElementalArt_Q` and Zibai's `ElementalArt`, seen in shared fights, and three never seen.
-  Left out, as the same name covers hits that count and hits that do not: Lauma, Ineffa, Linnea, the rest
-  of Zibai and Flins, and everything that counts as Stellar-Conduct or Stellar Swirl. The export has it
-  in `counts_as`, with the damage of the reactions themselves.
+- `Hit::direct`: the reaction that an attack counts as, read for each hit, as one name often covers
+  hits that count and hits that do not. The `ability_place` of a hit is one action of its ability
+  (`place` in `tools/build_direct.py`), and the game's data has a tag on it: `MoonOvergrowDamage`,
+  `MoonShockDamage`, `MoonCrystallizeWaterDamage`, `StarSuperconductor...` or `StarSwirl...`. Proven
+  on recordings: all of Lauma's `ElementalArt_Hold` at 66075 (ordinary) are between 262 and 5,554,
+  those at 262683 (Lunar-Bloom) above 81,180. The amounts agree too for
+  Nefer, Columbina, Flins, Ineffa, Anastasya, Danica, Odette and Sandrone; the other characters are only known from the data. An object whose hits have no name goes by its
+  type. Saved fights do not have it. The export has it in `counts_as`, with the damage of the
+  reactions themselves.
 - Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
   not counted.
 - Electro-Charged and Burning tick with the enemy itself as the attacker and the world
