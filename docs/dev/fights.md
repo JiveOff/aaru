@@ -355,8 +355,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   times. It comes 0.02 to 1.7 s after, but always the same for a character: the wait is right,
   and the strip ends under the Q. On 207 pairs of uses, none comes under the cooldown, but for
   Flins, who has two bursts: no strip for a burst with two numbers, or used too early.
-- The starts of Xingqiu and of the others, and the changes other than a reset, were not checked
-  on a recording.
+- Checked on 2027-01-02 on four recordings (37 fights): 9 resets of a Sacrificial Sword of 9,
+  and no start comes under the cooldown of its skill. Also seen, as the talents say: Flins's,
+  Kazuha's and Yae Miko's resets, and the 0.8 s that Arlecchino's attacks take off.
 
 ## HP and energy
 
