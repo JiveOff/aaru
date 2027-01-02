@@ -58,6 +58,9 @@ pub struct Fight {
     pub energy: &'static str,
     pub auras: &'static str,
     pub health: &'static str,
+    pub recharges: &'static str,
+    pub ready: &'static str,
+    pub reset: &'static str,
     pub rotation: &'static str,
     pub walk_cancels: &'static str,
     pub copy_gcsim: &'static str,
@@ -119,6 +122,9 @@ pub(super) static ENGLISH: Fight = Fight {
     energy: "Energy",
     auras: "Elements on the enemy",
     health: "HP",
+    recharges: "Skill cooldowns",
+    ready: "ready",
+    reset: "Reset",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
     copy_gcsim: "Copy for gcsim",
@@ -180,6 +186,9 @@ pub(super) static FRENCH: Fight = Fight {
     energy: "Énergie",
     auras: "Éléments sur l'ennemi",
     health: "PV",
+    recharges: "Recharge des compétences",
+    ready: "prête",
+    reset: "Remise à zéro",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
     copy_gcsim: "Copier pour gcsim",
@@ -250,6 +259,22 @@ impl Text {
         match self.lang {
             Lang::English => format!("{seconds} s left"),
             Lang::French => format!("encore {seconds} s"),
+        }
+    }
+
+    /// When the start is worked out.
+    pub fn still_about(&self, seconds: f32) -> String {
+        let seconds = self.one_decimal(seconds);
+        match self.lang {
+            Lang::English => format!("about {seconds} s left"),
+            Lang::French => format!("encore {seconds} s environ"),
+        }
+    }
+
+    pub fn reset_by(&self, weapon: &str) -> String {
+        match self.lang {
+            Lang::English => format!("Reset: {weapon}"),
+            Lang::French => format!("Remise à zéro : {weapon}"),
         }
     }
 

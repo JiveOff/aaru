@@ -7,6 +7,9 @@ The game reports each step of an effect that it puts on someone. Some of them ch
 cooldown as they start, such as the passive of the Sacrificial series. Others come with the
 start of a skill, and tell that it was really used. Lists what it leaves out: a change made
 elsewhere than at a start, or under a condition that no report tells.
+
+It also gives the cooldown of each skill, in seconds, and whether it is known to start, whole,
+as soon as the skill does.
 """
 
 import json
@@ -18,6 +21,7 @@ from source import source, write
 FOLDERS = [
     f"BinOutput/Ability/Temp/{kind}Abilities/" for kind in ("Avatar", "Equip", "Team", "Gadget")
 ]
+SKILLS = "ExcelBinOutput/AvatarSkillExcelConfigData.json"
 SLOTS = {2: "skill", 5: "burst"}
 ACTION = "ModifyAvatarSkillCD"
 START = "AvatarSkillStart"
@@ -25,15 +29,15 @@ START = "AvatarSkillStart"
 HARMLESS = {"BySkillReady", "ByUnlockTalentParam"}
 
 
-def actions(part):
+def actions(part, kind=ACTION):
     if isinstance(part, dict):
-        if part.get("$type") == ACTION:
+        if part.get("$type") == kind:
             yield part
         for value in part.values():
-            yield from actions(value)
+            yield from actions(value, kind)
     elif isinstance(part, list):
         for value in part:
-            yield from actions(value)
+            yield from actions(value, kind)
 
 
 def conditions(action):
@@ -103,10 +107,23 @@ def starts(ability):
                 yield name, skills
 
 
+def at_once(ability):
+    """Each start of a skill, with whether its whole cooldown starts with it."""
+    lists = [ability.get("onAbilityStart", [])]
+    lists += [step.get("onAdded", []) for step in (ability.get("modifiers") or {}).values()]
+    first = [id(start) for part in lists for start in part if start.get("$type") == START]
+    # Under a condition, such as Bennett's shorter one during his burst, the usual one counts.
+    under = [id(start) for part in lists for start in actions(part, START)]
+    for start in actions(ability, START):
+        usual = start.get("cdRatio", 1.0) == 1.0 or id(start) not in first
+        yield start.get("skillID"), id(start) in under and usual
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    effects, left = {}, set()
-    with source(commit, FOLDERS) as game:
+    effects, left, whole = {}, set(), {}
+    with source(commit, [*FOLDERS, SKILLS]) as game:
+        skills = game.read(SKILLS)
         for folder in FOLDERS:
             for path in sorted((game.root / folder).rglob("*.json")):
                 text = path.read_text("utf-8")
@@ -115,11 +132,13 @@ def main():
                 for entry in json.loads(text):
                     ability = entry.get("Default", {})
                     told = 0
+                    for skill, sure in at_once(ability):
+                        whole[skill] = whole.get(skill, True) and sure
                     modifiers = ability.get("modifiers") or {}
                     names = sorted(modifiers)
-                    for name, skills in starts(ability):
+                    for name, started_there in starts(ability):
                         steps = effects.setdefault(ability["abilityName"], {})
-                        steps.setdefault(names.index(name), []).extend(skills)
+                        steps.setdefault(names.index(name), []).extend(started_there)
                     for step, name in enumerate(names):
                         added = modifiers[name].get("onAdded", [])
                         added = [a for a in added if a.get("$type") == ACTION]
@@ -130,7 +149,13 @@ def main():
                     if told < sum(1 for _ in actions(ability)):
                         left.add(ability["abilityName"])
     lines = [f"{json.dumps(name)}: {json.dumps(effects[name])}" for name in sorted(effects)]
-    write("cooldowns.json", ["{", ",\n".join(lines), "}"])
+    lengths = {
+        s["id"]: [s["cdTime"], whole[s["id"]]] for s in skills if s.get("cdTime") and s["id"] in whole
+    }
+    write(
+        "cooldowns.json",
+        ['{"effects": {', ",\n".join(lines), f'}}, "skills": {json.dumps(lengths)}}}'],
+    )
     print(f"{len(effects)} effects start or change a cooldown. Changes left out, whole or in part:")
     print("  " + "\n  ".join(sorted(left)))
 

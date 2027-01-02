@@ -30,6 +30,8 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   the energy of each character, when their burst was ready, their HP, and the particles
   wasted on a full gauge. Swaps and buffs from just before the first hit are there too. Zoom
   in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
+- **Skill cooldowns**, folded at the bottom of the timeline: when each skill was ready again, and each
+  reset of a Sacrificial weapon, used or not. Lasting reductions, such as the Anemo resonance, are not counted.
 - **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
   hit to see what was active when it landed, on your character and on the enemy.
   Above them, **the stats of your character at that moment**, buffs included: HP, ATK, DEF,

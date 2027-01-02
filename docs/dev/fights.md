@@ -327,6 +327,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   (`20286`) is also sent when nothing comes out: Furina's second one started nothing.
 - Resets: 9 seen with a Sacrificial Sword R5, 0.27 to 0.34 s after the press (0.64 s once),
   never without a press before. In 7 of them, the skill was used again at once.
+- "Skill cooldowns", at the bottom of the timeline and folded at first (`recharges.rs`), draws
+  `Fight::recharges` (`combat/recharge.rs`): a gauge that is full when the skill is ready, with
+  the resets, used or not. Nothing for the fights saved before `Fight::cooldowns`.
+- Without a start told by the game, the uses are those of the rotation: one that comes before
+  70% of the cooldown is another stage of the skill, and the time left is "about". A skill whose
+  cooldown does not start whole with it (Childe, Wanderer, Zhongli) only shows its uses.
+- The length is the one of the game's data: what a passive, a constellation or the Anemo
+  resonance takes off all along is not counted. The skill is then ready sooner than drawn.
 - The starts of Xingqiu and of the others, and the changes other than a reset, were not checked
   on a recording.
 

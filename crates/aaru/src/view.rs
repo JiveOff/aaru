@@ -33,6 +33,7 @@ mod parts;
 mod placement;
 mod press;
 mod quests;
+mod recharges;
 mod releases;
 mod reminders;
 mod sessions;

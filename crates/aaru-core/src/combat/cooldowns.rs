@@ -13,16 +13,37 @@ use crate::combat::origins::{Origin, hash};
 
 type Steps = HashMap<u64, Vec<Given>>;
 
-/// By hash of the effect's name.
-static TABLE: LazyLock<HashMap<u64, (String, Steps)>> = LazyLock::new(|| {
-    let file: HashMap<String, Steps> =
-        serde_json::from_str(include_str!("../../../../data/cooldowns.json"))
-            .expect("data/cooldowns.json");
-    let effects = file.into_iter();
-    effects
-        .map(|(name, steps)| (hash(&name), (name, steps)))
-        .collect()
+#[derive(Deserialize)]
+struct File {
+    effects: HashMap<String, Steps>,
+    /// Seconds, and whether the whole cooldown starts as soon as the skill does.
+    skills: HashMap<u64, (f32, bool)>,
+}
+
+struct Table {
+    /// By hash of the effect's name.
+    effects: HashMap<u64, (String, Steps)>,
+    skills: HashMap<u64, (f32, bool)>,
+}
+
+static TABLE: LazyLock<Table> = LazyLock::new(|| {
+    let file: File = serde_json::from_str(include_str!("../../../../data/cooldowns.json"))
+        .expect("data/cooldowns.json");
+    let effects = file.effects.into_iter();
+    Table {
+        effects: effects
+            .map(|(name, steps)| (hash(&name), (name, steps)))
+            .collect(),
+        skills: file.skills,
+    }
 });
+
+/// The cooldown of a skill, in seconds, without what shortens it. `pressed`: only when it is
+/// known to start, whole, as soon as the skill does.
+pub(super) fn length(skill: u64, pressed: bool) -> Option<f32> {
+    let (seconds, at_once) = TABLE.skills.get(&skill)?;
+    (*at_once || !pressed).then_some(*seconds)
+}
 
 /// What a step of an effect changes as it starts.
 #[derive(Deserialize)]
@@ -57,7 +78,11 @@ impl Combat {
         ability: Option<(EntityId, u64)>,
         (effect, step): (u64, u64),
     ) {
-        let Some(given) = TABLE.get(&effect).and_then(|(_, steps)| steps.get(&step)) else {
+        let Some(given) = TABLE
+            .effects
+            .get(&effect)
+            .and_then(|(_, steps)| steps.get(&step))
+        else {
             return;
         };
         for given in given {
@@ -133,5 +158,5 @@ impl Given {
 
 /// The game's internal name for an effect that changes a cooldown.
 pub(crate) fn name(effect: u64) -> Option<&'static str> {
-    TABLE.get(&effect).map(|(name, _)| name.as_str())
+    TABLE.effects.get(&effect).map(|(name, _)| name.as_str())
 }

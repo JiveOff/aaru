@@ -21,6 +21,7 @@ pub mod origins;
 mod particles;
 mod pauses;
 pub mod reactions;
+pub mod recharge;
 mod shields;
 mod stage;
 pub mod steps;

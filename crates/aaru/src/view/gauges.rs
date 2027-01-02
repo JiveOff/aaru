@@ -220,43 +220,14 @@ impl Stats {
         let hint = SharedString::from(hint);
         let color = row.color;
         let bursts = row.bursts().filter(|at| axis.shows(*at, *at));
-        let bursts = bursts.map(move |at| {
+        let bursts = bursts.map(move |at| badge("Q", axis.place(at), color));
+        track(("gauge", index), row.avatar, hint).child(
             div()
-                .absolute()
-                .top(px(-6.))
-                .left(relative(axis.place(at)))
-                .ml(px(-8.))
-                .size(px(16.))
-                .rounded(px(4.))
-                .bg(color)
-                .text_center()
-                .text_size(px(10.))
-                .line_height(px(16.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme::background())
-                .child("Q")
-        });
-        h_flex()
-            .relative()
-            .h(px(HEIGHT))
-            .pl(px(GUTTER))
-            .pr(px(MARGIN))
-            .child(
-                div()
-                    .id(("gauge", index))
-                    .absolute()
-                    .left(px(14.))
-                    .top(px(1.))
-                    .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-                    .child(portrait(row.avatar, 24.)),
-            )
-            .child(
-                div()
-                    .relative()
-                    .size_full()
-                    .child(area(row.steps(axis), color))
-                    .children(bursts),
-            )
+                .relative()
+                .size_full()
+                .child(area(row.steps(axis), color))
+                .children(bursts),
+        )
     }
 
     pub(super) fn gauge_news(
@@ -327,6 +298,42 @@ impl Stats {
                 .children(lines),
         )
     }
+}
+
+/// A line of the timeline: whose it is, then room for its gauge.
+pub(super) fn track(id: impl Into<ElementId>, avatar: u64, hint: SharedString) -> Div {
+    h_flex()
+        .relative()
+        .h(px(HEIGHT))
+        .pl(px(GUTTER))
+        .pr(px(MARGIN))
+        .child(
+            div()
+                .id(id)
+                .absolute()
+                .left(px(14.))
+                .top(px(1.))
+                .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                .child(portrait(avatar, 24.)),
+        )
+}
+
+/// A button used there.
+pub(super) fn badge(letter: &'static str, place: f32, color: Hsla) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(-6.))
+        .left(relative(place))
+        .ml(px(-8.))
+        .size(px(16.))
+        .rounded(px(4.))
+        .bg(color)
+        .text_center()
+        .text_size(px(10.))
+        .line_height(px(16.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(theme::background())
+        .child(letter)
 }
 
 /// The title of a section of the timeline: a click opens or closes it.
