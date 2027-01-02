@@ -650,7 +650,10 @@ def ley_lines(tables, stages, texts):
             continue
         titles = (blessings.get(row["id"]), row.get("switchTitleTextMapHash"))
         title = next((t for t in titles if english.get(str(t))), None)
-        for name in ability_names(stages.get(row.get("levelConfigName"))):
+        # The halves of a floor of the Spiral Abyss name their effect themselves, in a field whose
+        # name changes with each version.
+        own = [] if row.get("levelConfigName") else [v for v in row.values() if isinstance(v, str)]
+        for name in own or ability_names(stages.get(row.get("levelConfigName"))):
             found.setdefault(name, set()).add(title)
     # One used under several titles has none of them.
     return {name: titles.pop() if len(titles) == 1 and None not in titles else int(usual) for name, titles in found.items()}

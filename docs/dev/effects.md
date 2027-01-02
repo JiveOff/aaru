@@ -156,7 +156,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   `DungeonLevelEntityConfigData` links a text of the game to an effect: those with a text get its
   title, the name of the Abyss's blessing, or "Ley Line Disorder" (`ley_lines` in
   `tools/build_buffs.py`). Their usual amounts and durations are in
-  `AbilityOverrideExcelConfigData`. Seen on 2027-01-02 in a 7.3 domain (+20% ATK, +40% Stellar
+  `AbilityOverrideExcelConfigData`. The rows of the halves of an Abyss floor have no
+  `levelConfigName`: they hold the name of the effect themselves, in a field without a readable name. Seen on 2027-01-02 in a 7.3 domain (+20% ATK, +40% Stellar
   reactions, one effect on each character). The others are only known from the data.
 - The benedictions that the player chooses in the Spiral Abyss (origin `benediction`, with the
   game's ID) come from `TowerBuffExcelConfigData`, then `BuffExcelConfigData` and

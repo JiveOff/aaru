@@ -423,6 +423,10 @@ mod tests {
         assert_eq!(domain.name(Lang::French), Some("Anomalie énergétique"));
         let stats = computed(hash("LevelBuff_LoopDungeon_StarRection_7_3"), 2, |_| None);
         assert!(stats.unwrap().contains(&(Stat::AtkRatio, Some(0.2))));
+        // Those of the halves of the Spiral Abyss.
+        let abyss = buff("LevelBuff_TowerBuff_StarReactionUp_7_1");
+        let origin = Buff { step: 0, ..abyss }.origin();
+        assert_eq!(origin, Some(Origin::LeyLine));
         let step = |step| Buff {
             step,
             ..buff("Atk_Dungeon")

@@ -34,6 +34,7 @@ pub struct Stats {
     pub recharge: &'static str,
     pub healing: &'static str,
     pub bonus: &'static str,
+    pub reaction_short: &'static str,
     pub mastery_short: &'static str,
     pub recharge_short: &'static str,
     pub healing_short: &'static str,
@@ -68,6 +69,7 @@ pub(super) static ENGLISH: Stats = Stats {
     recharge: "Energy Recharge",
     healing: "Healing Bonus",
     bonus: "DMG",
+    reaction_short: "React. DMG",
     mastery_short: "Mastery",
     recharge_short: "Recharge",
     healing_short: "Healing",
@@ -101,6 +103,7 @@ pub(super) static FRENCH: Stats = Stats {
     recharge: "Recharge d'énergie",
     healing: "Bonus de soins",
     bonus: "DGT",
+    reaction_short: "DGT réac.",
     mastery_short: "Maîtrise",
     recharge_short: "Recharge",
     healing_short: "Soins",
@@ -218,10 +221,10 @@ impl Text {
         (value, added)
     }
 
-    /// What it changes, where the room is short: not for which attacks or reaction.
+    /// What it changes, where the room is short: not for which attacks or which reaction.
     pub fn buff_label(&self, stat: buffs::Stat) -> String {
         match stat.parts().0 {
-            buffs::Stat::ReactionDamage(_) => self.stats.bonus.into(),
+            buffs::Stat::ReactionDamage(_) => self.stats.reaction_short.into(),
             stat => self.buff_stat(&[stat]),
         }
     }
