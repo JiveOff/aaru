@@ -817,6 +817,40 @@ fn summons_keep_the_origin_of_what_created_them() {
     assert_eq!(combat.fights[0].hits[0].origin, Origin::Skill);
 }
 
+/// A passive that touches an effect also adds to the talent behind it: the object wins.
+#[test]
+fn a_guessed_passive_gives_way_to_the_object() {
+    let origin = |kind, ability: &str, creator: &str| {
+        let mut combat = combat();
+        let object = |id, owner, kind, ability: &str| {
+            let name = [int(p().ability.name_hash, hash(ability))];
+            [
+                int(p().local_gadget.owner, owner),
+                int(p().local_gadget.id, id),
+                int(p().local_gadget.kind, kind),
+                group(p().local_gadget.ability, &name),
+            ]
+            .concat()
+        };
+        let [first, second] = [2687501584, 2687501585];
+        let command = p().local_gadget.command;
+        combat.command(0, command, &object(first, ODETTE, 1, creator));
+        combat.command(0, command, &object(second, first, kind, ability));
+        let body = hit(second, SLIME, 100.0, 1, &cast(second, 1));
+        combat.command(1000, p().combat.command, &body);
+        combat.fights[0].hits[0].origin
+    };
+    let unknown = "unknown effect";
+    let driver = "Avatar_MarionetteNew_SpecialExAtkDriver";
+    assert_eq!(origin(41133002, driver, unknown), Origin::Attack);
+    let bomb = "Avatar_Chevreuse_ExtraBomb";
+    let burst = "Avatar_Chevreuse_ElementalBurst";
+    assert_eq!(origin(1, bomb, burst), Origin::Burst);
+    assert_eq!(origin(1, bomb, unknown), Origin::Passive);
+    let sword = "Avatar_Xingqiu_Minazuki";
+    assert_eq!(origin(41025022, sword, unknown), Origin::Burst);
+}
+
 /// Odette's partner: the packet says that she attacks, with an effect of her summon.
 #[test]
 fn a_summon_that_attacks_in_its_owner_s_name_is_still_one() {

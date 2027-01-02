@@ -69,7 +69,7 @@ impl Hit {
                 Origin::Burst
             }
             (Some(_), Source::Avatar { .. }) => Origin::Attack,
-            _ => Origin::Other,
+            _ => origins::guess(self.ability, self.gadget).unwrap_or(Origin::Other),
         });
     }
 }
