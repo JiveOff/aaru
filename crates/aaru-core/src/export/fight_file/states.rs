@@ -20,10 +20,13 @@ pub(super) fn state_events(
     add: &mut impl FnMut(i64, Event),
 ) {
     let mut last = None;
+    // Actions after the last hit are told too.
+    let acted = fight.casts.iter().map(|cast| cast.at).max();
+    let played = acted.map_or(end, |at| at.max(end));
     for (at, entity) in fight
         .field
         .iter()
-        .filter(|(at, id)| *at <= end && fight.fielded(*id))
+        .filter(|(at, id)| *at <= played && fight.fielded(*id))
     {
         // The character also appears again after a loading screen.
         if let Some(avatar) = fight.own.get(entity).copied()
