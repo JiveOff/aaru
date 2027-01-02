@@ -25,8 +25,8 @@ user's history and settings.
   repository is in English.
 - Show a picture of anything visual. For a large new screen, make a mockup first:
   it is sent to the maintainer in private, and never goes in the repository.
-- Ask before replacing or closing the application on the PC, before force
-  pushing, and before committing or pushing when not asked to.
+- Ask before replacing or closing the application on the PC, and before committing or
+  pushing when not asked to. Force pushing follows "Git" in `CLAUDE.md`.
 - Say plainly what was only tested on recordings and what was seen live.
 
 ## By subject

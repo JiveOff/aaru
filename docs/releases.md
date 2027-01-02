@@ -222,8 +222,10 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 ## Contributors
 
 For later, wanted by the maintainer: every contributor signs their commits with GPG. A ruleset
-on `main` can require it. Before turning it on, look at the commits made by Claude from
-the cloud, and at how pull requests are merged, so that they are not refused.
+on `main` can require it. Looked at on 2027-01-02: GitHub signs merge commits and squashes
+itself, and the commits made by Claude from the cloud are signed with SSH and verified. "Rebase and merge" loses
+the signatures, so it is not used. Left to check: what the ruleset does with a pull request that
+holds unsigned commits.
 
 ## Signing
 
