@@ -1,6 +1,7 @@
 //! Wish history: what was drawn, kept on disk per account, and pity.
 
 pub mod banners;
+pub mod gifts;
 mod history;
 pub mod ledger;
 pub mod ledger_files;
