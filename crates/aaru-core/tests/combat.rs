@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
 use aaru_core::account::roster::Roster;
-use aaru_core::combat::buffs::{Only, Stat, Stats};
+use aaru_core::combat::buffs::{self, Only, Stat, Stats};
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
@@ -2845,6 +2845,112 @@ fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
     ];
     let entry = group(p().abilities.entry, &entry);
     combat.command(0, p().abilities.command, &entry);
+}
+
+/// As food does on a recording: no caster, no amount, and the server's number.
+#[test]
+fn a_benediction_comes_from_nobody() {
+    let given = |list, step| {
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, ODETTE),
+            group(
+                p().effect.head,
+                &[
+                    int(p().effect.step, step),
+                    int(p().effect.server, 38102),
+                    int(p().effect.instance, step),
+                    int(p().effect.number, 66),
+                ],
+            ),
+            group(p().reaction.data, &[changes("Atk_Dungeon", &[])]),
+        ];
+        group(list, &entry)
+    };
+    let mut combat = combat();
+    // Already there with the team, then while playing.
+    let start = given(p().abilities.entry, 6);
+    combat.command(0, p().abilities.command, &start);
+    let report = given(p().reaction.entry, 12);
+    combat.command(10, p().reaction.command, &report);
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+
+    let buffs = &combat.fights[0].buffs;
+    let found: Vec<_> = buffs.iter().map(|b| (b.source, b.origin())).collect();
+    let from = |id| (Source::Unattributed, Some(buffs::Origin::Benediction(id)));
+    assert_eq!(found, [from(701001), from(701020)]);
+    assert_eq!(buffs[0].stats, [(Stat::AtkRatio, Some(0.2))]);
+    assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
+}
+
+/// Both are number 2 on the character: the server counts its own apart.
+#[test]
+fn the_end_of_a_talent_leaves_a_benediction() {
+    let report = |server: Option<u64>, data: &[Vec<u8>]| {
+        let mut head = vec![int(p().effect.step, 11), int(p().effect.instance, 2)];
+        head.extend(server.map(|number| int(p().effect.server, number)));
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, ODETTE),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    let start = report(Some(38122), &[changes("Atk_Dungeon", &[])]);
+    combat.command(0, p().reaction.command, &start);
+    combat.command(10, p().reaction.command, &report(None, &ended));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+
+    let buff = &combat.fights[0].buffs[0];
+    assert_eq!(buff.origin(), Some(buffs::Origin::Benediction(701004)));
+    assert_eq!(buff.end, None);
+    combat.command(30, p().reaction.command, &report(Some(38122), &ended));
+    assert_eq!(combat.fights[0].buffs[0].end, Some(30));
+}
+
+/// On whoever is on the field, and nothing tells its amount.
+#[test]
+fn half_of_an_abyss_floor_raises_one_element() {
+    const PLACE: u64 = 9001;
+    let report = |target, instance, data: &[Vec<u8>]| {
+        let head = [
+            int(p().effect.caster, PLACE),
+            int(p().effect.instance, instance),
+            int(p().effect.number, 12),
+        ];
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, target),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let given = [changes("LevelBuff_TowerBuff_WindHurt_6_4", &[])];
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    combat.command(0, p().reaction.command, &report(ODETTE, 1, &given));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+    combat.command(50, p().reaction.command, &report(ODETTE, 1, &ended));
+    combat.command(50, p().reaction.command, &report(DANICA, 2, &given));
+
+    let found = |buff: &buffs::Buff| (buff.target, buff.at, buff.end);
+    let buffs = &combat.fights[0].buffs;
+    let times: Vec<_> = buffs.iter().map(found).collect();
+    assert_eq!(times, [(ODETTE, 0, Some(50)), (DANICA, 50, None)]);
+    for buff in buffs {
+        assert_eq!(buff.origin(), Some(buffs::Origin::LeyLine));
+        assert_eq!(
+            buff.stats,
+            [(Stat::ElementDamage(Element::Anemo), Some(0.75))]
+        );
+    }
 }
 
 /// Flat damage on a number of hits: some for the character on the field, some for the
