@@ -9,12 +9,14 @@ use crate::tables::{Cooldown, Tables};
 
 /// Between the press of a burst and the energy that it takes.
 const PRESS: i64 = 1500;
-/// What the network can take from the time between two uses.
+/// What the network and hitlag can take from the time between two uses. The closest of 185 real
+/// ones came 58 ms after the end of its cooldown.
 const LATE: i64 = 300;
 /// Two Anemo characters in a team of four.
 const RESONANCE: f64 = 0.95;
-/// Where the game can shorten cooldowns without the file telling it.
-const UNSURE: [&str; 3] = ["abyss", "theater", "wonderland"];
+/// Where nothing else is known to shorten cooldowns. Domains and events can, without the file
+/// telling it, and have no mode.
+const SURE: [&str; 1] = ["stygian"];
 
 pub fn check(file: &File, tables: &Tables) -> Check {
     let mut check = Check::new(Topic::Cooldowns);
@@ -68,7 +70,7 @@ fn pressed(file: &File, index: usize, name: &str) -> Option<u64> {
 
 fn can_be_shortened(file: &File, tables: &Tables, cooldown: &Cooldown, waited: i64) -> bool {
     let mode = file.mode.as_ref().map(|mode| mode.name.as_str());
-    if mode.is_some_and(|mode| UNSURE.contains(&mode)) {
+    if !mode.is_some_and(|mode| SURE.contains(&mode)) {
         return true;
     }
     let team = || file.team.iter().filter_map(|member| member.key.as_deref());

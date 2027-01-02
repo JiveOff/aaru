@@ -13,6 +13,8 @@ const MIXED: usize = 10;
 /// Bosses stop at some halves of a percent, and lose tenths of a percent by themselves.
 const STEPS: f64 = 200.0;
 const SHARES: f64 = 1_000.0;
+/// A boss can lose the same amount again and again by itself.
+const REPEATED: usize = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Fate {
@@ -96,6 +98,7 @@ pub fn check(file: &File) -> Check {
 impl Enemy {
     fn follow(&mut self, check: &mut Check) {
         let mut resized = false;
+        let mut unexplained: Vec<(Left, f64)> = Vec::new();
         for (index, pair) in self.left.windows(2).enumerate() {
             let (before, after) = (pair[0], pair[1]);
             let margin = margin(before.value.max(after.value));
@@ -133,7 +136,15 @@ impl Enemy {
             } else if gone || share {
                 check.unchecked += 1;
             } else {
-                let problem = Problem::LossWithoutDamage { lost };
+                unexplained.push((after, lost));
+            }
+        }
+        for (after, lost) in &unexplained {
+            let same = |(left, other): &&(Left, f64)| (other - lost).abs() <= margin(left.value);
+            if unexplained.iter().filter(same).count() >= REPEATED {
+                check.unchecked += 1;
+            } else {
+                let problem = Problem::LossWithoutDamage { lost: *lost };
                 check.note(Some((after.event, after.t)), Some(problem));
             }
         }

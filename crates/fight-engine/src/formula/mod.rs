@@ -29,6 +29,8 @@ const TOLERANCE: f64 = 0.0005;
 const GUESSED: f64 = 0.0002;
 /// With more different amounts than that, one would fit by chance.
 const MOST_GUESSES: usize = 16;
+/// Shares of a reaction, each with a CRIT or not, make up to this many.
+const MOST_SHARES: usize = 64;
 /// Share of a character's hits that must be right before the others say something. Below it,
 /// the file lacks a buff, or the formula does not hold for this fight.
 const TRUSTED: f64 = 0.9;
@@ -229,13 +231,14 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         }
     }
     scene.blessed.set(false);
+    // The amounts of the attack itself, when a reaction has many more.
+    let mut first = None;
     match scene.alone(member, place) {
         Ok(amounts) if amounts.is_empty() => {}
         Ok(amounts) => {
             whole = false;
-            amounts
-                .into_iter()
-                .for_each(|amount| add(&mut known, amount));
+            first = (amounts.len() > MOST_GUESSES).then(|| known.clone());
+            amounts.iter().for_each(|amount| add(&mut known, *amount));
         }
         Err(reason) => missing = missing.or(Some(reason)),
     }
@@ -251,9 +254,12 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
     if supposed || scene.shift(place) != 0.0 {
         guesses.append(&mut known);
-        whole = false;
+        (whole, first) = (false, None);
     }
     let fits = |amounts: &[f64], within| amounts.iter().any(|&a| is_near(damage, a, within));
+    if first.is_some_and(|first| first.len() <= MOST_GUESSES && fits(&first, GUESSED)) {
+        return (Verdict::Among, tried);
+    }
     if let Some(verdict) = by_known(damage, &known) {
         return (verdict, tried);
     }
@@ -285,6 +291,10 @@ fn by_known(damage: f64, known: &[f64]) -> Option<Verdict> {
     match known.len() {
         1 => fits(TOLERANCE).then_some(Verdict::Right),
         2..=MOST_GUESSES => fits(GUESSED).then_some(Verdict::Among),
+        // The more there are, the closer one has to be.
+        most @ ..=MOST_SHARES if fits(GUESSED * MOST_GUESSES as f64 / most as f64) => {
+            Some(Verdict::Among)
+        }
         _ => fits(GUESSED).then_some(Verdict::Unknown(Reason::Guess)),
     }
 }

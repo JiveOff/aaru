@@ -4,11 +4,11 @@ use std::cell::Cell;
 use std::collections::HashMap;
 
 use super::expression::work_out;
-use super::given::{self, ALWAYS};
+use super::given::{self, ALWAYS, element_of};
 use super::member::Member;
 use super::rules::{Consumed, Follows, Healthy, Named, RULES, counted_down};
 use super::stats::Sheet;
-use super::{Raise, alone, phases, verdict};
+use super::{Raise, alone, phases, thundercloud, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
 use crate::report::Reason;
 use crate::tables::{Attack, Formula, Limit, Tables, Token};
@@ -367,6 +367,16 @@ impl<'a> Scene<'a> {
             .sum()
     }
 
+    /// The sum of a stat given for one element only.
+    pub fn for_element(&self, stat: &str, element: &str, name: &str, t: i64) -> Option<f64> {
+        let buffs = self.on(name, t);
+        let changes = buffs.flat_map(|(_, buff)| &buff.stats);
+        changes
+            .filter(|change| change.stat == stat && change.elements.iter().any(|e| e == element))
+            .map(|change| change.value)
+            .sum()
+    }
+
     /// The sum of a stat given for every attack.
     pub fn plain(&self, stat: &str, name: &str, t: i64) -> Option<f64> {
         self.sum(stat, name, t, None, false)
@@ -467,7 +477,13 @@ impl<'a> Scene<'a> {
 
     pub fn resistance(&self, strike: &Strike, element: &str) -> Option<f64> {
         let (enemy, t) = (strike.blow.to.as_str(), strike.t);
-        let usual = *self.enemy(enemy)?.resistances.get(element)?;
+        let enemy_kind = self.enemy(enemy)?;
+        let usual = *enemy_kind.resistances.get(element)?;
+        let variant = enemy_kind.id.map(|id| id / 100);
+        let infused = RULES.infused.iter().filter(|rule| {
+            rule.element == element && variant.is_some_and(|variant| rule.of.contains(&variant))
+        });
+        let usual = usual + infused.map(|rule| rule.more).sum::<f64>();
         let own = format!("{element}_resist");
         Some(usual + self.plain(&own, enemy, t)? + self.brought(strike, &own)?)
     }
@@ -613,8 +629,10 @@ impl<'a> Scene<'a> {
             let ability = buff.ability.hash();
             ability.is_some_and(|ability| self.tables.damage_stats.contains(&ability))
         };
+        let mut at_impact = RULES.at_impact.iter();
         change.attacks.is_empty()
             && change.elements.is_empty()
+            && !at_impact.any(|ability| ability.is(&buff.ability))
             && (change.stat == own || change.stat == "damage" && any())
     }
 
@@ -885,7 +903,23 @@ impl<'a> Scene<'a> {
 
     /// The flat damage that buffs give to what a reaction deals by itself.
     pub fn flat(&self, reaction: &str, name: &str, t: i64) -> Option<f64> {
-        let buffs = self.on(name, t);
+        self.flat_from(|_| true, reaction, name, t)
+    }
+
+    /// The flat damage that each share of a reaction gets too.
+    pub fn flat_on_shares(&self, reaction: &str, name: &str, t: i64) -> Option<f64> {
+        let listed = |buff: &Buff| RULES.on_shares.iter().any(|a| a.is(&buff.ability));
+        self.flat_from(listed, reaction, name, t)
+    }
+
+    fn flat_from(
+        &self,
+        of: impl Fn(&Buff) -> bool,
+        reaction: &str,
+        name: &str,
+        t: i64,
+    ) -> Option<f64> {
+        let buffs = self.on(name, t).filter(|(_, buff)| of(buff));
         let changes = buffs.flat_map(|(_, buff)| buff.stats.iter().map(move |c| (buff, c)));
         let given = changes.filter(|(_, change)| {
             change.stat == "flat_damage" && change.reactions.iter().any(|r| r == reaction)
@@ -905,8 +939,24 @@ impl<'a> Scene<'a> {
             Some(number) => self.number(giver, number)?,
             None => 0.0,
         };
-        let amount = self.stat(&rule.stat, giver, t)? * (number + rule.ratio);
+        let more = self.by_members(rule, giver)?;
+        let amount = self.stat(&rule.stat, giver, t)? * (number + more + rule.ratio);
         Some(rule.most.map_or(amount, |most| amount.min(most)))
+    }
+
+    fn by_members(&self, rule: &Follows, giver: &str) -> Option<f64> {
+        let mut count = 0;
+        for member in self.file.team.iter().filter(|_| !rule.members.is_empty()) {
+            let element = element_of(member, self.tables)?;
+            count += usize::from(rule.members.contains(element));
+        }
+        let Some(last) = count.min(rule.by_members.len()).checked_sub(1) else {
+            return Some(0.0);
+        };
+        // Nothing before the passive is open.
+        let open = self.sheet(giver)?.character.ascension >= 4;
+        let number = rule.by_members.get(last).filter(|_| open);
+        number.map_or(Some(0.0), |number| self.number(giver, number))
     }
 
     /// Whether the game's own limits let an attack have a bonus. Nothing if they are not known.
@@ -1016,6 +1066,7 @@ impl<'a> Scene<'a> {
             strike.t > at
                 && !(told && self.can_be_direct(strike))
                 && !self.is_spared(buff, strike)
+                && !thundercloud::deals(strike)
                 && if alone {
                     from.as_ref() == Some(&buff.to)
                 } else {

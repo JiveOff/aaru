@@ -1111,6 +1111,35 @@ fn a_thundercloud_shares_its_damage() {
 }
 
 #[test]
+fn who_shares_a_lunar_crystallize_is_settled_by_the_reaction() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([100.0]);
+    let reacts = |t: i64, from: &str| {
+        json!({
+            "t": t, "type": "reaction", "from": from, "to": "e1", "reaction": "lunar_crystallize",
+        })
+    };
+    let check = |events: Vec<Value>, damage: f64| {
+        let hit = json!({
+            "t": 6000, "type": "hit", "from": "c1", "to": "e1", "element": "geo",
+            "ability_hash": 1_270_591_090, "damage": damage, "crit": true,
+        });
+        let mut file = fight(events.into_iter().chain([hit]).collect());
+        file["enemies"][0]["resistances"]["geo"] = json!(0.1);
+        dress_the_second(&mut file);
+        let check = formula_with(&file, &tables);
+        check.confirmed + check.inferred
+    };
+    // 96 each, and twice as much for the one with a CRIT: 192 + 96 / 2, by 0.9.
+    let both = || vec![reacts(5000, "c2"), reacts(5500, "c1")];
+    assert_eq!(check(both(), 216.0), 1);
+    // The other one came after the reaction: 192 by 0.9.
+    let late = || vec![reacts(5500, "c1"), reacts(5600, "c2")];
+    assert_eq!(check(late(), 172.8), 1);
+    assert_eq!(check(late(), 216.0), 0);
+}
+
+#[test]
 fn a_clam_gathers_what_its_wearer_heals() {
     let mut tables = tables();
     tables["sets"]["OceanHuedClam"] = json!({});
@@ -2070,7 +2099,9 @@ fn a_burst_waits_for_its_cooldown() {
                 }),
             ]
         });
-        fight(uses.collect())
+        let mut file = fight(uses.collect());
+        file["mode"] = json!({ "type": "stygian" });
+        file
     };
     let check = |file: &Value, tables: &Value| {
         let file = fight_engine::read(&file.to_string()).expect("a valid file");
@@ -2086,7 +2117,9 @@ fn a_burst_waits_for_its_cooldown() {
     assert_eq!(check(&file(13_000), &tables), (0, 0, 1));
     tables["cooldowns"]["talents"]["7"]["shortened"] = json!([["Skirk", 1]]);
     assert_eq!(check(&file(13_000), &tables), (0, 0, 1));
-    let mut abyss = file(13_000);
-    abyss["mode"] = json!({ "type": "abyss", "floor": 12, "chamber": 1 });
-    assert_eq!(check(&abyss, &tables), (0, 1, 0));
+    for mode in [json!({ "type": "abyss", "floor": 12 }), json!(null)] {
+        let mut file = file(13_000);
+        file["mode"] = mode;
+        assert_eq!(check(&file, &tables), (0, 1, 0));
+    }
 }

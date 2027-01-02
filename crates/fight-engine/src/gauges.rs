@@ -5,6 +5,9 @@ use std::collections::HashMap;
 use crate::file::{File, Level, What};
 use crate::report::{Check, Problem, Topic};
 
+/// What gains that the file misses can add to a special energy: 5 over 0.8 s in a recording.
+const MISSED: f64 = 10.0;
+
 pub fn check(file: &File) -> Check {
     let mut check = Check::new(Topic::Gauges);
     let team: HashMap<&str, Option<f64>> = file
@@ -27,7 +30,10 @@ pub fn check(file: &File) -> Check {
         let needed = if gauge == 2 { *special } else { level.max };
         let before = known.insert((gauge, &level.of), level.value);
         let problem = problem(level, before, needed);
-        if problem.is_none() && (before.is_none() || level.change.is_none()) {
+        let missed = gauge == 2
+            && matches!(problem, Some(Problem::BadSum { expected, value })
+                if value > expected && value - expected <= MISSED);
+        if missed || problem.is_none() && (before.is_none() || level.change.is_none()) {
             check.unchecked += 1;
         } else {
             check.note(Some((index, event.t)), problem);

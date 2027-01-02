@@ -17,8 +17,12 @@ pub(super) struct Rules {
     pub tried: Vec<String>,
     pub unread: Vec<String>,
     pub prompt: Vec<Named>,
+    pub at_impact: Vec<Named>,
+    pub on_shares: Vec<Named>,
     /// Who can be in Nightsoul's Blessing.
     pub nightsoul: Vec<String>,
+    /// Who raises the Moonsign: two of them give its second level.
+    pub moonsign: Vec<String>,
     pub replaced: Vec<Replaced>,
     pub counted_down: Vec<CountedDown>,
     pub spared: Vec<Spared>,
@@ -54,6 +58,8 @@ pub(super) struct Rules {
     pub stacked: Vec<Stacked>,
     pub bonus: Vec<Bonus>,
     pub critical: Vec<Critical>,
+    pub infused: Vec<Infused>,
+    pub exposed: Vec<Exposed>,
     pub phases: Vec<Phases>,
 }
 
@@ -162,6 +168,11 @@ pub(super) struct Follows {
     pub ratio: f64,
     /// Added to `ratio`: a number of a talent of the giver, such as `burst%4`.
     pub number: Option<String>,
+    /// Added too: the number for one member of these elements in the team, then for two...
+    #[serde(default)]
+    pub by_members: Vec<String>,
+    #[serde(default)]
+    pub members: Vec<String>,
     pub most: Option<f64>,
     /// The amount never changes, but the file may not have it: the stat is that of the start.
     #[serde(default)]
@@ -255,6 +266,9 @@ pub(super) struct Given {
     pub maybe: bool,
     /// Its amount is only known when the file has this effect, on anyone.
     pub seen_with: Option<Named>,
+    /// Not when the three others all have one of these elements.
+    #[serde(default)]
+    pub unless_all: Vec<String>,
     /// Its amount is only known in a fight against a single enemy.
     #[serde(default)]
     pub one_enemy: bool,
@@ -323,7 +337,8 @@ pub(super) struct Unsaid {
     pub ability: Named,
     pub stat: String,
     pub reactions: Vec<String>,
-    /// By refinement.
+    /// By refinement. None for an amount that `[[follows]]` works out.
+    #[serde(default)]
     pub values: Vec<f64>,
 }
 
@@ -678,6 +693,30 @@ pub(super) fn at_constellation<T: Copy + PartialOrd>(
     values
         .map(|(_, value)| *value)
         .max_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal))
+}
+
+/// A resistance that what someone summons lowers around it, used when the file does not have it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Exposed {
+    pub of: String,
+    pub ascension: u32,
+    pub ability: Named,
+    pub stat: String,
+    /// At each level of the Moonsign.
+    pub values: [f64; 2],
+    pub presses: Vec<String>,
+    pub lasts: i64,
+}
+
+/// A resistance that a variant always has on top of those that the game tells.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Infused {
+    /// The game's IDs, without the last two digits: the variant.
+    pub of: Vec<u64>,
+    pub element: String,
+    pub more: f64,
 }
 
 /// The changes of resistance of a boss, seen in real fights.

@@ -185,7 +185,7 @@ pub(crate) struct Buff {
     pub stats: Vec<Change>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Default, Debug, Clone, Deserialize)]
 pub(crate) struct Change {
     pub stat: String,
     pub value: Option<f64>,

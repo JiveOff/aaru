@@ -32,8 +32,28 @@ nightsoul = [
     "Xilonen",
 ]
 
+moonsign = [
+    "Aino",
+    "Columbina",
+    "Flins",
+    "Illuga",
+    "Ineffa",
+    "Jahoda",
+    "Lauma",
+    "Linnea",
+    "Nefer",
+    "Zibai",
+]
+
 # They also raise the hit that starts them: 8 of 8 and 5 of 5 in recordings. The others never do.
 prompt = ["Weapon_Catalyst_Sistrum", "Weapon_Sword_XochitlsTube"]
+
+# Bonuses for an element that are not among the stats: read when the hit lands, even for what keeps
+# the stats of its launch.
+at_impact = ["LevelBuff_TowerBuff_WindHurt_6_4"]
+
+# Flat damage that each share of a Lunar reaction gets too. Illuga's does not: no hit has it.
+on_shares = ["Avatar_Linnea_Constellation_1"]
 
 # What they give changes by steps: a new amount comes while the one before still lasts.
 replaced = [
@@ -169,6 +189,28 @@ ratio = 4.0
 most = 18000.0
 maybe = true
 
+# The file has the amount of her Elemental Mastery when her burst started.
+[[follows]]
+ability = "Avatar_Illuga_ElementalBurst"
+attack = "skill"
+stat = "@em"
+number = "burst%3"
+by_members = ["a2%1", "a2%2", "a2%3"]
+members = ["hydro", "geo"]
+
+[[follows]]
+ability = "Avatar_Illuga_ElementalBurst"
+reaction = "lunar_crystallize"
+stat = "@em"
+number = "burst%4"
+by_members = ["a2%4", "a2%5", "a2%6"]
+members = ["hydro", "geo"]
+
+[[follows]]
+ability = "Avatar_Linnea_Constellation_1"
+stat = "@def"
+number = "c1%4"
+
 [[follows]]
 ability = "Avatar_Mavuika_Constellation_2"
 attack = "normal"
@@ -257,6 +299,24 @@ ascension = 1
 ability = "Avatar_Yelan_PermanentSkill_1"
 stats = [{ stat = "hp%" }]
 by_elements = [0.06, 0.12, 0.18, 0.3]
+
+# Each of her three samplers takes the element of a teammate who has one of these. One that stays
+# Geo is always active. The files only have what the others give.
+[[given]]
+of = "Xilonen"
+constellation = 2
+unless_all = ["pyro", "hydro", "cryo", "electro"]
+ability = "Avatar_Xilonen_Constellation_2"
+stats = [{ stat = "damage", value = 0.5 }]
+
+# Her charges, which files up to 0.1.6 do not tell.
+[[given]]
+of = "Linnea"
+constellation = 1
+ability = "Avatar_Linnea_Constellation_1"
+team = true
+maybe = true
+stats = [{ stat = "flat_damage", reactions = ["lunar_crystallize"] }]
 
 # Against the enemies that she marked.
 [[given]]
@@ -371,6 +431,12 @@ stat = "crit_damage"
 reactions = ["stellar_conduct", "stellar_swirl"]
 values = [0.4, 0.52, 0.64, 0.76, 0.88]
 
+# Up to 0.1.6, the files only have the amount for the other attacks.
+[[unsaid]]
+ability = "Avatar_Illuga_ElementalBurst"
+stat = "flat_damage"
+reactions = ["lunar_crystallize"]
+
 # Each member brings a share. Her burst seals the three others, who leave her theirs: no file
 # tells her own amount.
 [[shared]]
@@ -430,6 +496,13 @@ after = ["charged", "skill", "burst"]
 # When the charged attack lands, not when it starts.
 landed = true
 within = 1500
+
+# The storm of his burst, with the element that it took in.
+[[launched]]
+of = "Venti"
+abilities = [64924168]
+after = ["burst"]
+within = 11000
 
 # His hounds.
 [[launched]]
@@ -738,6 +811,22 @@ constellation = 6
 param = "Crane_FallingAttackRatio_03"
 value = "c6%3"
 
+# Lumi, whom her burst keeps longer.
+[[exposed]]
+of = "Linnea"
+ascension = 1
+ability = "Linnea_Partner_Handler"
+stat = "geo_resist"
+values = [-0.15, -0.3]
+presses = ["skill", "burst"]
+lasts = 25000
+
+# The Primo Geovishap of Cryo. Those of the other elements have not been seen.
+[[infused]]
+of = [260503]
+element = "cryo"
+more = 0.2
+
 # Bosses whose resistances all change at once, by what was seen in real fights. Without a boss
 # here, a hit that its phase changes is not checked.
 [[phases]]
@@ -755,3 +844,19 @@ changes = [2.0]
 [[phases]]
 of = [240702, 291211]
 changes = [3.0]
+
+[[phases]]
+of = [263105]
+changes = [2.0, -0.7]
+
+[[phases]]
+of = [251401]
+changes = [2.0, -0.5]
+
+[[phases]]
+of = [263005]
+changes = [1.0, -0.7]
+
+[[phases]]
+of = [260503]
+changes = [2.0]

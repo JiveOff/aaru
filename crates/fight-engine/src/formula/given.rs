@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{AROUND, Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
+use super::rules::{AROUND, Exposed, Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
 use crate::tables::{Always, Formula, Tables, Token, Worn};
@@ -49,13 +49,17 @@ pub(super) fn buffs(
         }
         more.extend(near(sheet, member));
         for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
+            let prevented = is_prevented(rule, member, file, tables);
+            if prevented == Some(true) {
+                continue;
+            }
             let to = file
                 .team
                 .iter()
                 .filter(|to| rule.team || rule.others != (to.name == member.name));
             let mut stats: Vec<_> = rule.stats.iter().map(Worn::change).collect();
             let seen = |with: &Named| all.iter().any(|(_, buff)| with.is(&buff.ability));
-            let known = !rule.one_enemy || file.enemies.len() == 1;
+            let known = (!rule.one_enemy || file.enemies.len() == 1) && prevented.is_some();
             if !known || !rule.seen_with.as_ref().is_none_or(seen) {
                 stats.iter_mut().for_each(|change| change.value = None);
             }
@@ -79,6 +83,7 @@ pub(super) fn buffs(
         }
     }
     more.extend(resonances(file, tables));
+    let exposed: Vec<_> = exposed(file, sheets, &all).collect();
     let maybe = |buff: &Buff| {
         let mut rules = RULES.given.iter().filter(|rule| rule.maybe);
         rules.any(|rule| rule.ability.is(&buff.ability))
@@ -102,21 +107,26 @@ pub(super) fn buffs(
         }
     }
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
+    all.extend(exposed);
     add_silent(&mut all, file, sheets);
-    // One effect can come as several buffs: what one of them tells is not added to the others.
-    let said: Vec<_> = RULES.unsaid.iter().map(|rule| said(&all, rule)).collect();
-    for (_, buff) in &mut all {
-        let from = buff.from.as_deref().and_then(|from| sheets.get(from));
-        for (rule, _) in RULES.unsaid.iter().zip(&said).filter(|(_, said)| !**said) {
-            add_unsaid(buff, from, rule);
-        }
-    }
+    add_all_unsaid(&mut all, sheets);
     add_blessed(&mut all, file, sheets);
     for rule in &RULES.shared {
         share(&mut all, file, tables, sheets, rule);
     }
     all.sort_by_key(|(t, _)| *t);
     all
+}
+
+fn add_all_unsaid(all: &mut [(i64, Buff)], sheets: &HashMap<&str, Sheet>) {
+    // One effect can come as several buffs: what one of them tells is not added to the others.
+    let said: Vec<_> = RULES.unsaid.iter().map(|rule| said(all, rule)).collect();
+    for (_, buff) in all {
+        let from = buff.from.as_deref().and_then(|from| sheets.get(from));
+        for (rule, _) in RULES.unsaid.iter().zip(&said).filter(|(_, said)| !**said) {
+            add_unsaid(buff, from, rule);
+        }
+    }
 }
 
 fn by_refinement(stats: &mut [Change], rule: &Given, sheet: &Sheet) {
@@ -284,6 +294,19 @@ pub(super) fn element_of<'a>(member: &Member, tables: &'a Tables) -> Option<&'a 
     kind.element.as_ref()
 }
 
+/// By the elements of the three others. `None`: one that is not known would decide.
+fn is_prevented(rule: &Given, member: &Member, file: &File, tables: &Tables) -> Option<bool> {
+    let others = file.team.iter().filter(|other| other.name != member.name);
+    let others = others.map(|other| element_of(other, tables));
+    let others: Vec<_> = others
+        .map(|element| element.map(|element| rule.unless_all.contains(element)))
+        .collect();
+    if rule.unless_all.is_empty() || others.len() < 3 || others.contains(&Some(false)) {
+        return Some(false);
+    }
+    (!others.contains(&None)).then_some(true)
+}
+
 fn applies(rule: &Given, sheet: &Sheet) -> bool {
     let character = sheet.character;
     let held = rule.weapon.as_ref() == Some(&sheet.weapon.key);
@@ -435,6 +458,57 @@ fn blessed(sheet: &Sheet, member: &Member) -> Vec<Buff> {
     found.collect()
 }
 
+/// From each press until the end of what it summons, or the next press.
+fn exposed<'a>(
+    file: &'a File,
+    sheets: &'a HashMap<&str, Sheet>,
+    told: &[(i64, Buff)],
+) -> impl Iterator<Item = (i64, Buff)> + 'a {
+    let team = || file.team.iter().filter_map(|m| m.key.as_ref());
+    let moon = team().filter(|key| RULES.moonsign.contains(key)).count();
+    let known = |rule: &Exposed| told.iter().any(|(_, buff)| rule.ability.is(&buff.ability));
+    let rules: Vec<_> = RULES.exposed.iter().filter(|rule| !known(rule)).collect();
+    rules.into_iter().flat_map(move |rule| {
+        let giver = file.team.iter().find(|m| m.key.as_ref() == Some(&rule.of));
+        let giver = giver.filter(|giver| {
+            let sheet = sheets.get(giver.name.as_str());
+            sheet.is_some_and(|sheet| sheet.character.ascension >= rule.ascension)
+        });
+        let presses = file
+            .events
+            .iter()
+            .filter_map(move |event| match &event.what {
+                What::Press { by, action, .. }
+                    if Some(by) == giver.map(|giver| &giver.name)
+                        && rule.presses.contains(action) =>
+                {
+                    Some(event.t)
+                }
+                _ => None,
+            });
+        let presses: Vec<_> = presses.collect();
+        let next = presses.clone().into_iter().skip(1).chain([i64::MAX]);
+        let value = rule.values.get(usize::from(moon > 1)).copied();
+        presses.into_iter().zip(next).flat_map(move |(t, next)| {
+            file.enemies.iter().map(move |enemy| {
+                let buff = Buff {
+                    from: giver.map(|giver| giver.name.clone()),
+                    to: enemy.name.clone(),
+                    ability: Ability::numbered(rule.ability.hash()),
+                    until: Some(next.min(t + rule.lasts)),
+                    stats: vec![Change {
+                        stat: rule.stat.clone(),
+                        value,
+                        ..Change::default()
+                    }],
+                    ..Buff::default()
+                };
+                (t, buff)
+            })
+        })
+    })
+}
+
 fn is_same(told: &Buff, known: &Buff) -> bool {
     let same = |(a, b): (&Change, &Change)| {
         let values = a.value.zip(b.value);
@@ -492,11 +566,16 @@ fn said(all: &[(i64, Buff)], rule: &Unsaid) -> bool {
     let mut same = all
         .iter()
         .filter(|(_, buff)| rule.ability.is(&buff.ability));
-    same.any(|(_, buff)| buff.stats.iter().any(|change| change.stat == rule.stat))
+    let about = |change: &Change| {
+        change.stat == rule.stat && (!rule.values.is_empty() || change.reactions == rule.reactions)
+    };
+    same.any(|(_, buff)| buff.stats.iter().any(about))
 }
 
 fn add_unsaid(buff: &mut Buff, from: Option<&Sheet>, rule: &Unsaid) {
-    if rule.ability.is(&buff.ability) {
+    // Beside the amount for the other attacks.
+    let has = || buff.stats.iter().any(|change| change.stat == rule.stat);
+    if rule.ability.is(&buff.ability) && (!rule.values.is_empty() || has()) {
         let level = from.and_then(|from| (from.weapon.refinement as usize).checked_sub(1));
         buff.stats.push(Change {
             stat: rule.stat.clone(),

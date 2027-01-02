@@ -1,21 +1,62 @@
-//! The damage of the Lunar-Charged reaction itself: everyone who brought Electro or Hydro has a
-//! share, worked out from their own stats, and the highest count more.
+//! The damage of the Lunar-Charged and Lunar-Crystallize reactions themselves: everyone who brought
+//! one of their elements has a share, worked out from their own stats, and the highest count more.
 
 use super::member::Member;
 use super::scene::{Scene, Strike};
 use super::{Reason, resisted};
-use crate::file::What;
+use crate::file::{Event, What, hash};
 use crate::tables::Tables;
 
-const ABILITY: u64 = 19_702_187;
-const REACTION: &str = "lunar_charged";
-const LEVEL_SHARE: f64 = 1.8;
+struct Kind {
+    ability: u64,
+    /// Attacks that deal it too, besides their own damage.
+    dealt_by: &'static [&'static str],
+    reaction: &'static str,
+    element: &'static str,
+    brought: [&'static str; 2],
+    level_share: f64,
+    /// Whether who has a share is settled by the reaction, before its hits.
+    settled: bool,
+    /// Someone surely has a share up to this time after they brought an element.
+    counts: i64,
+}
+
+const KINDS: [Kind; 2] = [
+    Kind {
+        ability: 19_702_187,
+        dealt_by: &[],
+        reaction: "lunar_charged",
+        element: "electro",
+        brought: ["electro", "hydro"],
+        level_share: 1.8,
+        settled: false,
+        counts: 4_000,
+    },
+    Kind {
+        ability: 1_270_591_090,
+        dealt_by: &["Avatar_Linnea_ElementalArt_CreatePartner_OnGadget"],
+        reaction: "lunar_crystallize",
+        element: "geo",
+        brought: ["geo", "hydro"],
+        level_share: 0.96,
+        settled: true,
+        counts: 1_500,
+    },
+];
 /// From the highest to the lowest.
 const WEIGHTS: [f64; 4] = [1.0, 1.0 / 2.0, 1.0 / 12.0, 1.0 / 12.0];
-/// Since someone last brought an element. Between the two, they may have a share or not: 4.0 s
-/// still counted in a recording, 5.1 s did not.
-const COUNTS: i64 = 4_000;
+/// What a share keeps of flat damage: the same as the multiplier of the reaction has next to the
+/// one of attacks that deal its damage.
+const FLAT_SHARE: f64 = 0.6;
+/// Since someone last brought an element. Before, they may have a share or not: 4.0 s still
+/// counted in a recording, 5.1 s did not.
 const FORGOTTEN: i64 = 5_140;
+
+/// Whether a reaction dealt the hit: it takes none of the buffs that are for a number of hits.
+pub(super) fn deals(strike: &Strike) -> bool {
+    let ability = strike.blow.ability.hash();
+    KINDS.iter().any(|kind| ability == Some(kind.ability))
+}
 
 /// Every amount that the hit can have: the file does not tell whose share is a CRIT. `None` for
 /// another hit.
@@ -25,9 +66,16 @@ pub(super) fn amounts(
     strike: &Strike,
 ) -> Option<Result<Vec<f64>, Reason>> {
     let blow = strike.blow;
-    (blow.ability.hash() == Some(ABILITY)).then(|| {
-        let resistance = scene.resistance(strike, "electro").ok_or(Reason::Enemy)?;
-        let shares = shares(scene, tables, strike)?;
+    let mut kinds = KINDS.iter();
+    let ability = blow.ability.hash()?;
+    let kind = kinds.find(|kind| {
+        ability == kind.ability || kind.dealt_by.iter().any(|name| hash(name) == ability)
+    });
+    kind.map(|kind| {
+        let resistance = scene
+            .resistance(strike, kind.element)
+            .ok_or(Reason::Enemy)?;
+        let shares = shares(kind, scene, tables, strike)?;
         let has_crit = blow.crit.ok_or(Reason::Attack)?;
         let sums = sums(&shares, has_crit);
         Ok(sums.map(|sum| sum * resisted(resistance)).collect())
@@ -40,10 +88,15 @@ struct Share {
     sure: bool,
 }
 
-fn shares(scene: &Scene, tables: &Tables, strike: &Strike) -> Result<Vec<Share>, Reason> {
+fn shares(
+    kind: &Kind,
+    scene: &Scene,
+    tables: &Tables,
+    strike: &Strike,
+) -> Result<Vec<Share>, Reason> {
     let mut shares = Vec::new();
     for who in &scene.file.team {
-        let Some(since) = since_element(scene, &who.name, strike) else {
+        let Some(since) = since_element(kind, scene, &who.name, strike) else {
             continue;
         };
         if since >= FORGOTTEN {
@@ -54,39 +107,57 @@ fn shares(scene: &Scene, tables: &Tables, strike: &Strike) -> Result<Vec<Share>,
         let plain = |stat: &str| scene.plain(stat, &who.name, strike.t);
         let stats = || {
             let mastery = scene.stat("@em", &who.name, strike.t)?;
-            let raised = plain("lunar_charged_reaction")?;
-            let (base, all) = member.team_factors(REACTION, strike.t)?;
+            let raised = plain(&format!("{}_reaction", kind.reaction))?;
+            let (base, all) = member.team_factors(kind.reaction, strike.t)?;
             let bonus = 1.0 + 6.0 * mastery / (mastery + 2000.0) + raised;
-            let scoped = scene.for_reaction("crit_damage", REACTION, &who.name, strike.t)?;
+            let scoped = scene.for_reaction("crit_damage", kind.reaction, &who.name, strike.t)?
+                + scene.for_element("crit_damage", kind.element, &who.name, strike.t)?;
             let crit = 1.0 + sheet.get("critDMG_") + plain("crit_damage")? + scoped;
             let level = member.reaction_level()?;
-            Some((LEVEL_SHARE * level * bonus * base * all, crit))
+            let flat = scene.flat_on_shares(kind.reaction, &who.name, strike.t)? * FLAT_SHARE;
+            let amount = kind.level_share * level * bonus * base + flat;
+            Some((amount * all, crit))
         };
         let (amount, crit) = stats().ok_or(Reason::Amount)?;
         shares.push(Share {
             amount,
             crit,
-            sure: since <= COUNTS,
+            sure: since <= kind.counts,
         });
     }
     Ok(shares)
 }
 
-fn since_element(scene: &Scene, name: &str, strike: &Strike) -> Option<i64> {
+fn since_element(kind: &Kind, scene: &Scene, name: &str, strike: &Strike) -> Option<i64> {
     let events = scene.file.events.iter();
-    let before = events.filter(|event| event.t <= strike.t);
-    let brought = before.filter_map(|event| match &event.what {
-        What::Application { from, to, element } => {
-            let same = from.as_deref() == Some(name) && *to == strike.blow.to;
-            (same && ["electro", "hydro"].contains(&element.as_str())).then_some(event.t)
+    let to = &strike.blow.to;
+    let reacts = |event: &Event, name: Option<&str>| match &event.what {
+        What::Reaction {
+            from,
+            to: at,
+            reaction,
+        } => {
+            from.as_deref() == name
+                && at.as_ref() == Some(to)
+                && reaction.as_deref() == Some(kind.reaction)
         }
-        What::Reaction { from, to, reaction } => {
-            let same = from.as_deref() == Some(name) && to.as_ref() == Some(&strike.blow.to);
-            (same && reaction.as_deref() == Some(REACTION)).then_some(event.t)
-        }
-        _ => None,
+        _ => false,
+    };
+    let before: Vec<_> = events.filter(|event| event.t <= strike.t).collect();
+    let owner = strike.blow.from.as_deref();
+    let mut last = before.iter().filter(|event| reacts(event, owner));
+    let settled = last.next_back().filter(|_| kind.settled);
+    let at = settled.map_or(strike.t, |event| event.t);
+    let brought = before.iter().filter(|event| match &event.what {
+        What::Application {
+            from,
+            to: at,
+            element,
+        } => from.as_deref() == Some(name) && at == to && kind.brought.contains(&element.as_str()),
+        _ => reacts(event, Some(name)),
     });
-    brought.max().map(|last| strike.t - last)
+    let times = brought.map(|event| event.t).filter(|t| *t <= at);
+    times.max().map(|last| at - last)
 }
 
 fn sums(shares: &[Share], has_crit: bool) -> impl Iterator<Item = f64> {

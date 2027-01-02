@@ -46,7 +46,6 @@ pub(super) fn find(scene: &Scene, tables: &Tables) -> HashMap<usize, f64> {
             match fits {
                 Some(index) if index < tried.sure => FITS,
                 Some(_) => 0,
-                None if change == 0.0 => 0,
                 None => MISSES,
             }
         });
@@ -92,14 +91,20 @@ fn best(hits: &[(usize, Vec<i32>)], changes: &[f64]) -> Vec<(usize, f64)> {
             .unwrap_or((0, 0))
     };
     for (_, says) in hits {
-        let (leader, score) = top(&scores);
+        let any = top(&scores);
+        // A boss gets weaker once its defence is broken, never from the start: damage that is all
+        // too high would fit.
+        let seen = scores.iter().zip(&explained);
+        let seen: Vec<i32> = seen
+            .map(|(s, e)| if *e { *s } else { i32::MIN / 2 })
+            .collect();
+        let broken = (top(&seen), true);
+        let any = (any, explained.get(any.0).copied().unwrap_or_default());
         let mut came = Vec::new();
-        let before = explained.get(leader).copied().unwrap_or_default();
         let states = scores.iter_mut().zip(&mut explained).zip(changes);
         for (index, ((own, explained), change)) in states.enumerate() {
-            // A boss gets weaker once its defence is broken, never from the start: damage that is
-            // all too high would fit.
-            let moves = score - COST > *own && (*change >= 0.0 || before);
+            let ((leader, score), before) = if *change < 0.0 { broken } else { any };
+            let moves = score - COST > *own;
             came.push(if moves { leader } else { index });
             if moves {
                 (*own, *explained) = (score - COST, before);

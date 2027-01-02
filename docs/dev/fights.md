@@ -384,9 +384,13 @@ see below.
 - With the tables, a burst does not come back before the end of its cooldown (`src/cooldowns.rs`).
   Its `energy` event tells when it was used, a `press` does not. `tools/cooldowns.py` finds who can
   shorten a cooldown in the game's data, with the constellation that it takes: with them in the
-  team, in the Abyss, the Theater and the Miliastra, a short wait is not checked instead of a
-  finding. Right 195 times out of 199 on real fights, no finding (2027-01-02). Skills need more: no
-  event tells yet when one was really used.
+  team, and everywhere but in the Stygian Onslaught (the Abyss, domains and events can shorten
+  cooldowns without the file telling it), a short wait is not checked instead of a finding. 0.3 s
+  are left for the network and hitlag, which took 0.1 s on a real cooldown. Right 195
+  times out of 199 on real fights, no finding (2027-01-02). Skills need more: no event tells yet
+  when one was really used.
+- The same HP loss that no hit explains, ten times or more in a fight, comes from the place: it is
+  not checked. Special energy up to 10 points above what its events give is not checked either.
 - Buffs do not end before they start, and a constellation's needs that constellation in `build`.
 - `build`: levels, refinements and artifacts that can exist, down to the rolls of their
   substats at 4 and 5 stars.
@@ -483,7 +487,7 @@ see below.
   hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
   Stellar hits prove the passive that a quest gives and the base that Sandrone adds (her ATK is
   assumed to reach the limit). Flins' and Columbina's prove direct Lunar-Charged damage; x 1.6 for
-  Lunar-Crystallize was never seen. The buffs of these cases are written by hand: they prove the
+  Lunar-Crystallize is proven by two whole fights of Zibai. The buffs of these cases are written by hand: they prove the
   formulas, not that Aaru records the buffs. Only amounts, gear and rules go there: no link, name or UID.
 - Not in the file: Arlecchino's Bond of Life (absorbed at the charged attack, then x 0.925 at each
   normal attack).
@@ -492,7 +496,7 @@ see below.
   highest HP tells it when the file has it. If not, it is supposed when it explains at least three
   hits and more than twice as many as without, which are then only `inferred` (`settle_boosts`).
 - Some bosses change all their resistances during the fight (`phases.rs`): +200% then -50%, +120%
-  then +70% then -40% were seen. No event tells it. The change is found from the hits of everyone
+  then +70% then -40% were seen. The usual state is always one of them. No event tells it. The change is found from the hits of everyone
   on that boss, among those seen in real fights for that boss (`[[phases]]` in `rules.toml`). When
   any change was tried on any enemy, a file with all its damage raised by 22% had one hit in five
   accepted as a resistance 30% lower. A boss never starts weaker, for the same reason. A new boss
@@ -563,6 +567,23 @@ see below.
   less than about 5 s ago has 1.8 x `reaction_levels` x (1 + 6 x EM / (EM + 2000) + bonuses), with a
   CRIT of their own. The highest counts whole, the second for a half, the others for a twelfth.
   The file tells that there is a CRIT, not whose: 41 hits of a recording gave all of this.
+- The Lunar-Crystallize reaction is the same with Geo or Hydro and 0.96, in two fights of Zibai: 0.6
+  of the x 1.6 of direct damage, so a flat bonus counts for 0.6 in each share too. Linnea's first
+  constellation does (`on_shares`), Illuga's burst does not, and the reaction takes none of its
+  charges. Who has a share is settled when the hit's owner triggers the reaction, 0.1 to 1 s before.
+  How long an element counts is less clear: 1.7 s was once too long, 2.7 s was not. So it is sure up
+  to 1.5 s, and tried with and without up to 5.1 s. Lumi deals the same damage beside her own hits.
+- All the shares and CRITs can make up to 64 amounts. Above 16, the more there are, the closer one
+  has to be to the hit: a random amount does not fit more often.
+- `[[exposed]]`: a lower resistance that files do not tell, after the giver's presses (Linnea's
+  Lumi). It depends on the Moonsign, counted from the characters of `moonsign`.
+- `[[infused]]`: a resistance that an enemy has on top of what the file says (Primo Geovishap, Cryo).
+- `at_impact`: bonuses for an element that the game does not put among the stats, such as some
+  blessings of the Abyss. They are read when the hit lands.
+- `unless_all`: Xilonen's second constellation gives its Geo bonus to all, unless her three samplers
+  have taken other elements.
+- Illuga's burst follows his Elemental Mastery live, and the event keeps the amount of its start:
+  one normal attack of Zibai was worth 12,708 while he had 191 more, 12,183 after.
 - Nightsoul's Blessing is not in the file: what gear and talents only give then (`[[blessed]]`,
   `[[brighter]]`) is tried with and without, for the characters of `nightsoul`.
 - DEF: what lowers the DEF of the enemy (`def%`, 90% at most) and what the attack ignores of it
