@@ -55,6 +55,8 @@ def real(avatar):
 RESISTS = [f"{e}SubHurt" for e in ("physical", "fire", "water", "grass", "elec", "ice", "wind", "rock")]
 # The icon name tells what a variant casts.
 CASTS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}
+# Named and drawn as a skill, but pressed to move while a skill goes on, as Mizuki's drift.
+MOVES = re.compile(r"Sprint|SpecialJump|Retreat")
 
 
 def casts(avatars, depots, skills):
@@ -77,6 +79,10 @@ def casts(avatars, depots, skills):
                         kind = "attack"
                     elif re.search(r"Exit|EndSpecialMove|Quit|Cancel", name):
                         continue
+                # Ayaka's and Mona's own sprints have no name, only a cost in stamina.
+                move = skill.get("costStamina") or MOVES.search(skill.get("abilityName") or "")
+                if kind == "skill" and skill.get("cdTime", 0) < 1 and move:
+                    continue
                 if kind:
                     entry = found.setdefault(id_, {"kind": kind, "avatars": []})
                     if skill.get("cdTime", 0) >= 1:

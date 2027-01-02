@@ -120,6 +120,29 @@ fn old_fights_get_the_right_button() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+/// Mizuki sprinting in her drift used to count as two more skills.
+#[test]
+fn old_fights_forget_the_sprints_saved_as_skills() {
+    let folder = std::env::temp_dir().join(format!("sprints-{}", std::process::id()));
+    let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
+    let drift = aaru_core::combat::Cast {
+        kind: Move::Skill,
+        paid: false,
+        skill: Some(11092),
+        ..fight.casts[0]
+    };
+    let sprint = |at| aaru_core::combat::Cast {
+        at,
+        skill: Some(11094),
+        ..drift
+    };
+    fight.casts = vec![drift, sprint(drift.at + 770), sprint(drift.at + 2090)];
+    save(&folder, &fight).unwrap();
+    let read = load(&folder, fight.started().unwrap()).unwrap();
+    assert_eq!(read.casts, [drift]);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
 /// Faruzan's skill used to be saved without its origin.
 #[test]
 fn old_fights_get_the_right_origin() {
