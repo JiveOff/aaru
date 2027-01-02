@@ -33,6 +33,8 @@ pub(super) struct GiftWindow {
     avatar: u64,
     source: Source,
     copies: u32,
+    /// The one to replace, rather than adding another.
+    editing: Option<Gift>,
     note: Entity<InputState>,
     focus: FocusHandle,
     failed: bool,
@@ -55,7 +57,7 @@ impl Stats {
             told: model
                 .gifts
                 .of(copies.avatar)
-                .map(|g| text.gift(g))
+                .map(|g| text.gift(g, model.wishes.timezone))
                 .collect(),
             left: (copies.left() > 0).then(|| text.copies_to_tell(copies.left())),
         });
@@ -127,6 +129,7 @@ impl Stats {
             avatar: copies.avatar,
             source: Source::Event,
             copies: copies.left().max(1),
+            editing: None,
             note,
             focus,
             failed: false,
@@ -155,16 +158,26 @@ impl Stats {
             copies: open.copies,
             source: open.source,
             note: note.trim().chars().take(LONGEST_NOTE).collect(),
+            at: open.editing.as_ref().and_then(|old| old.at),
         };
         let mut model = self.engine.model();
         let left = Self::copies_of(&model, open.avatar).map_or(0, |c| c.left());
-        if gift.copies > left {
+        let most = left + open.editing.as_ref().map_or(0, |old| old.copies);
+        if gift.copies > most {
             return;
         }
-        open.failed = model.tell_gifts(|gifts| gifts.add(gift)).is_err();
+        let old = open.editing.clone();
+        let told = model.tell_gifts(|gifts| match old {
+            Some(old) => {
+                gifts.replace(&old, gift);
+            }
+            None => gifts.add(gift),
+        });
+        open.failed = told.is_err();
         drop(model);
         if !open.failed {
-            open.copies = (left - open.copies).max(1);
+            open.copies = (most - open.copies).max(1);
+            open.editing = None;
             open.note
                 .update(cx, |note, cx| note.set_value("", window, cx));
         }
@@ -177,6 +190,19 @@ impl Stats {
         drop(model);
         if let Some(open) = &mut self.gift_window {
             open.failed = failed;
+            open.editing.take_if(|old| old == gift);
+        }
+        cx.notify();
+    }
+
+    fn edit_gift(&mut self, gift: &Gift, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(open) = &mut self.gift_window {
+            (open.source, open.copies) = (gift.source, gift.copies);
+            open.editing = Some(gift.clone());
+            open.note.update(cx, |note, cx| {
+                note.set_value(gift.note.clone(), window, cx);
+                note.focus(window, cx);
+            });
         }
         cx.notify();
     }
@@ -192,7 +218,13 @@ impl Stats {
         let copies = Self::copies_of(model, open.avatar);
         let left = copies.map_or(0, |c| c.left());
         let gifts = model.gifts.of(open.avatar).cloned().enumerate();
-        let gifts: Vec<_> = gifts.map(|(i, gift)| self.told_row(i, gift, cx)).collect();
+        let gifts = gifts.map(|(i, gift)| {
+            let label = text.gift(&gift, model.wishes.timezone);
+            let edited = open.editing.as_ref() == Some(&gift);
+            self.told_row(i, label, edited, gift, cx)
+        });
+        let gifts: Vec<_> = gifts.collect();
+        let most = left + open.editing.as_ref().map_or(0, |old| old.copies);
         let about = h_flex()
             .gap(px(12.))
             .child(portrait(open.avatar, 44.))
@@ -208,7 +240,7 @@ impl Stats {
             .dialog_panel(560., self.names.avatar(open.avatar), Self::close_gift, cx)
             .child(about)
             .children((!gifts.is_empty()).then(|| v_flex().gap(px(4.)).children(gifts)))
-            .children((left > 0).then(|| self.gift_form(open, left, cx)))
+            .children((most > 0).then(|| self.gift_form(open, most, cx)))
             .children(
                 open.failed
                     .then(|| small(text.wishes.not_saved).text_color(theme::red())),
@@ -226,19 +258,34 @@ impl Stats {
     fn told_row(
         &self,
         place: usize,
+        label: String,
+        edited: bool,
         gift: Gift,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
-        let label = text.gift(&gift);
+        let old = gift.clone();
         h_flex()
             .pl(px(10.))
             .pr(px(4.))
             .h(px(36.))
             .gap_2()
             .rounded(px(CORNER))
-            .bg(theme::hover())
+            .bg(if edited {
+                theme::selected()
+            } else {
+                theme::hover()
+            })
             .child(div().flex_1().min_w_0().truncate().child(label))
+            .child(
+                Button::new(("edit-gift", place))
+                    .quiet()
+                    .icon(Icon::new(IconName::Pencil))
+                    .tooltip(text.gifts.edit)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.edit_gift(&old, window, cx);
+                    })),
+            )
             .child(
                 Button::new(("remove-gift", place))
                     .quiet()
@@ -251,7 +298,7 @@ impl Stats {
     fn gift_form(
         &self,
         open: &GiftWindow,
-        left: u32,
+        most: u32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let text = self.text();
@@ -265,7 +312,7 @@ impl Stats {
                 },
             ))
         });
-        let counts = (1..=left).map(|count| {
+        let counts = (1..=most).map(|count| {
             chip(count.to_string(), open.copies == count).on_click(cx.listener(
                 move |this, _, _, cx| {
                     if let Some(open) = &mut this.gift_window {
@@ -285,11 +332,15 @@ impl Stats {
             .h(px(CONTROL))
             .rounded(px(CORNER))
             .aria_label(text.gifts.note);
+        let (icon, label) = match open.editing {
+            Some(_) => (IconName::Check, text.gifts.keep),
+            None => (IconName::Plus, text.gifts.add),
+        };
         let add = Button::new("add-gift")
             .framed()
-            .icon(Icon::new(IconName::Plus))
-            .label(text.gifts.add)
-            .disabled(open.copies > left)
+            .icon(Icon::new(icon))
+            .label(label)
+            .disabled(open.copies > most)
             .on_click(cx.listener(|this, _, window, cx| this.add_gift(window, cx)));
         v_flex()
             .gap(px(14.))
@@ -297,7 +348,7 @@ impl Stats {
                 text.gifts.question,
                 choices("gift-source", sources.into()),
             ))
-            .children((left > 1).then(|| {
+            .children((most > 1).then(|| {
                 let counts = choices("gift-copies", counts.collect());
                 question(text.gifts.how_many, counts)
             }))
@@ -329,7 +380,7 @@ fn gift_row(row: &GiftRow, stats: &Entity<Stats>) -> Press {
         .child(portrait(copies.avatar, 32.))
         .child(
             v_flex()
-                .w(px(220.))
+                .w(px(320.))
                 .flex_shrink_0()
                 .child(
                     div()

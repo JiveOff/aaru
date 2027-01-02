@@ -449,8 +449,25 @@ fn what_the_player_says_of_a_character_changes_at_once() {
         copies: 1,
         source: Source::Event,
         note: String::new(),
+        at: None,
     };
     model.tell_gifts(|gifts| gifts.add(gift.clone())).unwrap();
     assert_eq!(model.gifts.of(10000021).next(), Some(&gift));
     assert!(model.version > version);
+}
+
+#[test]
+fn a_character_given_by_a_quest_is_noted_on_arrival() {
+    use aaru_core::wishes::gifts::Source;
+
+    let kaeya = 10000015;
+    let p = &protocol::current().gain;
+    let message = [int(p.character_reason, 2), int(p.avatar, kaeya)].concat();
+    let mut model = logged_in();
+    model.account_command(1_000, p.character, &message);
+    assert_eq!(model.gifts, Gifts::default(), "no player is known yet");
+    model.uid = Some(1);
+    model.account_command(1_000, p.character, &message);
+    let gift = model.gifts.of(kaeya).next().unwrap();
+    assert_eq!((gift.source, gift.at), (Source::Quest, Some(1_000)));
 }

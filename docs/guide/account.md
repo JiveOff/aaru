@@ -29,7 +29,8 @@
 - **Not from a wish**: the characters and constellations that no wish in your history explains, such as
   those given by an event or bought in Paimon's Bargains. Click one to say where it came from, with
   the name of the event if you like. Aaru does not guess: it may also be an old wish that the game
-  has forgotten.
+  has forgotten. What you receive while Aaru is open fills itself in, and can be corrected.
+  The page of a character also says when you obtained them.
 - **Currencies**: where your primogems, crystals and resin came from and went, once you open
   Feedback in game, in the Paimon menu. This history can be exported as CSV, and imported
   from a file with the same columns: `id`, `currency` (`primogem`, `crystal` or `resin`),

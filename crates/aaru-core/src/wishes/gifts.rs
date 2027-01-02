@@ -5,12 +5,15 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::{fs, io};
 
+use chrono::NaiveDate;
 use serde::{Deserialize, Serialize};
 
-use super::History;
+use super::{FIRST_CHARACTER, History, server_time};
 use crate::account::gear;
 use crate::account::roster::{Character, Roster};
 use crate::export::good;
+use crate::protocol::tree::Message;
+use crate::protocol::{self, Command};
 
 /// Given by the game to everyone, for its mode made by players.
 const MANEKINS: [u64; 2] = [10000117, 10000118];
@@ -18,6 +21,9 @@ const MANEKINS: [u64; 2] = [10000117, 10000118];
 /// Where the items that unlock a constellation start: the usual ones up to the character 99,
 /// those of the next characters, and a second kind that exists for all.
 const CONSTELLATIONS: [u64; 3] = [1100, 5000, 6000];
+
+/// A gain may be told by two messages.
+const SAME_GAIN_MS: i64 = 5_000;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -53,6 +59,9 @@ pub struct Gift {
     /// In the player's words, such as the name of the event.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub note: String,
+    /// When Aaru saw it arrive, in Unix milliseconds. `None` for what the player added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<i64>,
 }
 
 /// The character itself counts for one copy, and each constellation for another.
@@ -62,6 +71,8 @@ pub struct Copies {
     pub owned: u32,
     pub wished: u32,
     pub told: u32,
+    /// When the first one was obtained, on the server's clock.
+    pub since: Option<NaiveDate>,
 }
 
 impl Copies {
@@ -81,7 +92,8 @@ impl Gifts {
 
     pub fn add(&mut self, new: Gift) {
         let same = |gift: &&mut Gift| {
-            (gift.avatar, gift.source, &gift.note) == (new.avatar, new.source, &new.note)
+            (gift.avatar, gift.source, &gift.note, gift.at)
+                == (new.avatar, new.source, &new.note, new.at)
         };
         match self.0.iter_mut().find(same) {
             Some(gift) => gift.copies += new.copies,
@@ -91,6 +103,29 @@ impl Gifts {
 
     pub fn remove(&mut self, old: &Gift) {
         self.0.retain(|gift| gift != old);
+    }
+
+    /// Puts `new` in the place of `old`. False if it is no longer there.
+    pub fn replace(&mut self, old: &Gift, new: Gift) -> bool {
+        let there = self.0.contains(old);
+        if there {
+            self.remove(old);
+            self.add(new);
+        }
+        there
+    }
+
+    /// Without those that another message has just told.
+    pub fn unknown(&self, mut gains: Vec<Gift>) -> Vec<Gift> {
+        gains.retain(|new| {
+            let near = |gift: &Gift| {
+                gift.at
+                    .zip(new.at)
+                    .is_some_and(|(a, b)| (a - b).abs() <= SAME_GAIN_MS)
+            };
+            !self.of(new.avatar).any(near)
+        });
+        gains
     }
 
     /// The characters with at least a copy that no wish gave, in the order of the roster.
@@ -105,6 +140,10 @@ impl Gifts {
             owned: owned_copies(c, roster),
             wished: wished.get(&c.avatar).copied().unwrap_or_default(),
             told: self.of(c.avatar).map(|gift| gift.copies).sum(),
+            since: c
+                .born
+                .and_then(|born| server_time(born * 1000, history.timezone))
+                .map(|time| time.date()),
         });
         copies.filter(|c| c.told > 0 || c.left() > 0).collect()
     }
@@ -131,6 +170,72 @@ impl Gifts {
         fs::write(&part, serde_json::to_vec(self)?)?;
         fs::rename(&part, path)
     }
+}
+
+/// Copies that this message says the player has just received, and why. Nothing for a wish, nor for
+/// a reason that Aaru does not know: the player will say it. `at`: Unix milliseconds.
+pub fn received(at: i64, id: u16, message: &[u8]) -> Vec<Gift> {
+    let p = &protocol::current().gain;
+    let command = protocol::current().identify(id);
+    let Some(message) = Message::new(message) else {
+        return Vec::new();
+    };
+    let items = |list, id, count| {
+        let entries = message.messages(list);
+        let copies = entries.filter_map(move |entry| {
+            Some((character_of(entry.int(id)?)?, entry.int(count).unwrap_or(1)))
+        });
+        copies.collect::<Vec<_>>()
+    };
+    let (reason, copies) = match command {
+        Some(Command::GivenCharacter) if message.int(p.is_converted) == Some(1) => (
+            message.int(p.character_reason),
+            items(p.converted, p.converted_id, p.converted_count),
+        ),
+        Some(Command::GivenCharacter) => (
+            message.int(p.character_reason),
+            message
+                .int(p.avatar)
+                .map(|avatar| (avatar, 1))
+                .into_iter()
+                .collect(),
+        ),
+        Some(Command::GainedItems) => (message.int(p.items_reason), items(p.item, p.id, p.count)),
+        _ => return Vec::new(),
+    };
+    let sources = [
+        (&p.quest, Source::Quest),
+        (&p.shop, Source::Shop),
+        (&p.event, Source::Event),
+    ];
+    let is = |reasons: &[u64]| reason.is_some_and(|reason| reasons.contains(&reason));
+    let Some((_, source)) = sources.into_iter().find(|(reasons, _)| is(reasons)) else {
+        return Vec::new();
+    };
+    let known = copies
+        .into_iter()
+        .filter(|(avatar, _)| gear::avatar_stars(*avatar).is_some() && can_be_wished(*avatar));
+    let gifts = known.filter_map(|(avatar, copies)| {
+        Some(Gift {
+            avatar,
+            copies: u32::try_from(copies).ok()?,
+            source,
+            note: String::new(),
+            at: Some(at),
+        })
+    });
+    gifts.collect()
+}
+
+/// Whose constellation this item unlocks.
+fn character_of(item: u64) -> Option<u64> {
+    let number = match item {
+        1102..1200 => item - CONSTELLATIONS[0],
+        5100..6000 => item - CONSTELLATIONS[1],
+        6002..7000 => item - CONSTELLATIONS[2],
+        _ => return None,
+    };
+    Some(FIRST_CHARACTER + number)
 }
 
 fn can_be_wished(avatar: u64) -> bool {
@@ -190,6 +295,7 @@ mod tests {
             copies,
             source: Source::Event,
             note: note.into(),
+            at: None,
         }
     }
 
@@ -232,6 +338,84 @@ mod tests {
         let copies = Gifts::default().copies(&roster, &History::default());
         let owned: Vec<_> = copies.iter().map(|c| c.owned).collect();
         assert_eq!(owned, [3, 3]);
+    }
+
+    fn encoded(fields: &[(u32, u64)]) -> Vec<u8> {
+        let mut out = Vec::new();
+        for (field, value) in fields {
+            for mut v in [u64::from(*field) << 3, *value] {
+                while v > 0x7f {
+                    out.push(v as u8 | 0x80);
+                    v >>= 7;
+                }
+                out.push(v as u8);
+            }
+        }
+        out
+    }
+
+    fn with(mut message: Vec<u8>, field: u8, content: &[u8]) -> Vec<u8> {
+        message.extend([field << 3 | 2, content.len() as u8]);
+        message.extend(content);
+        message
+    }
+
+    fn told(id: u16, message: &[u8]) -> Vec<(u64, u32, Source)> {
+        let gifts = received(5, id, message).into_iter();
+        gifts.map(|g| (g.avatar, g.copies, g.source)).collect()
+    }
+
+    /// The fields of Kaeya's arrival, in a recording of 2026-12-29.
+    #[test]
+    fn a_character_from_a_quest_says_so() {
+        let kaeya = 10000015;
+        let message = encoded(&[(1, 2), (3, 1015), (9, kaeya), (13, 1)]);
+        assert_eq!(told(3005, &message), [(kaeya, 1, Source::Quest)]);
+        let unknown = encoded(&[(1, 77), (3, 1015), (9, kaeya), (13, 1)]);
+        assert!(told(3005, &unknown).is_empty());
+    }
+
+    /// The fields of Anastasya's first constellation, in a recording of 2027-01-01.
+    #[test]
+    fn a_constellation_from_a_wish_is_left_to_the_wishes() {
+        let gained = |reason| {
+            let list = with(Vec::new(), 2, &encoded(&[(1, 5149), (2, 1), (3, 1)]));
+            let list = with(list, 2, &encoded(&[(1, 221), (2, 10)]));
+            [list, encoded(&[(7, reason), (12, 1)])].concat()
+        };
+        assert!(told(23165, &gained(30)).is_empty());
+        assert_eq!(told(23165, &gained(4)), [(10000149, 1, Source::Shop)]);
+    }
+
+    /// Made up from the definition of the message: never seen.
+    #[test]
+    fn a_character_owned_already_comes_as_a_constellation() {
+        let message = encoded(&[(1, 96), (9, AMBER), (11, 1)]);
+        let message = with(message, 5, &encoded(&[(4, 1121), (14, 1)]));
+        assert_eq!(told(3005, &message), [(AMBER, 1, Source::Event)]);
+
+        let mut gifts = Gifts::default();
+        for gift in gifts.unknown(received(1_000, 3005, &message)) {
+            gifts.add(gift);
+        }
+        assert!(gifts.unknown(received(1_012, 3005, &message)).is_empty());
+        assert_eq!(gifts.unknown(received(60_000, 3005, &message)).len(), 1);
+    }
+
+    #[test]
+    fn what_was_seen_can_be_corrected() {
+        let seen = Gift {
+            at: Some(5),
+            ..event(1, "")
+        };
+        let named = Gift {
+            note: "Lantern Rite".into(),
+            ..seen.clone()
+        };
+        let mut gifts = Gifts(vec![seen.clone()]);
+        assert!(gifts.replace(&seen, named.clone()));
+        assert!(!gifts.replace(&seen, named.clone()));
+        assert_eq!(gifts, Gifts(vec![named]));
     }
 
     #[test]
