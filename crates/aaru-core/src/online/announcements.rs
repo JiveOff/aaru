@@ -13,8 +13,7 @@ use crate::online::updates;
 const AUTHOR: &str = "JiveOff";
 const AUTHOR_ID: u64 = 24_374_817;
 const LABEL: &str = "announcement";
-/// Fields of `.github/ISSUE_TEMPLATE/4-announcement.yml`, as GitHub writes them in the
-/// issue.
+/// Headings of the issue, see "Announcements" in `docs/releases.md`.
 const FRENCH: &str = "French";
 const FIXED_IN: &str = "Fixed in Aaru";
 /// What GitHub writes for a field left empty.
@@ -203,6 +202,7 @@ mod tests {
             json!("Just some text."),
             json!("### French\n\n_No response_\n\n### Fixed in Aaru\n\n_No response_"),
             json!("### French\n\n### Fixed in Aaru\n\nsoon"),
+            json!("### French\n\n\n\n### Fixed in Aaru\n\n\n\n### Details\n\n"),
         ] {
             let mut issue = issue(71);
             issue["body"] = body;
