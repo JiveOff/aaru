@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Place, Source, running};
+use super::{Combat, End, Entity, EntityId, Hit, KEPT_SWAPS, Kind, Made, Place, Source, running};
 use crate::account::gear;
 use crate::combat::buffs::OwnEffects;
+use crate::combat::endgame::Endgame;
 use crate::combat::moves::point;
 use crate::combat::origins;
 use crate::combat::steps;
@@ -93,12 +94,33 @@ impl Combat {
         // The game only allows it out of combat. While a fight goes on,
         // it is the first news of the team, late.
         let changed = !before.is_empty() && before != sorted(self.team_avatars());
+        let next_half = self.left_abyss_half(&before);
         if changed && self.released() {
             self.end = End::Final;
+        }
+        if next_half {
+            self.half_end = Some(at);
+            self.played.clear();
+            self.energy.clear();
         }
         // The game puts their effects back, without a word on the old ones.
         self.forget_buffs(|_, kind| !matches!(kind, Some(Kind::Monster(_))));
         self.claim_early_hits();
+    }
+
+    /// The second team of an Abyss chamber is told right after the last hit of the first, before
+    /// the game lists no enemy: someone who fought is no longer there.
+    fn left_abyss_half(&self, before: &[u64]) -> bool {
+        let team = self.team_avatars();
+        let gone = |avatar: &u64| before.contains(avatar) && !team.contains(avatar);
+        let by_gone =
+            |hit: &Hit| matches!(&hit.source, Source::Avatar { avatar, .. } if gone(avatar));
+        matches!(self.endgame, Some(Endgame::Abyss { .. }))
+            && self.end == End::Running
+            && self
+                .fights
+                .back()
+                .is_some_and(|f| f.hits.iter().any(by_gone))
     }
 
     /// A projectile or summon created by the game itself.
