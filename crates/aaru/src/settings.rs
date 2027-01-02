@@ -79,6 +79,7 @@ pub struct Settings {
     pub show_energy: bool,
     pub show_auras: bool,
     pub show_health: bool,
+    pub show_recharges: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
@@ -87,6 +88,8 @@ pub struct Settings {
     pub characters_by: Sort,
     /// Artifacts left out of their page and of the exports.
     pub hidden_rarities: HiddenRarities,
+    /// Where the last file was exported.
+    pub export_folder: Option<String>,
     pub rotation: Option<String>,
     pub animations: bool,
     pub tray: bool,
@@ -158,9 +161,11 @@ impl Default for Settings {
             show_energy: true,
             show_auras: true,
             show_health: false,
+            show_recharges: false,
             wonderland_timer: true,
             characters_by: Sort::default(),
             hidden_rarities: HiddenRarities::default(),
+            export_folder: None,
             rotation: None,
             animations: true,
             tray: false,

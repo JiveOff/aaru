@@ -422,7 +422,7 @@ message Event {
   // motion
   optional string state = 31;
 
-  // heal, with from and to
+  // heal, with from, to, ability and ability_hash
   optional double amount = 40;
   optional double gained = 41;
   optional bool food = 42;

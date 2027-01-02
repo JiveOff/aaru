@@ -144,21 +144,23 @@ pub fn open(engine: Arc<Engine>, stats: WeakEntity<Stats>, cx: &mut App) {
                 Way::Layer => place.on_screen(),
                 _ => WHOLE,
             };
-            if let Some(id) = open.id {
-                follower.cover(id, &place);
-            }
             let keys = follower.keys();
             let pointer = pointer.stays(follower.pointer(), Instant::now());
-            let refreshed = open.window.update(cx, |overlay, _, cx| {
+            let cut = open.id.is_some() && !follower.composited();
+            let refreshed = open.window.update(cx, |overlay, window, cx| {
                 overlay.set_area(area, cx);
-                overlay.refresh(true, keys, pointer, cx)
+                let strips = overlay.strips(cut, window.scale_factor(), cx);
+                (strips, overlay.refresh(true, keys, pointer, cx))
             });
             // Closed by the desktop, for instance with its screen.
-            let Ok((_, moving)) = refreshed else {
+            let Ok((strips, (_, moving))) = refreshed else {
                 shown = None;
                 cx.background_executor().timer(REFRESH_IDLE).await;
                 continue;
             };
+            if let Some(id) = open.id {
+                follower.cover(id, &place, strips);
+            }
             let wait = if moving { REFRESH } else { REFRESH_IDLE };
             cx.background_executor().timer(wait).await;
         }

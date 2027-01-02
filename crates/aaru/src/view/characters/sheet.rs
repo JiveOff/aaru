@@ -3,10 +3,14 @@
 use aaru_core::account::gear::Stat;
 use aaru_core::account::roster::{Artifact, Character, Roster};
 use aaru_core::account::{gear, roster};
+use aaru_core::combat::endgame;
+use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::Origin;
+use aaru_core::wishes::{server_time, timezone};
 
 use super::MARGIN;
 use super::list::affinity;
+use crate::view::overview::mode_logo;
 use crate::view::*;
 
 const HERO_HEIGHT: f32 = 430.;
@@ -16,6 +20,12 @@ const ART: (f32, f32) = (1400., 700.);
 const ART_SLIDE: f32 = 48.;
 
 const SHOWN_FIGHTS: usize = 12;
+
+/// Room for four faces.
+const FIGHT_TEAM: f32 = 88.;
+
+/// Height of the one line that names the enemies.
+const ENEMY_LINE: f32 = 22.;
 
 const LEVEL_CAPS: [u32; 7] = [20, 40, 50, 60, 70, 80, 90];
 
@@ -33,7 +43,7 @@ impl Stats {
         div().id((id, c.avatar)).size_full().child(
             v_flex()
                 .size_full()
-                .child(self.hero(c))
+                .child(self.hero(c, model.uid))
                 .child(rise(blocks.step(2), self.path(c)))
                 .child(rise(blocks.step(3), self.stats(c)))
                 // Nothing to raise on a character that goes back.
@@ -42,7 +52,7 @@ impl Stats {
                 })
                 .child(self.equipment(&model.roster, c, wide))
                 .when(!c.lent, |this| {
-                    this.child(rise(blocks.step(7), self.recent_fights(model, c, cx)))
+                    this.child(rise(blocks.step(7), self.recent_fights(model, c, wide, cx)))
                 })
                 .children(
                     self.skills(model, c, cx)
@@ -52,7 +62,7 @@ impl Stats {
         )
     }
 
-    fn hero(&self, c: &Character) -> impl IntoElement {
+    fn hero(&self, c: &Character, uid: Option<u64>) -> impl IntoElement {
         let text = self.text();
         let stars = gear::avatar_stars(c.avatar).unwrap_or_default();
         let cap = LEVEL_CAPS.get(c.ascension as usize).copied();
@@ -62,19 +72,24 @@ impl Stats {
         } else {
             format!("{} {}", text.full_level, c.level)
         };
+        let mut facts = vec![
+            level,
+            if c.lent {
+                text.characters.trial.to_owned()
+            } else {
+                format!("{} {}", text.characters.friendship, c.friendship)
+            },
+        ];
+        // The date of one that is lent may be made up.
+        let born = c.born.filter(|_| !c.lent).zip(uid);
+        let born = born.and_then(|(born, uid)| server_time(born * 1000, timezone(uid)));
+        facts.extend(born.map(|born| text.obtained(born.date())));
         self.banner(
             picture("splash", c.avatar),
             stars,
             self.names.avatar(c.avatar),
             affinity(c),
-            vec![
-                level,
-                if c.lent {
-                    text.characters.trial.to_owned()
-                } else {
-                    format!("{} {}", text.characters.friendship, c.friendship)
-                },
-            ],
+            facts,
         )
     }
 
@@ -469,10 +484,13 @@ impl Stats {
             .into_any_element()
     }
 
+    /// Not `wide`: without the bar, which repeats the percentage, nor the critical hits,
+    /// so that the enemies keep their place.
     fn recent_fights(
         &self,
         model: &Model,
         c: &Character,
+        wide: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let text = self.text();
@@ -499,25 +517,28 @@ impl Stats {
                     .child(
                         div()
                             .w(px(96.))
+                            .flex_shrink_0()
                             .text_color(theme::muted())
                             .child(clock(at, "%d/%m  %H:%M")),
                     )
+                    .child(self.against(model, fight, enemies))
                     .child(
                         h_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap_2()
-                            .child(div().min_w_0().truncate().child(enemies))
-                            .children(self.mode_tag(fight)),
+                            .w(px(FIGHT_TEAM))
+                            .flex_shrink_0()
+                            .gap(px(2.))
+                            .children(others),
                     )
-                    .child(h_flex().w(px(100.)).gap(px(2.)).children(others))
-                    .child(bar((part.damage / tally.total.max(1.0)) as f32, color))
+                    .when(wide, |this| {
+                        this.child(bar((part.damage / tally.total.max(1.0)) as f32, color))
+                    })
                     .child(cell(80.).child(text.number(part.damage)))
                     .child(cell(64.).child(text.number(part.damage / tally.seconds.max(1.0))))
                     .child(cell(56.).child(text.percent(part.damage / tally.total.max(1.0))))
-                    .child(
-                        cell(72.).child(text.percent(part.crits as f64 / part.hits.max(1) as f64)),
-                    )
+                    .when(wide, |this| {
+                        let crits = part.crits as f64 / part.hits.max(1) as f64;
+                        this.child(cell(72.).child(text.percent(crits)))
+                    })
                     .child(cell(80.).child(text.number(part.best.into()))),
             )
         });
@@ -537,18 +558,59 @@ impl Stats {
                     fight_row(h_flex())
                         .text_size(px(11.))
                         .text_color(theme::muted())
-                        .child(div().w(px(96.)).child(text.when))
-                        .child(div().flex_1().child(text.enemies))
-                        .child(div().w(px(100.)).child(text.team))
-                        .child(div().flex_1().child(text.share))
+                        .child(div().w(px(96.)).flex_shrink_0().child(text.when))
+                        .child(div().flex_1().min_w_0().child(text.enemies))
+                        .child(div().w(px(FIGHT_TEAM)).flex_shrink_0().child(text.team))
+                        .when(wide, |this| this.child(div().flex_1().child(text.share)))
                         .child(cell(80.).child(text.damage))
                         .child(cell(64.).child(text.dps))
                         .child(cell(56.))
-                        .child(cell(72.).child(text.crits))
+                        .when(wide, |this| this.child(cell(72.).child(text.crits)))
                         .child(cell(80.).child(text.best)),
                 )
                 .children(rows)
             })
+    }
+
+    /// The pictures always fit. Then the name, and the mode only if it fits whole: it
+    /// goes to a second line, which is cut, and stays in the tooltip.
+    fn against(&self, model: &Model, fight: &Summary, enemies: String) -> impl IntoElement {
+        let logo = fight.endgame.and_then(mode_logo);
+        let names = endgame::texts(self.settings.language);
+        let mode = fight.endgame.map(|at| match names.detail(&at) {
+            Some(detail) => format!("{} · {detail}", names.title(&at)),
+            None => names.title(&at),
+        });
+        let stage = fight
+            .stage
+            .and_then(|id| model.stages.name(id, self.settings.language));
+        let tip: Vec<String> = [Some(enemies.clone()), mode, stage.map(|s| s.to_string())]
+            .into_iter()
+            .flatten()
+            .collect();
+        let tip = SharedString::from(tip.join("\n"));
+        h_flex()
+            .id(("against", fight.at as u64))
+            .flex_1()
+            .min_w_0()
+            .gap_2()
+            .tooltip(move |window, cx| Tooltip::new(tip.clone()).build(window, cx))
+            .child(enemy_icons(&fight.enemies))
+            .children(logo.map(|logo| logo.size(px(20.)).flex_shrink_0()))
+            .child(
+                h_flex()
+                    .flex_1()
+                    .min_w_0()
+                    .h(px(ENEMY_LINE))
+                    .line_height(px(ENEMY_LINE))
+                    .content_start()
+                    .flex_wrap()
+                    .items_start()
+                    .overflow_hidden()
+                    .gap_x_2()
+                    .child(div().max_w_full().truncate().child(enemies))
+                    .children(self.mode_tag(fight)),
+            )
     }
 }
 

@@ -21,6 +21,20 @@ pub enum Endgame {
     Wonderland,
 }
 
+/// Folder of the modes' emblems.
+pub const MODES: &str = "modes";
+
+impl Endgame {
+    /// Name of its emblem in `MODES`, for the modes that have no other picture.
+    pub fn emblem(&self) -> Option<&'static str> {
+        match self {
+            Self::Abyss { .. } => Some("abyss"),
+            Self::Theater => Some("theater"),
+            Self::Stygian(_) | Self::Wonderland => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Stygian {
     /// From 1 to 6.

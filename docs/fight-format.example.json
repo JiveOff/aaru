@@ -44,7 +44,7 @@
     {"t": 1300, "type": "energy", "of": "c2", "value": 60, "max": 60, "change": 0, "cause": "particle", "from": "c1", "element": "cryo"},
     {"t": 1300, "type": "energy", "of": "c3", "value": 41.81, "max": 60, "change": 1.21, "cause": "particle", "from": "c1", "element": "cryo"},
     {"t": 1400, "type": "hp", "of": "c1", "value": 18171.11, "max": 18699.7, "change": -528.59, "cause": "drain"},
-    {"t": 1450, "type": "heal", "from": "c2", "to": "c1", "amount": 2310.4, "gained": 528.59},
+    {"t": 1450, "type": "heal", "from": "c2", "to": "c1", "amount": 2310.4, "gained": 528.59, "ability": "Avatar_Escoffier_ElementalBurst"},
     {"t": 1450, "type": "hp", "of": "c1", "value": 18699.7, "max": 18699.7, "change": 528.59, "cause": "healing"},
     {"t": 1500, "type": "press", "by": "c1", "action": "burst", "skill": 11147},
     {"t": 2100, "type": "hit", "from": "c1", "to": "e1", "damage": 152400, "crit": true, "element": "cryo", "origin": "burst", "ability": "Avatar_SkirkNew_ElementalBurst"},

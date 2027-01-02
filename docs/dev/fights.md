@@ -64,8 +64,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   for the last HP to come, and the last hits: two were seen 48 and 170 ms after it. Seen on
   2027-01-01 once in each of six fights of a recording, 18 to 50 ms after the last hit, and on
   2026-12-27 six times in another; artifact domains and the Stygian Onslaught are not told
-  apart there. Tried in game in domains. Never in the Miliastra Wonderland. Not known in the
-  Abyss. Its content describes the player: never log it.
+  apart there. Tried in game in domains. Never in the Miliastra Wonderland, nor in the
+  Abyss (2027-01-02, floor 12). Its content describes the player: never log it.
+- No loading screen parts the halves of an Abyss chamber. The second team is told 2 to 5 ms
+  after the last hit of the first half, about 1 s before the empty list, and 6 to 18 s before
+  its own first hit. Hits of the first team still came 166 ms after it. So the first fight
+  ends for good 1 s after the new team, if someone who fought in it has left
+  (`Combat::left_abyss_half`). Seen on 2027-01-02 in four changes of half on floor 12; the 5 s
+  after the empty list were not enough in one of them, by 3 ms.
 - While enemies are listed, up to 60 s without a hit stay in the same fight.
 - The list stops during a pause or a victory screen (command 830, field 9 = 1),
   and the empty one then comes about 10 s late: if every enemy hit is dead, the
@@ -236,6 +242,10 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   (`Stats::hit_window`): that list may be far, and stops after a while. Hits too close to be
   told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing,
   nor does a click below the chart: the layer that follows the mouse covers the buttons there.
+- On the timeline, a buff has one line and its text never leaves the room it has (`Room`): the
+  effects are cut first, and the name only when it has no room itself. Everything is under the
+  mouse (`Hint`), with the image of the set, weapon or talent: no second icon in the line, the
+  faces are small enough.
 - In the list of buffs of a hit, the name is never cut and the effects are always below it,
   everything on the left. A line never ends inside an effect. In the sums,
   `?` marks a stat for which one amount is unknown (`Text::buff_total`): "CRIT DMG" alone
@@ -310,6 +320,40 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The object behind a Crystallize shield does not lead to a character: its `from` is `null`.
 - The HP of a shield are never told. Its message of kind 16 is the time or the element left.
 
+## Cooldowns
+
+`crates/aaru-core/src/combat/cooldowns.rs`, in `Fight::cooldowns`, exported as `cooldown`.
+
+- No message that tells a cooldown was found. But the game's data ties its start, its reset
+  (Sacrificial series) and most changes to steps of effects, which the game does report:
+  `data/cooldowns.json` (`tools/build_cooldowns.py`) lists these steps.
+- Starts seen: Furina's and Escoffier's skills, Escoffier's and Skirk's bursts, one each. A press
+  (`20286`) is also sent when nothing comes out: Furina's second one started nothing.
+- Resets: 9 seen with a Sacrificial Sword R5, 0.27 to 0.34 s after the press (0.64 s once),
+  never without a press before. In 7 of them, the skill was used again at once.
+- "Skill cooldowns", at the bottom of the timeline and folded at first (`recharges.rs`), draws
+  `Fight::recharges` (`combat/recharge.rs`): a gauge that is full when the skill is ready, with
+  the resets, used or not. Nothing for the fights saved before `Fight::cooldowns`.
+- Without a start told by the game, the uses are those of the rotation: one that comes before
+  70% of the cooldown is another stage of the skill, and the time left is "about". A skill whose
+  cooldown does not start whole with it (Childe, Wanderer, Zhongli) only shows its uses.
+- The length is the one of the game's data: what a passive, a constellation or the Anemo
+  resonance takes off all along is not counted. The skill is then ready sooner than drawn.
+- A strip under each energy gauge (`gauges.rs`, `Fight::burst_recharges`) does the same for the
+  burst: gray while it cools down, then yellow until it is used, faint as long as the energy is
+  missing. The figure beside the Q is the whole wait. The gauge is brighter only once both are
+  there. Works on past fights too.
+- Mavuika (from 100 of 200) and Skirk (from 50 of 100) hit harder with more: waiting for it is
+  a choice. Only the time spent off cooldown with a full gauge counts for them, and the mouse
+  tells how full it was. Seen in exported fights: 121 to 200 for Mavuika, 63 to 79 for Skirk.
+- A burst's use is dated by the energy it takes, not by the press, often made early or several
+  times. It comes 0.02 to 1.7 s after, but always the same for a character: the wait is right,
+  and the strip ends under the Q. On 207 pairs of uses, none comes under the cooldown, but for
+  Flins, who has two bursts: no strip for a burst with two numbers, or used too early.
+- Checked on 2027-01-02 on four recordings (37 fights): 9 resets of a Sacrificial Sword of 9,
+  and no start comes under the cooldown of its skill. Also seen, as the talents say: Flins's,
+  Kazuha's and Yae Miko's resets, and the 0.8 s that Arlecchino's attacks take off.
+
 ## HP and energy
 
 `crates/aaru-core/src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
@@ -338,6 +382,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
   have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
   comes at full HP, and for the characters off the field.
+- Which effect heals (`Heal::ability`, `combat/heals.rs`): the tag of the packet was empty for
+  all 125 heals of one recording, and only six effects of the characters have one in the game's
+  data: never seen in a packet yet. But the player's game reports the effect 15 to 63 ms before, among `[reaction]`, in an
+  action without a `kind`: `head` has its number, and who is healed as its `caster`, or the
+  healer for the whole team at once. Only effects that heal in the game's data count
+  (`heals` in `data/buffs.json`). Two that fit: none is told. Some are not reported, such as
+  most of Escoffier's.
 - Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's.
 - Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
   with her burst among others. The packet does not tell it from a heal at full HP:

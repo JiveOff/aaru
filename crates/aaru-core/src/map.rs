@@ -1,6 +1,7 @@
 //! The game's official map: where things are on it, its background and its chests.
 //! Asked to HoYoverse when the page is opened. Nothing of it is in Aaru.
 
+pub mod camps;
 pub mod floors;
 pub mod found;
 pub mod guide;
@@ -18,6 +19,7 @@ pub mod ticks;
 pub mod tracker;
 pub mod trail;
 pub mod unfinished;
+pub mod wanderer;
 pub mod water;
 pub mod world;
 pub mod zones;
@@ -27,7 +29,7 @@ use std::collections::HashMap;
 use anyhow::{Result, ensure};
 
 pub(crate) use self::official::Point;
-pub use self::official::{Difficulty, Group, Kind, Label, Labels, Official, Place, Puzzle};
+pub use self::official::{Difficulty, Group, Kind, Label, Labels, Note, Official, Place, Puzzle};
 use self::official::{note, points};
 use crate::lang::Lang;
 use crate::map::passed::Passed;
@@ -258,8 +260,7 @@ impl Map {
         Ok(points.iter().map(|p| (p.id, p.label_id)).collect())
     }
 
-    /// What a player wrote about a point, often nothing.
-    pub fn ask_note(&self, point: u64, lang: Lang) -> Result<String> {
+    pub fn ask_note(&self, point: u64, lang: Lang) -> Result<Note> {
         let url = self.address(POINT, lang) + &format!("&point_id={point}");
         note(&web::download(&url)?)
     }

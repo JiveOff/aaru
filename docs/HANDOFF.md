@@ -65,7 +65,9 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/map/trail.rs`, `crates/aaru/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
 | `crates/aaru-core/src/map/floors.rs`, `config/floors.toml` | The floors under the ground: which one a place is on, and their plans. |
 | `crates/aaru-core/src/account/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
+| `crates/aaru-core/src/online/images/map_picture.rs`, `crates/aaru/src/view/map/picture.rs` | The picture that a player put on a point, and its window. |
 | `crates/aaru-core/src/map/regions.rs`, `crates/aaru/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
+| `crates/aaru-core/src/map/wanderer.rs` | Where the Unusual Hilichurl was seen, and where it is not. |
 | `crates/aaru-core/src/map/found.rs` | The points that the player marked as found on the Map page. |
 | `crates/aaru-core/src/account/sessions.rs`, `crates/aaru/src/view/sessions.rs` | When each account was played, and the list in the settings. |
 | `crates/aaru-core/src/map/ticks.rs`, `crates/aaru/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `crates/aaru-core/src/map/teyvat_map.rs` reads those of Teyvat.me's map. |
@@ -79,6 +81,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/account/roster.rs`, `crates/aaru-core/src/account/gear.rs`, `crates/aaru-core/src/export/good.rs` | Characters, gear, GOOD export. |
 | `crates/aaru-core/src/account/materials.rs` | Kinds of items in the bag, and the currencies. |
 | `crates/aaru-core/src/wishes.rs` | Wish history: storage, merging, pity. |
+| `crates/aaru-core/src/wishes/gifts.rs`, `crates/aaru/src/view/gifts.rs` | The characters that no wish gave, and where the player says they came from. |
 | `crates/aaru-core/src/wishes/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `crates/aaru-core/src/wishes/wish_log.rs` | Reads it from the game's web service. |
 | `crates/aaru-core/src/wishes/web_key.rs` | The key of a web page that the player opens in game, read in the packets. |
@@ -128,6 +131,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29. `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `crates/aaru-core/build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `crates/aaru-core/src/export/fight_file.rs` | Open format for shared fights, and its export. |
+| `crates/aaru-core/src/map/camps.rs` | The enemies beaten, until they come back. |
 | `crates/aaru-core/src/map/unfinished.rs`, `crates/aaru/src/view/map/routes/unfinished.rs` | The routes left before their end, and taking them up again. |
 | `crates/aaru-core/src/map/notebook.rs`, `crates/aaru/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |
@@ -136,6 +140,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: the maintainer does not want this data stored. |
 | `crates/aaru-core/src/account/upcoming.rs`, `crates/aaru/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README. Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
 | `crates/aaru/build.rs`, `crates/aaru/aaru.rc` | The properties of `aaru.exe`: name, version, rights. |
+| `.coderabbit.yaml` | What CodeRabbit looks for in pull requests, advice only. The maintainer's get a review when they write `@coderabbitai review`, about one an hour for the whole repository. Only they ask for one: agents never do, nor with the command line. |
 | `captures/` | Git-ignored. |
 
 ## Build and test

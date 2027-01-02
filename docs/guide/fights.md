@@ -30,10 +30,16 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
   the energy of each character, when their burst was ready, their HP, and the particles
   wasted on a full gauge. Swaps and buffs from just before the first hit are there too. Zoom
   in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
+- **Burst cooldowns**, under the energy of each character: gray while the burst cools down, yellow while
+  it waits, faint if the energy is missing. Beside each Q, how long after its cooldown it was used.
+  For Mavuika and Skirk, whose burst is stronger with a fuller gauge, only the time spent full counts.
+- **Skill cooldowns**, folded at the bottom of the timeline: when each skill was ready again, and each
+  reset of a Sacrificial weapon, used or not. Lasting reductions, such as the Anemo resonance, are not counted.
 - **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
   hit to see what was active when it landed, on your character and on the enemy.
   Above them, **the stats of your character at that moment**, buffs included: HP, ATK, DEF,
   Elemental Mastery, CRIT, Energy Recharge and damage bonus, with what the fight added in green.
+  Point at a buff of the timeline for all that it gives, and where it comes from.
 - **Your rotation**, written as it was played, for example
   `Furina E > Skirk E N2Q N5D N5C N5D N5`. It can show walk cancels too, such as `N3W`: this
   is a first try, and can miss some.

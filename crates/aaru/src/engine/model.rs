@@ -19,6 +19,7 @@ use aaru_core::combat::marks::Marks;
 use aaru_core::combat::{Combat, Count, Fight, history};
 use aaru_core::lang::Lang;
 use aaru_core::local::discord::Link;
+use aaru_core::map::camps::Camps;
 use aaru_core::map::found::Found;
 use aaru_core::map::guide::{Guide, Now, Source};
 use aaru_core::map::harvest::Harvest;
@@ -27,12 +28,14 @@ use aaru_core::map::ticks::Ticks;
 use aaru_core::map::tracker::{Shown, Tracker};
 use aaru_core::map::trail::Trail;
 use aaru_core::map::unfinished::Shelf;
-use aaru_core::map::world::{Gather, World};
+use aaru_core::map::wanderer::Wanderer;
+use aaru_core::map::world::{Enemy, Gather, World};
 use aaru_core::map::zones::Zones;
 use aaru_core::names::Names;
-use aaru_core::wishes::History;
+use aaru_core::wishes::gifts::Gifts;
 use aaru_core::wishes::ledger::Ledger;
 use aaru_core::wishes::web_key::Page;
+use aaru_core::wishes::{self, History};
 use anyhow::Result;
 
 use crate::accounts::{Files, Login, Saved};
@@ -69,6 +72,8 @@ pub struct Unsaved {
     pub account: bool,
     pub chests: bool,
     pub harvest: bool,
+    pub camps: bool,
+    pub wanderer: bool,
     pub unfinished: bool,
     pub passed: bool,
     pub fights: Vec<Fight>,
@@ -82,6 +87,10 @@ pub struct Model {
     pub world: World,
     /// What they gathered, until it grows back.
     pub harvest: Harvest,
+    /// The enemies they beat, until they come back.
+    pub camps: Camps,
+    /// The Unusual Hilichurl.
+    pub wanderer: Wanderer,
     /// Where the player went, unless `trails` is off.
     pub trail: Trail,
     /// `Settings::trails`.
@@ -117,6 +126,8 @@ pub struct Model {
     /// Saved on each change, even when replaying: it does not come from the
     /// capture.
     pub wishes: History,
+    /// What they said of the characters that no wish gave.
+    pub gifts: Gifts,
     pub wish_outcome: Outcome,
     pub ledger: Arc<Ledger>,
     pub ledger_outcome: ledger::Outcome,
@@ -167,6 +178,8 @@ impl Model {
             account: Account::default(),
             world: World::default(),
             harvest: Harvest::default(),
+            camps: Camps::default(),
+            wanderer: Wanderer::default(),
             trail: Trail::default(),
             trails: settings.trails,
             sessions: Sessions::default(),
@@ -183,6 +196,7 @@ impl Model {
             marks: Marks::default(),
             detailed: BTreeSet::new(),
             wishes: History::default(),
+            gifts: Gifts::default(),
             uid: None,
             saved: Vec::new(),
             login: Login::default(),
@@ -268,6 +282,10 @@ impl Model {
             if let Some(player) = self.world.settled() {
                 let floor = self.world.floor.unwrap_or_default();
                 self.unsaved.passed |= self.passed.add(player.scene, floor, player.at);
+                if floor == 0 && self.wanderer.pass(at, player, self.world.enemies()) {
+                    self.unsaved.wanderer = true;
+                    self.touch();
+                }
             }
         }
         if self.combat.command(at, id, message) {
@@ -305,6 +323,7 @@ impl Model {
         let picked = self.world.take_picked();
         self.keep_harvest(now, &picked);
         let beaten = self.world.take_beaten();
+        self.keep_camps(now, &beaten);
         // Others pick and fight too.
         if self.world.shared() {
             return;
@@ -378,6 +397,34 @@ impl Model {
             self.unsaved.harvest = true;
             self.touch();
         }
+    }
+
+    fn keep_camps(&mut self, now: i64, beaten: &[Enemy]) {
+        let risen = self.world.take_risen();
+        let Some(scene) = self.world.world() else {
+            return;
+        };
+        let (mut changed, mut moved) = (false, false);
+        for enemy in &risen {
+            changed |= self.camps.appeared(scene, enemy);
+            moved |= self.wanderer.appeared(now, scene, enemy);
+        }
+        let clock = self.clock(now);
+        for enemy in beaten {
+            let around = self.world.enemies();
+            changed |= self.camps.beat(clock, scene, *enemy, around);
+            moved |= self.wanderer.beat(now, scene, enemy);
+        }
+        self.unsaved.camps |= changed;
+        self.unsaved.wanderer |= moved;
+        if changed || moved {
+            self.touch();
+        }
+    }
+
+    /// With the hours from UTC of the account's server.
+    pub fn clock(&self, now: i64) -> (i64, i32) {
+        (now, wishes::timezone(self.uid.unwrap_or(0)))
     }
 
     /// Whether the game is telling what happens in it, or a recording is. Otherwise, only
@@ -456,6 +503,12 @@ impl Model {
         }
         if unsaved.harvest {
             add(accounts::HARVEST, serde_json::to_vec(&self.harvest));
+        }
+        if unsaved.camps {
+            add(accounts::CAMPS, serde_json::to_vec(&self.camps));
+        }
+        if unsaved.wanderer {
+            add(accounts::WANDERER, serde_json::to_vec(&self.wanderer));
         }
         if unsaved.unfinished {
             add(accounts::UNFINISHED, serde_json::to_vec(&self.unfinished));

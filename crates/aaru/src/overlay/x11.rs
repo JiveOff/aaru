@@ -5,7 +5,7 @@
 use std::env;
 use std::time::{Duration, Instant};
 
-use aaru_core::capture::game;
+use aaru_core::capture::{game, report};
 use anyhow::{Context, Result};
 use x11rb::connection::Connection as _;
 use x11rb::protocol::randr::ConnectionExt as _;
@@ -13,12 +13,13 @@ use x11rb::protocol::res::{ClientIdMask, ClientIdSpec, ConnectionExt as _};
 use x11rb::protocol::shape::{ConnectionExt as _, SK, SO};
 use x11rb::protocol::xfixes::ConnectionExt as _;
 use x11rb::protocol::xproto::{
-    AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, StackMode, Window,
+    AtomEnum, ClipOrdering, ConfigureWindowAux, ConnectionExt as _, Rectangle, StackMode, Window,
 };
 use x11rb::rust_connection::RustConnection;
 use xkeysym::Keysym;
 
 use super::Keys;
+use super::cut::Strip;
 
 /// Looking for the game, for the screens and for the keyboard is not free.
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -26,6 +27,9 @@ const LOOK_EVERY: Duration = Duration::from_secs(2);
 const SKILL: u8 = 26;
 const BURST: u8 = 24;
 const SLOTS: u8 = 10;
+
+/// In a corner of the game.
+const PIXEL: Strip = [0, 0, 1, 1];
 
 /// Left, top, width and height.
 type Area = [i32; 4];
@@ -96,10 +100,17 @@ impl Follower {
         Some(image.iter().any(|pixel| pixel >> 24 != 0))
     }
 
-    /// Puts our own window over the game, and lets every click through it.
-    pub fn cover(&mut self, own: u32, place: &Place) {
+    /// Whether the desktop shows the game through the overlay's window.
+    pub fn composited(&self) -> bool {
+        self.server.as_ref().is_none_or(|server| server.composited)
+    }
+
+    /// Puts our own window over the game, and lets every click through it. `strips`: all that
+    /// is left of it, or `None` for the whole window.
+    pub fn cover(&mut self, own: u32, place: &Place, strips: Option<Vec<Strip>>) {
         if let Some(server) = &mut self.server {
             // It fails if a window has just closed: the next turn sees it.
+            let _ = server.cut(own, strips);
             let _ = server.cover(own, place.window);
         }
     }
@@ -109,6 +120,8 @@ struct Server {
     connection: RustConnection,
     root: Window,
     active: u32,
+    /// The X server's name for whoever composites the windows.
+    compositor: u32,
     composited: bool,
     /// It can tell the image of the mouse's pointer.
     pointers: bool,
@@ -117,6 +130,8 @@ struct Server {
     front: Option<(Window, bool)>,
     /// Our own window and its place. `None`: to put above the others again.
     covered: Option<(u32, Area)>,
+    /// Our own window and what is left of it.
+    cut: Option<(u32, Vec<Strip>)>,
 }
 
 impl Server {
@@ -131,13 +146,7 @@ impl Server {
                 .atom)
         };
         let active = atom("_NET_ACTIVE_WINDOW".into())?;
-        // Without a compositor, a transparent window is a black one. Wayland always has one.
         let compositor = atom(format!("_NET_WM_CM_S{screen}"))?;
-        let owner = connection.get_selection_owner(compositor)?.reply()?.owner;
-        let composited = owner != x11rb::NONE || env::var_os("WAYLAND_DISPLAY").is_some();
-        if !composited {
-            aaru_core::capture::report::note("Overlay error", "no compositor");
-        }
         connection.randr_query_version(1, 5)?.reply()?;
         connection.res_query_version(1, 2)?.reply()?;
         connection.shape_query_version()?.reply()?;
@@ -147,12 +156,14 @@ impl Server {
             connection,
             root,
             active,
-            composited,
+            compositor,
+            composited: true,
             pointers,
             screens: Vec::new(),
             keys: Keys::default(),
             front: None,
             covered: None,
+            cut: None,
         })
     }
 
@@ -178,7 +189,20 @@ impl Server {
         self.screens = screens.collect::<Result<_>>()?;
         self.keys = self.read_keys()?;
         self.covered = None;
+        self.composited = self.is_composited()?;
+        let compositor = if self.composited { "yes" } else { "no" };
+        report::note("Compositor", compositor);
         Ok(())
+    }
+
+    /// Without a compositor, a transparent window is a black one. It may start or stop at any
+    /// time. Wayland always has one.
+    fn is_composited(&self) -> Result<bool> {
+        if env::var_os("WAYLAND_DISPLAY").is_some_and(|name| !name.is_empty()) {
+            return Ok(true);
+        }
+        let owner = self.connection.get_selection_owner(self.compositor)?;
+        Ok(owner.reply()?.owner != x11rb::NONE)
     }
 
     fn read_keys(&self) -> Result<Keys> {
@@ -208,9 +232,6 @@ impl Server {
     }
 
     fn place(&mut self) -> Result<Option<Place>> {
-        if !self.composited {
-            return Ok(None);
-        }
         let active =
             self.connection
                 .get_property(false, self.root, self.active, AtomEnum::WINDOW, 0, 1)?;
@@ -259,6 +280,44 @@ impl Server {
         let mut processes = answer.ids.iter().filter(|id| id.spec.mask == mask);
         let process = processes.find_map(|id| id.value.first().copied());
         Ok(process.is_some_and(game::is))
+    }
+
+    fn cut(&mut self, own: u32, strips: Option<Vec<Strip>>) -> Result<()> {
+        let Some(strips) = strips else {
+            if self.cut.take().is_some_and(|(cut, _)| cut == own) {
+                let whole = x11rb::NONE;
+                self.connection
+                    .shape_mask(SO::SET, SK::BOUNDING, own, 0, 0, whole)?;
+                self.connection.flush()?;
+            }
+            return Ok(());
+        };
+        if matches!(&self.cut, Some((cut, known)) if *cut == own && *known == strips) {
+            return Ok(());
+        }
+        let rectangle = |[left, top, width, height]: &Strip| {
+            Some(Rectangle {
+                x: (*left).try_into().ok()?,
+                y: (*top).try_into().ok()?,
+                width: (*width).try_into().ok()?,
+                height: (*height).try_into().ok()?,
+            })
+        };
+        // GPUI stops drawing a window that is wholly hidden: one pixel always stays.
+        let kept = [PIXEL].iter().chain(&strips);
+        let rectangles: Vec<_> = kept.filter_map(rectangle).collect();
+        self.connection.shape_rectangles(
+            SO::SET,
+            SK::BOUNDING,
+            ClipOrdering::UNSORTED,
+            own,
+            0,
+            0,
+            &rectangles,
+        )?;
+        self.connection.flush()?;
+        self.cut = Some((own, strips));
+        Ok(())
     }
 
     fn cover(&mut self, own: u32, place: Area) -> Result<()> {
