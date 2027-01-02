@@ -79,8 +79,20 @@ impl Recharge {
     /// Since when it is ready, after an earlier use.
     pub fn ready_since(&self, at: i64) -> Option<i64> {
         let next = self.levels.partition_point(|l| l.at < at);
-        let level = self.levels.get(next.checked_sub(1).filter(|i| *i > 0)?)?;
-        Some(level.when(1.0)).filter(|since| *since <= at)
+        let used = self.levels.get(1..next)?.iter();
+        let mut since = None;
+        for level in used.rev() {
+            let ready = level.when(1.0);
+            if ready > since.unwrap_or(at) {
+                return since;
+            }
+            since = Some(ready);
+            if ready > level.at {
+                return since;
+            }
+        }
+        // It was never used.
+        None
     }
 
     /// From each use until it was ready again, or changed.
@@ -175,18 +187,17 @@ fn recharge<'a>(
     changes: impl Iterator<Item = &'a CooldownChange>,
     pressed: &[Cast],
 ) -> Option<Recharge> {
-    let (starts, changes): (Vec<&CooldownChange>, Vec<_>) =
-        changes.partition(|c| c.shift == Shift::Start);
-    let told = !starts.is_empty();
-    let uses: Vec<(i64, u64)> = if told {
-        let starts = starts.iter();
-        starts.filter_map(|c| Some((c.at, c.skill?))).collect()
-    } else {
-        let own = pressed.iter().filter(|c| c.avatar == avatar);
-        own.filter_map(|c| Some((c.at, c.skill?))).collect()
-    };
-    let seconds = length(uses.first()?.1, !told);
-    follow(avatar, uses, &changes, seconds, told)
+    let changes: Vec<_> = changes.collect();
+    let start = changes.iter().find(|c| c.shift == Shift::Start);
+    let told = start.and_then(|c| c.skill);
+    let own = pressed
+        .iter()
+        .filter(|c| c.avatar == avatar && told.is_none());
+    let uses: Vec<(i64, u64)> = own.filter_map(|c| Some((c.at, c.skill?))).collect();
+    let skill = told.or_else(|| Some(uses.first()?.1))?;
+    let seconds = length(skill, told.is_none());
+    let uses = uses.into_iter().map(|(at, _)| at);
+    follow((avatar, skill), uses, &changes, seconds, told.is_some())
 }
 
 fn burst<'a>(
@@ -199,7 +210,8 @@ fn burst<'a>(
     // Flins has a second one that costs energy too, usable almost at once.
     let usual = uses.iter().all(|(_, skill)| gear::is_main_burst(*skill));
     let seconds = length(skill, true).filter(|_| usual);
-    let mut found = follow(avatar, uses, &changes, seconds, true)?;
+    let uses = uses.into_iter().map(|(at, _)| at);
+    let mut found = follow((avatar, skill), uses, &changes, seconds, true)?;
     // Used before it was back: something that is not counted here shortens it.
     let early = |at: &i64| {
         let left = found.left(at - 1).unwrap_or_default();
@@ -211,17 +223,15 @@ fn burst<'a>(
     Some(found)
 }
 
-/// `sure`: every use is one, however close to the one before.
+/// `uses`: those that are not among the changes. `sure`: every use is one, however close to
+/// the one before.
 fn follow(
-    avatar: u64,
-    mut uses: Vec<(i64, u64)>,
+    (avatar, skill): (u64, u64),
+    uses: impl Iterator<Item = i64>,
     changes: &[&CooldownChange],
     seconds: Option<f32>,
     sure: bool,
 ) -> Option<Recharge> {
-    // Two skills that share the button start together.
-    uses.dedup_by_key(|(at, _)| *at);
-    let (_, skill) = *uses.first()?;
     let charges = gear::cast(skill).map_or(1, |cast| cast.charges) as f32;
     let mut recharge = Recharge {
         avatar,
@@ -239,13 +249,16 @@ fn follow(
     };
     recharge.levels.push(now);
 
-    let uses = uses.into_iter().map(|(at, _)| (at, Shift::Start, 0));
+    let uses = uses.map(|at| (at, Shift::Start, 0));
     let changes = changes.iter().map(|c| (c.at, c.shift, c.ability));
     let mut events: Vec<_> = uses.chain(changes).collect();
+    // At the same time, in the order they came.
     events.sort_by_key(|(at, ..)| *at);
     for (at, shift, ability) in events {
         let stock = now.stock_at(at, charges);
         let stock = match shift {
+            // Two skills that share the button start together.
+            Shift::Start if recharge.uses.last() == Some(&at) => continue,
             Shift::Start if !sure && length.is_some() && stock < STAGE => continue,
             Shift::Start => {
                 recharge.uses.push(at);
@@ -346,6 +359,31 @@ mod tests {
                 .unwrap()
                 .is_known()
         );
+    }
+
+    #[test]
+    fn a_use_right_after_a_reset_starts_the_cooldown_again() {
+        let changes = [
+            change(1000, Shift::Start),
+            change(2000, Shift::Reset),
+            change(2000, Shift::Start),
+        ];
+        let found = recharge(XINGQIU, changes.iter(), &[]).unwrap();
+        assert!((found.left(2000).unwrap() - 21.0).abs() < 0.01);
+    }
+
+    #[test]
+    fn a_second_reset_does_not_hide_since_when_it_was_ready() {
+        let changes = [
+            change(500, Shift::Reset),
+            change(1000, Shift::Start),
+            change(1300, Shift::Reset),
+            change(1700, Shift::Reset),
+        ];
+        let found = recharge(XINGQIU, changes.iter(), &[]).unwrap();
+        assert_eq!(found.ready_since(900), None);
+        assert_eq!(found.ready_since(1200), None);
+        assert_eq!(found.ready_since(2000), Some(1300));
     }
 
     #[test]

@@ -62,7 +62,7 @@ def change(action):
     if amount is not None:
         return found | {"seconds": amount if isinstance(amount, list) else [amount]}
     ratio = action.get("cdRatio")
-    return found | {"ratio": ratio} if isinstance(ratio, float) else None
+    return found | {"ratio": ratio} if isinstance(ratio, (int, float)) else None
 
 
 def started(actions):
@@ -130,7 +130,7 @@ def main():
                 if ACTION not in text and START not in text:
                     continue
                 for entry in json.loads(text):
-                    ability = entry.get("Default", {})
+                    ability = entry["Default"]
                     told = 0
                     for skill, sure in at_once(ability):
                         whole[skill] = whole.get(skill, True) and sure
