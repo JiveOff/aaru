@@ -70,7 +70,7 @@ pub(super) static ENGLISH: Stats = Stats {
     healing: "Healing Bonus",
     bonus: "DMG",
     reaction_short: "React. DMG",
-    mastery_short: "Mastery",
+    mastery_short: "EM",
     recharge_short: "Recharge",
     healing_short: "Healing",
     healing_received: "Healing received",

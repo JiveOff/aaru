@@ -64,6 +64,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/map/trail.rs`, `crates/aaru/src/view/map/trail.rs` | Where the player went: the file, and its lines on the map. |
 | `crates/aaru-core/src/map/floors.rs`, `config/floors.toml` | The floors under the ground: which one a place is on, and their plans. |
 | `crates/aaru-core/src/account/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
+| `crates/aaru-core/src/online/images/map_picture.rs`, `crates/aaru/src/view/map/picture.rs` | The picture that a player put on a point, and its window. |
 | `crates/aaru-core/src/map/regions.rs`, `crates/aaru/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
 | `crates/aaru-core/src/map/found.rs` | The points that the player marked as found on the Map page. |
 | `crates/aaru-core/src/account/sessions.rs`, `crates/aaru/src/view/sessions.rs` | When each account was played, and the list in the settings. |
@@ -127,6 +128,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `data/`, `tools/sources.toml` | The game's data, not in Git since 2026-12-29. `python3 tools/update.py` makes it, from the commits listed in `sources.toml`; `crates/aaru-core/build.rs` says when to run it again. Never edit it by hand, nor commit it: change the script. |
 | `.github/workflows/data.yml` | Makes it for the other workflows, and keeps it in a cache until a script or a source changes. |
 | `docs/fight-format.md`, `crates/aaru-core/src/export/fight_file.rs` | Open format for shared fights, and its export. |
+| `crates/aaru-core/src/map/camps.rs` | The enemies beaten, until they come back. |
 | `crates/aaru-core/src/map/unfinished.rs`, `crates/aaru/src/view/map/routes/unfinished.rs` | The routes left before their end, and taking them up again. |
 | `crates/aaru-core/src/map/notebook.rs`, `crates/aaru/src/view/map/players.rs` | The routes made by players, read live from Qiqi's Notebook with its team's agreement: see `dev/routes.md`. |
 | `crates/aaru-core/src/online/images.rs`, `crates/aaru/src/assets.rs` | The game's images: downloaded when first shown, then kept in `images`, beside an installed Aaru, otherwise in `%APPDATA%\Aaru`. |

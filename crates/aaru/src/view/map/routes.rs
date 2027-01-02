@@ -394,6 +394,11 @@ impl MapView {
         };
         let walks = open.steps.iter().enumerate().map(|(i, step)| draw::Walk {
             start: step.start.as_ref().map(|gate| (gate.at, gate.kind)),
+            start_layers: step
+                .start
+                .as_ref()
+                .filter(|gate| gate.floor != 0)
+                .map(|gate| self.floors.shows(gate.floor)),
             locked: step.locked.as_ref().map(|gate| (gate.at, gate.kind)),
             stops: step
                 .stops
@@ -433,6 +438,18 @@ impl MapView {
         });
         let nearest = steps.min_by(|a, b| a.1.total_cmp(&b.1));
         nearest.map(|(i, _)| i)
+    }
+
+    /// A player's route does not tell the floor of its stops: the one of the teleport point
+    /// that its author chose, then.
+    fn floor_of_step(&self, model: &Model, step: usize) -> Option<u64> {
+        let open = self.open_route(model)?;
+        let step = open.steps.get(step)?;
+        let floor = match open.source {
+            Source::Label(_) => step.stops[0].floor,
+            Source::Notebook(_) => step.locked.as_ref().or(step.start.as_ref())?.floor,
+        };
+        (floor != 0).then_some(floor)
     }
 
     fn aim(&mut self, places: impl Iterator<Item = [f32; 2]>, animated: bool) {

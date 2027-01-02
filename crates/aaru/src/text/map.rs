@@ -124,6 +124,14 @@ pub struct MapText {
     pub no_images: &'static str,
     pub failed: &'static str,
     pub rights: &'static str,
+    /// What a player put on a point of the official map.
+    pub picture: &'static str,
+    pub picture_detail: &'static str,
+    pub no_picture: &'static str,
+    /// An enemy that is not back.
+    pub beaten: &'static str,
+    /// Then the time.
+    pub back_at: &'static str,
     pub beta: &'static str,
     pub report: &'static str,
     /// In the order of `Kind::ALL`.
@@ -242,6 +250,11 @@ pub static ENGLISH: MapText = MapText {
     no_images: "The map is drawn with images from HoYoverse's site. Turn on the images in the settings to see it.",
     failed: "HoYoverse's site did not give its lists.",
     rights: "Map © HoYoverse",
+    picture: "Show the picture",
+    picture_detail: "From the official map. It can give the solution away.",
+    no_picture: "The official map did not send this picture. Try again later.",
+    beaten: "Beaten",
+    back_at: "Should be back around",
     beta: "Beta",
     report: "Report a problem",
     chests: [
@@ -374,6 +387,11 @@ pub static FRENCH: MapText = MapText {
     no_images: "La carte est dessinée avec les images du site d'HoYoverse. Active les images dans les réglages pour la voir.",
     failed: "Le site d'HoYoverse n'a pas donné ses listes.",
     rights: "Carte © HoYoverse",
+    picture: "Voir l'image",
+    picture_detail: "De la carte officielle. Elle peut donner la solution.",
+    no_picture: "La carte officielle n'a pas envoyé cette image. Réessaie plus tard.",
+    beaten: "Vaincu",
+    back_at: "Devrait revenir vers",
     beta: "Bêta",
     report: "Signaler un problème",
     chests: [
