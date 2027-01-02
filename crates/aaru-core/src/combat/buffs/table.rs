@@ -378,15 +378,18 @@ pub(crate) fn lasts(
     let lasts = |from: i64, formula: &[Token]| {
         let ms = evaluate(formula, value)? * 1000.;
         let until = from + ms as i64;
-        (ms >= ZONE_MS && until > at).then_some(Lasts { from, until })
+        (ms >= ZONE_MS).then_some(Lasts::new(from, until))
     };
+    let running = |lasts: &Lasts| lasts.until > at;
     let driver = step.driver.as_ref();
     let driver = driver.and_then(|(driver, formula)| {
         let (from, timer) = started(*driver)?;
-        let timer = timer.filter(|timer| timer.until > at);
-        timer.or_else(|| lasts(from, formula))
+        let known = lasts(from, formula);
+        let timer = timer.filter(running);
+        let timer = timer.map(|timer| known.map_or(timer, |known| known.retold(timer)));
+        timer.or_else(|| known.filter(running))
     });
-    driver.or_else(|| lasts(at, step.lasts.as_ref()?))
+    driver.or_else(|| lasts(at, step.lasts.as_ref()?).filter(running))
 }
 
 /// Where the amounts of a bonus come from, by hash of their name.
