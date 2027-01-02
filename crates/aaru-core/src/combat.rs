@@ -4,6 +4,7 @@ mod active;
 mod auras;
 pub mod buffs;
 mod client;
+pub(crate) mod cooldowns;
 mod effects;
 pub mod endgame;
 mod entities;
@@ -117,6 +118,7 @@ pub struct Combat {
     pub fights: VecDeque<Fight>,
     early_casts: VecDeque<Cast>,
     early_motions: VecDeque<Motion>,
+    early_cooldowns: VecDeque<CooldownChange>,
     places: HashMap<EntityId, Place>,
     mover: Option<EntityId>,
     end: End,
@@ -238,6 +240,7 @@ impl Combat {
                 self.early_casts.clear();
                 self.played.drain(..self.played.len().saturating_sub(1));
                 self.early_motions.clear();
+                self.early_cooldowns.clear();
                 self.places.clear();
                 self.energy.clear();
                 self.shields.clear();

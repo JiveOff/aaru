@@ -5,7 +5,7 @@ use super::states::{change, motion_state};
 use super::{action, origin};
 use crate::combat::buffs::Only;
 use crate::combat::reactions::Reaction;
-use crate::combat::{Fight, Move, buffs};
+use crate::combat::{Fight, Move, Shift, buffs, cooldowns};
 
 pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnMut(i64, Event)) {
     for cast in &fight.casts {
@@ -22,6 +22,26 @@ pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnM
             _ => Event::Move { by, action, step },
         };
         add(cast.at, event);
+    }
+    for change in fight.cooldowns.iter().filter(|c| c.at <= end) {
+        let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
+        let (share, seconds) = match change.shift {
+            Shift::Reset => (None, None),
+            Shift::Share(share) => (Some(round(share)), None),
+            Shift::Seconds(seconds) => (None, seconds.map(round)),
+        };
+        let ability = cooldowns::name(change.ability);
+        let event = Event::Cooldown {
+            of: refs.avatar(change.avatar),
+            action: action(change.kind).0,
+            skill: change.skill,
+            reset: change.shift == Shift::Reset,
+            share,
+            seconds,
+            ability,
+            ability_hash: ability.is_none().then_some(change.ability),
+        };
+        add(change.at, event);
     }
     let mut last = None;
     for distance in fight.distances.iter().filter(|d| d.at <= end) {

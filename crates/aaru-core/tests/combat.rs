@@ -3969,3 +3969,40 @@ fn tells_who_shields_and_what_it_stops() {
     assert_eq!(serde_json::Value::from(blocked), expected);
     assert_eq!(combat.fights[0].total_taken(), 300.0);
 }
+
+#[test]
+fn tells_the_cooldowns_that_an_effect_resets_or_shortens() {
+    const SWORD: &str = "Weapon_Sword_ResetCDWhenSkillHit";
+    const YAE: &str = "Avatar_Yae_PermanentSkill_1";
+    const FURY: &str = "Relic_ReactionElectricEnhance";
+    let reports = p().reaction.command;
+    let mut combat = combat();
+    let effect = |name| changes(name, &[]);
+    combat.command(100, reports, &buff(ODETTE, 1, ODETTE, 3, 0, &effect(SWORD)));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1500, reports, &buff_end(ODETTE, 1));
+    // The steps that wait for a hit, and that draw lots.
+    for step in [1, 2] {
+        let other = buff(ODETTE, 2, ODETTE, 3, step, &effect(SWORD));
+        combat.command(1600, reports, &other);
+    }
+    combat.command(
+        1700,
+        reports,
+        &buff(ODETTE, 4, ODETTE, 3, 0, &effect(SWORD)),
+    );
+    // Another character's skill, and an enemy.
+    combat.command(1800, reports, &buff(ODETTE, 5, ODETTE, 4, 0, &effect(YAE)));
+    combat.command(1800, reports, &buff(SLIME, 6, ODETTE, 3, 0, &effect(SWORD)));
+    combat.command(1900, reports, &buff(ODETTE, 7, ODETTE, 3, 2, &effect(FURY)));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
+
+    let changes: Vec<_> = events(&combat, "cooldown").collect();
+    let reset = |t: i64| {
+        serde_json::json!({ "t": t, "type": "cooldown", "of": "c2", "action": "skill",
+            "reset": true, "ability": SWORD })
+    };
+    let shorter = serde_json::json!({ "t": 900, "type": "cooldown", "of": "c2",
+        "action": "skill", "seconds": -1.0, "ability": FURY });
+    assert_eq!(changes, [reset(-900), reset(700), shorter]);
+}

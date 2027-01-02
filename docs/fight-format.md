@@ -288,6 +288,23 @@ tell.
 during a cooldown. Whether something came out is for the reader to work out from
 the hits.
 
+### `cooldown`: a cooldown changed, other than with time
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the character |
+| `action` | yes | `skill` or `burst` |
+| `skill` | no | The game's skill ID, when it is for this one only |
+| `reset` | no | `true` if nothing is left of it. With several charges, at least one is given back |
+| `seconds` | no | What is added to it, negative when it gets shorter |
+| `share` | no | The same as a part of the whole cooldown: `-0.5` takes half of it away |
+| `ability`, `ability_hash` | no | The effect behind it, as in `hit`: a weapon of the Sacrificial series, a talent |
+
+It is told when the effect comes, whether or not the player uses the skill again. Without
+`reset`, `seconds` nor `share`, the amount is not known. It may come when nothing was left of the
+cooldown. A writer may not know every effect of this kind, and the game does not tell when a
+cooldown starts: a file without any proves nothing.
+
 ### `move`: something the character did
 
 `by`, and `action`: `normal`, `charged`, `plunge`, `dash` or `jump`. For `normal`,

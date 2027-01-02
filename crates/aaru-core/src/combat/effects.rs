@@ -146,6 +146,13 @@ impl Combat {
         let step = int(head, p.step).unwrap_or_default();
         if let Some(effect) = effect {
             self.shield_starts(at, (target, number), caster, effect, step);
+            self.cooldown_changes(
+                at,
+                (target, caster),
+                ability.map(|(_, number)| number),
+                effect,
+                step,
+            );
         }
         if !buffs::follows(self.kind(target)) {
             return;
@@ -363,7 +370,7 @@ impl Combat {
     }
 
     /// An amount used by an effect, known by its caster and number, by hash of its name.
-    fn amount(&self, ability: (EntityId, u64), name: u64) -> Option<f32> {
+    pub(super) fn amount(&self, ability: (EntityId, u64), name: u64) -> Option<f32> {
         let (caster, _) = ability;
         let own = self.params.get(&ability).and_then(|own| own.get(&name));
         own.copied()

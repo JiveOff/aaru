@@ -59,6 +59,23 @@ pub(super) enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         held: Option<bool>,
     },
+    /// What was left of a cooldown changed, other than with time.
+    Cooldown {
+        of: String,
+        action: &'static str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        skill: Option<u64>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        reset: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        share: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        seconds: Option<f64>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
+    },
     Move {
         by: String,
         action: &'static str,

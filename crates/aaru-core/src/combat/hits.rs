@@ -317,6 +317,9 @@ impl Combat {
         let mut early = std::mem::take(&mut self.early_motions);
         early.retain(|m| at - m.at <= OPENING_MS);
         fight.motions.extend(early);
+        let mut early = std::mem::take(&mut self.early_cooldowns);
+        early.retain(|c| at - c.at <= OPENING_MS);
+        fight.cooldowns.extend(early);
         fight.buffs = buffs;
         fight.auras = auras;
         fight.field.extend(&self.played);
