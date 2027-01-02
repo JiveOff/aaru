@@ -218,7 +218,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - No gauge for the fights saved before `Fight::vitals`, and no empty section either.
 - "Reactions" (`reactions.rs`) has one line per character, with a mark for each reaction
   triggered, in its colour. In the list of hits, a reaction is named after the target of the
-  hit that triggered it, and its damage has its name in the place of "Other".
+  hit that triggered it, and its damage has its name in the place of "Other",
+  also in the breakdown of each character (`Fight::shares_of`), not in the kept totals.
 - "Elements on the enemy" (`auras.rs`) draws `Fight::auras`: one enemy at a time, at first the
   one that took the most damage. Between two changes the line goes down at the rate told by the
   game. It stops with the last thing known of the enemy, a hit or an element: a dead one is not

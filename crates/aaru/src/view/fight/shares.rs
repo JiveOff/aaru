@@ -76,23 +76,7 @@ impl Stats {
                 .child(text.percent(damage / share.damage.max(1.0)))
         });
         let origins = known.then_some(origins).into_iter().flatten();
-        // Always on a line of its own.
-        let triggered = reactions.map(|own| {
-            h_flex()
-                .w_full()
-                .gap_x_4()
-                .flex_wrap()
-                .children(own.into_iter().map(|(reaction, count)| {
-                    h_flex()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_color(theme::reaction(reaction))
-                                .child(text.reaction(reaction)),
-                        )
-                        .child(format!("×{count}"))
-                }))
-        });
+        let triggered = reactions.map(|own| self.triggered(share, own));
         let details = (known || triggered.is_some()).then(|| {
             h_flex()
                 .pl(px(56.))
@@ -152,6 +136,35 @@ impl Stats {
             .hover(|style| style.bg(theme::hover()))
             .child(line)
             .children(details)
+    }
+
+    /// Always on a line of its own.
+    fn triggered(&self, share: &Share, own: Vec<(Reaction, usize)>) -> impl IntoElement + use<> {
+        let text = self.text();
+        h_flex()
+            .w_full()
+            .gap_x_4()
+            .flex_wrap()
+            .children(own.into_iter().map(|(reaction, count)| {
+                let dealt = share.reactions.iter().find(|(r, _)| *r == reaction);
+                let dealt = dealt.map(|(_, damage)| {
+                    let amount = div().text_color(theme::secondary());
+                    h_flex()
+                        .pl_1()
+                        .gap_2()
+                        .child(amount.child(text.number(*damage)))
+                        .child(text.percent(damage / share.damage.max(1.0)))
+                });
+                h_flex()
+                    .gap_1()
+                    .child(
+                        div()
+                            .text_color(theme::reaction(reaction))
+                            .child(text.reaction(reaction)),
+                    )
+                    .child(format!("×{count}"))
+                    .children(dealt)
+            }))
     }
 
     /// What the enemies' shields took, below the characters: in total, then by whom.

@@ -377,6 +377,9 @@ fn tells_which_hits_are_the_damage_of_a_reaction() {
     assert_eq!(behind(&fight), [None, swirled, None]);
     fight.hits[2].ability = Some(hash("ElementAbility_StarSwirl_Ice"));
     assert_eq!(behind(&fight), [None, swirled, swirled]);
+    let shares = fight.shares_of(fight.tally(Count::default()));
+    assert_eq!(shares[0].origins, [(Origin::Other, 100.0)]);
+    assert_eq!(shares[0].reactions, [(Reaction::StellarSwirl, 200.0)]);
     let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
     assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0]);
     // Two hits at once: only one of them triggered it.

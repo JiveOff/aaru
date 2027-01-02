@@ -308,6 +308,36 @@ impl Fight {
         self.tally(Count::default()).shares()
     }
 
+    /// The shares of a tally of this fight, with the damage of the reactions told apart.
+    pub fn shares_of(&self, tally: Tally) -> Vec<Share> {
+        let mut shares = tally.shares();
+        for hit in tally.hits() {
+            let reaction = self.reaction_behind(hit);
+            let counted = |r: &Reaction| {
+                let mut own = self.reactions.iter().filter(|t| t.source == hit.source);
+                own.any(|t| t.reaction == *r)
+            };
+            let Some(reaction) = reaction.filter(counted) else {
+                continue;
+            };
+            let Some(share) = shares.iter_mut().find(|s| s.source == hit.source) else {
+                continue;
+            };
+            let damage = f64::from(hit.damage);
+            if let Some((_, left)) = share.origins.iter_mut().find(|(o, _)| *o == hit.origin) {
+                *left -= damage;
+            }
+            match share.reactions.iter_mut().find(|(r, _)| *r == reaction) {
+                Some((_, dealt)) => *dealt += damage,
+                None => share.reactions.push((reaction, damage)),
+            }
+        }
+        for share in &mut shares {
+            share.origins.retain(|(_, left)| *left >= 0.5);
+        }
+        shares
+    }
+
     pub fn healing(&self) -> Vec<Healing> {
         let mut totals: Vec<Healing> = Vec::new();
         for heal in &self.heals {
