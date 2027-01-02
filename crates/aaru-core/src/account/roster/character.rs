@@ -128,6 +128,12 @@ pub fn first_depot(avatar: u64) -> u64 {
 }
 
 impl Character {
+    /// At least 1, as other tools expect: the talents of a Traveler without an element
+    /// are not known.
+    pub fn exported_talents(&self) -> [u32; 3] {
+        self.base_talents.map(|level| level.max(1))
+    }
+
     pub(super) fn new(info: &AvatarInfo) -> Option<Self> {
         // Lent by a quest, a domain or a trial event: with a GUID of this player too, but
         // another type, and no friendship level. No type: its field may have moved.
