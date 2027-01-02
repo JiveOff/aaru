@@ -182,6 +182,10 @@
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
+- The same answer has a picture (`img`) for nearly every point: 78 of 80 taken at random on 2027-01-02. It can spoil the
+  solution, so the card only has a button, and nothing is asked before the click. Aaru asks the
+  site for a smaller one (`x-oss-process`: 100 KB instead of 2 to 9 MB, checked on two of its four
+  hosts), only from `*.hoyoverse.com`. It is never written to disk, and let go with its window.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are, and the card
   says so, except for the kinds that are followed (`Puzzle::is_followed`). A challenge
@@ -232,6 +236,11 @@
   checked with a real walk.**
 - On the page, the points of the other floors are hidden, at the surface too, except from afar
   and without the game. 558 points that the site only flags as underground stay at the surface.
+- A step of a route or a quest that is clicked shows its floor, until the player is on it: then the
+  map follows them again. One picked in the list stays.
+- Two sheets on a disc (`paint_layers`), as in the game: under the ground, blue when its floor is the
+  one shown (`Mark::layers`). Points that the site only flags as underground (`icon_sign`), without a
+  floor, have none: there is no plan to open.
 - The overlay shows the plan behind the radar and the guide, and the floor of what is on another
   one. OBS has the same.
 
@@ -324,6 +333,21 @@
   pasting a list again would erase it.
 - What the game has shown keeps its state from before in `marked`, to take it back. The game has
   the last word: sent again, a chest is to take again.
+
+## Enemies beaten
+
+- `crates/aaru-core/src/map/camps.rs` keeps them in `camps.json` of the account, by camp (the group of the game), until
+  they should be back. Their points on the official map are gray with a check meanwhile, and the players' routes leave
+  them out. Only once nobody of the camp is left in sight.
+- When they are back goes by camp, not by enemy. Compared with public scripts of the game 5.0 (`refresh_id` of
+  each group): of 219 camps with an elite (a Mitachurl, a Ruin machine...), 199 come back at 4:00 on
+  the server and none after 12 hours; of 905 small ones, 803 come back after 12 hours. The camps of a kind
+  newer than that take the first of both. An enemy that the game sends again is back at once. **Not measured in
+  game**: when the 12 hours start is a guess, the first one beaten.
+- A beaten enemy goes with the nearest point of its kind, 30 m at most, one each (`pair`). In the same scripts,
+  three enemies in four have one within 20 m. The others mark nothing.
+- The kinds of the site and the numbers of the game are linked by `KINDS`. A new kind must be added there.
+  The bosses are left out: they come back within minutes.
 
 ## Not done
 

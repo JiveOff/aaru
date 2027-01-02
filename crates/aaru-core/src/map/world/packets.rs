@@ -386,8 +386,15 @@ impl World {
 
     pub(super) fn guard(&mut self, id: u64, monster: Message, at: [f32; 3]) -> bool {
         let p = &protocol::current().entity;
-        if let Some(monster) = monster.int(p.monster_id) {
-            self.enemies.insert(id, Enemy { monster, at });
+        if let Some(kind) = monster.int(p.monster_id) {
+            let enemy = Enemy {
+                monster: kind,
+                at,
+                group: monster.int(p.monster_group).unwrap_or(0),
+                config: monster.int(p.monster_config).unwrap_or(0),
+            };
+            self.enemies.insert(id, enemy);
+            self.risen.push(enemy);
         }
         let (Some(kind), Some(group), Some(config)) = (
             monster

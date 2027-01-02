@@ -276,6 +276,7 @@ impl Stats {
         (self.goal_view.adding, self.goal_view.editing) = (false, None);
         self.fight_view.opened = None;
         self.fights_view = FightsView::default();
+        self.gift_window = None;
         if matches!(self.page, Page::Past(_) | Page::Live) {
             self.page = Page::Overview;
         }

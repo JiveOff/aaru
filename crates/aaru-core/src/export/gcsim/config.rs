@@ -116,6 +116,7 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
             Move::Jump => "jump".into(),
             // It worked, whatever gcsim thinks of the cooldown: let it wait. Ready with
             // the cooldown running: another skill, in the stance that the first one opens.
+            Move::Skill if action.by_attack => "attack".into(),
             Move::Skill if action.held => "skill[hold=1]".into(),
             Move::Skill | Move::Burst => {
                 let button = if action.kind == Move::Burst {

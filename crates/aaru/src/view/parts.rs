@@ -328,7 +328,7 @@ pub(super) fn faint(label: &'static str) -> Div {
 }
 
 pub(super) fn all_row(label: &'static str, count: String, active: bool) -> Press {
-    press("all-rows", label)
+    press(label, label)
         .min_h(px(36.))
         .flex_shrink_0()
         .px_2()

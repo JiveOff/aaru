@@ -1,6 +1,7 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
 use aaru_core::account::quests::{self, LABEL};
+use aaru_core::map::camps;
 use aaru_core::map::routes::{Gate, Kind as GateKind};
 use aaru_core::map::world::Progress;
 use aaru_core::map::{Group, Label, Official, PUZZLES, Place, Puzzle};
@@ -47,9 +48,9 @@ pub(super) struct Site {
     gates: HashMap<u64, Vec<Gate>>,
     /// The special kinds of teleport points that the player has something of here.
     special: BTreeSet<u64>,
-    /// What players wrote about the points chosen so far, in this language. Empty until it
+    /// What players gave about the points chosen so far, in this language. Empty until it
     /// is there.
-    pub(super) notes: HashMap<u64, String>,
+    pub(super) notes: HashMap<u64, maps::Note>,
 }
 
 impl Site {
@@ -216,14 +217,32 @@ impl MapView {
         }
     }
 
-    pub(super) fn note(&self, model: &Model) -> Option<String> {
-        let note = self.site.notes.get(&self.point(model)?)?;
-        (!note.is_empty()).then(|| note.clone())
+    pub(super) fn note(&self, model: &Model) -> Option<&maps::Note> {
+        self.site.notes.get(&self.point(model)?)
     }
 
     /// The game says that its quests are finished, or the player ticked it.
     pub(super) fn is_done(&self, model: &Model, id: u64) -> bool {
         quests::is_done(id, &model.account.quests) || model.ticks.has(self.map, id)
+    }
+
+    /// Whether all of these are under the ground, then whether their floor is the one shown.
+    fn layers_of(&self, ids: &[u64]) -> Option<bool> {
+        let floors = ids.iter().map(|id| self.floors.of_point(*id));
+        let floors: Option<Vec<_>> = floors.collect();
+        Some(floors?.iter().all(|floor| self.floors.shows(*floor)))
+    }
+
+    /// The points of this kind whose enemies are not back, with when they should be.
+    fn beaten(&self, model: &Model, group: u64, label: u64) -> HashMap<u64, i64> {
+        if !camps::is_followed(label) {
+            return HashMap::new();
+        }
+        let clock = model.clock(Local::now().timestamp_millis());
+        let points = model
+            .camps
+            .points(self.map, label, self.found(group, label), clock);
+        points.into_iter().collect()
     }
 
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
@@ -256,22 +275,27 @@ impl MapView {
             let is_quest = label.id == LABEL;
             let closed = (is_quest && !filters.closed_quests).then(Vec::new);
             let places = closed.unwrap_or(places);
+            let beaten = self.beaten(model, group, label.id);
+            let (beaten, places): (Vec<&Place>, Vec<&Place>) =
+                places.into_iter().partition(|p| beaten.contains_key(&p.id));
             let all = [
-                (places, None),
-                (open, Some(State::Ready)),
-                (ticked, Some(State::Opened)),
+                (places, None, false),
+                (beaten, None, true),
+                (open, Some(State::Ready), false),
+                (ticked, Some(State::Opened), false),
             ];
             let all = all.into_iter();
-            let all = all.flat_map(move |(places, state)| {
+            let all = all.flat_map(move |(places, state, beaten)| {
                 let (chosen, places): (Vec<&Place>, Vec<&Place>) =
                     places.into_iter().partition(|p| is_chosen(p.id));
                 let piles = piles(&places, zoom).into_iter();
                 let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
                 let all: Vec<_> = piles.chain(chosen).collect();
-                all.into_iter().map(move |(at, ids)| (at, ids, state))
+                all.into_iter()
+                    .map(move |(at, ids)| (at, ids, state, beaten))
             });
             let all = all.filter(move |(at, ..)| seen(*at));
-            all.map(move |(at, ids, state)| {
+            all.map(move |(at, ids, state, beaten)| {
                 let which = Chosen::Place(label.id, ids[0]);
                 let of_state = match state {
                     Some(State::Opened) => Some(Layer::Opened),
@@ -286,6 +310,8 @@ impl MapView {
                     which,
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
+                    layers: self.layers_of(&ids),
+                    beaten,
                 }
             })
         })
@@ -339,6 +365,8 @@ impl MapView {
                     which: Chosen::Puzzle(ids[0]),
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
+                    layers: self.layers_of(&ids),
+                    beaten: false,
                 }
             });
         marks.collect()
@@ -386,6 +414,8 @@ impl MapView {
                 which,
                 chosen: self.chosen == Some(which),
                 size: self.moves.size(&[Some(Layer::Points(label))], gate.at),
+                layers: self.layers_of(&[gate.id]),
+                beaten: false,
             })
         });
         marks.collect::<Vec<_>>().into_iter()
@@ -453,7 +483,8 @@ impl Stats {
         let Some(id) = point.filter(|id| !self.map_view.site.notes.contains_key(id)) else {
             return;
         };
-        self.map_view.site.notes.insert(id, String::new());
+        let empty = maps::Note::default();
+        self.map_view.site.notes.insert(id, empty);
         cx.spawn(async move |this, cx| {
             let asked = cx
                 .background_executor()
@@ -572,7 +603,7 @@ impl Stats {
         scale: f32,
         label: u64,
         id: u64,
-        note: Option<Div>,
+        note: Note,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
         let filters = view.filters_wanted();
@@ -585,7 +616,7 @@ impl Stats {
             Some(gate) => gate.at,
             None => places.find(|place| place.id == id)?.at,
         };
-        let rows = note_rows(note.is_some());
+        let rows = note.rows;
         let finished = quests::is_done(id, &model.account.quests);
         let ticked = finished || model.ticks.has(view.map, id);
         if ticked && !filters.shows_found(label.id) {
@@ -596,21 +627,28 @@ impl Stats {
             return None;
         }
         let text = self.text();
+        let back = view.beaten(model, group, label.id).get(&id).copied();
         let words = match () {
             () if finished => Some(secondary(text.quests.point_done)),
             () if ticked => self.ticked_words(model),
-            () => None,
+            () => back.map(|at| secondary(format!("{} {}.", text.map.back_at, clock(at, "%H:%M")))),
         };
         let facts = self.facts(at, None).map(small_text);
         let quests = self.quest_lines(model, id);
         let rows = rows + quests.len();
-        let body = words.into_iter().chain(quests).chain(note).chain(facts);
+        let body = words
+            .into_iter()
+            .chain(quests)
+            .chain(note.body)
+            .chain(facts);
         let badge = if view.is_locked_gate(model, id) {
             text.map.is_locked
         } else if finished {
             text.quests.is_done
         } else if ticked {
             text.map.import.ticked
+        } else if back.is_some() {
+            text.map.beaten
         } else if open {
             text.quests.is_open
         } else {
@@ -840,8 +878,8 @@ impl Stats {
     }
 }
 
-fn secondary(words: &'static str) -> Div {
-    div().text_color(theme::secondary()).child(words)
+fn secondary(words: impl Into<SharedString>) -> Div {
+    div().text_color(theme::secondary()).child(words.into())
 }
 
 fn tile_block(lines: Vec<AnyElement>) -> AnyElement {

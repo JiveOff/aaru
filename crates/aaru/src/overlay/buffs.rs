@@ -15,7 +15,7 @@ use gpui_kit::{FontWeight, Hsla, Styled as _, hsla, rgb, rgba};
 use super::node::{Child, Node, Polygon, div, h_flex, v_flex};
 use super::preview::{Given, seconds};
 use super::{DEMO, Drawing, Model, Ui, color, fighting, panel, theme};
-use crate::assets::has_image;
+use crate::pictures::of_buff;
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::view::motion::smooth;
@@ -240,16 +240,6 @@ impl Tile {
 
     fn new(model: &Model, active: &Active, text: Option<&Text>) -> Self {
         let buff = &active.buff;
-        let image = match buff.origin() {
-            Some(Origin::Weapon(id)) => Some(("weapons", id.to_string())),
-            // Some sets have no flower.
-            Some(Origin::Set(id)) => {
-                let mut slots = (0..5).map(|slot| format!("{id}_{slot}"));
-                let name = slots.find(|name| has_image(&format!("artifacts/{name}")));
-                name.map(|name| ("artifacts", name))
-            }
-            _ => buff.talent_image().map(|name| (TALENTS, name.to_owned())),
-        };
         let (giver, tint) = match buff.source {
             Source::Avatar { avatar, .. } => (Some(face(avatar)), color(model, avatar)),
             Source::Monster(id) => {
@@ -265,7 +255,7 @@ impl Tile {
         let element = element.and_then(|avatar| model.roster.element(avatar));
         let amount = text.zip(main_stat(&active.stats, element));
         Self {
-            image,
+            image: of_buff(buff),
             giver,
             of_place: matches!(
                 buff.origin(),
