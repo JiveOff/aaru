@@ -41,6 +41,9 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   for each thing thrown that hurt (`threw`): a lunge in the void among mashed presses is
   not told. The game does send it (message 6247, effect 9 of Clorinde: steps 9, 11, 8 and
   10 at each lunge), but saved fights do not keep these steps.
+  A skill of which the game itself counts the taps (`taps`, only Linnea's, who feeds Lumi)
+  counts each press, however close: 190 then 110 ms apart in a tester's fight, 2027-01-02.
+  Her taps are not always sent: in their fight at 280 FPS, only the first skill was.
   Seen on fights: Yae Miko (as many as her totems), Nefer, Odette, Anastasya's three stages
   when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
   charges given by a constellation, and a second press whose number has no cooldown, such

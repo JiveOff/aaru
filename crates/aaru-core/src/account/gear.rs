@@ -116,6 +116,9 @@ pub struct Cast {
     /// A skill of its own, which takes the place of the first one on the button.
     #[serde(default)]
     pub follows: bool,
+    /// Meant to be tapped repeatedly: the game counts each one.
+    #[serde(default)]
+    pub taps: bool,
     /// Uses in a row before the cooldown, without what constellations add.
     #[serde(default = "one")]
     pub charges: usize,
