@@ -46,6 +46,12 @@ pub struct Tables {
     /// The damage of reactions, by level of the character.
     #[serde(default)]
     pub(crate) reaction_levels: Vec<f64>,
+    /// What the blessing of a place deals: how many times the amount of `enemy_levels` for the
+    /// level of the enemy.
+    #[serde(default)]
+    pub(crate) places: HashMap<u64, Vec<f64>>,
+    #[serde(default)]
+    pub(crate) enemy_levels: Vec<f64>,
     #[serde(default)]
     pub(crate) cooldowns: Cooldowns,
     /// The main stat of an artifact, by stars, stat and level.
@@ -301,6 +307,9 @@ pub(crate) struct Weapon {
     /// What it always gives. Empty if that is nothing.
     pub refinements: Vec<Stats>,
     pub always: Option<Always>,
+    /// What it strikes by itself: for each, the attack at each refinement.
+    #[serde(default)]
+    pub attacks: Vec<Vec<Attack>>,
 }
 
 impl Talent {

@@ -529,8 +529,8 @@ all = true
 wait = 450
 within = 30000
 
-# Her sakura after a Superconduct. In a Polestar Field, a Stellar hit follows it (68 to 139 ms in
-# a recording, and never under 171 ms for the others). Without the field, nothing tells it.
+# Her sakura after a Superconduct. In a Polestar Field, a Stellar hit follows it (68 to 153 ms in
+# recordings, and never under 171 ms for the others). Without the field, nothing tells it.
 [[strengthened]]
 of = "YaeMiko"
 abilities = [
@@ -545,7 +545,7 @@ abilities = [
 stat = "@atk"
 ratio = "extra%1"
 followed_by = "Avatar_Yae_PermanentSkill_3"
-within = 150
+within = 160
 every = 2500
 
 # While her Herald of Frost is there.

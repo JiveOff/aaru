@@ -227,6 +227,12 @@ impl<'a> Member<'a> {
     fn attacks(&self, strike: &Strike) -> (Vec<(u64, &'a Attack)>, bool) {
         let blow = strike.blow;
         let told = blow.ability.hash();
+        if told.is_some_and(|hash| self.tables.places.contains_key(&hash)) {
+            return (Vec::new(), true);
+        }
+        if let Some(struck) = told.and_then(|hash| self.struck(hash)) {
+            return (vec![struck], true);
+        }
         let made = blow.gadget.and_then(|made| self.tables.gadgets.get(&made));
         let mut whole = true;
         let mut found = Vec::new();
@@ -307,6 +313,16 @@ impl<'a> Member<'a> {
             });
         }
         (found, whole)
+    }
+
+    /// What the weapon strikes by itself.
+    fn struck(&self, ability: u64) -> Option<(u64, &'a Attack)> {
+        let weapon = self.scene.sheet(self.name)?.weapon;
+        let refinement = (weapon.refinement as usize).checked_sub(1)?;
+        let attacks = &self.tables.weapons.get(&weapon.key)?.attacks;
+        let mut attacks = attacks.iter().filter_map(|levels| levels.get(refinement));
+        let attack = attacks.find(|attack| attack.ability == Some(ability))?;
+        Some((ability, attack))
     }
 
     /// Keeps the attacks of the state that the Bond of Life gives. Without it in the file, the

@@ -2,6 +2,7 @@
 
 use std::cell::Cell;
 use std::collections::HashMap;
+use std::iter::repeat;
 
 use super::expression::work_out;
 use super::given::{self, ALWAYS, element_of};
@@ -643,6 +644,15 @@ impl<'a> Scene<'a> {
             && (change.stat == own || change.stat == "damage" && any())
     }
 
+    /// The buffs at `t`, which can be just after a hit. A hit ends the buff that it takes the last
+    /// charge of: only the others can be read after it.
+    fn around(&self, name: &str, t: i64, hit: i64) -> impl Iterator<Item = (i64, &Buff)> {
+        let counted = self.on(name, t.min(hit));
+        let counted = counted.filter(move |(_, buff)| t <= hit || buff.hits.is_some());
+        let others = self.on(name, t);
+        counted.chain(others.filter(move |(_, buff)| t > hit && buff.hits.is_none()))
+    }
+
     /// What buffs give to the hit itself. `attack` is the one it can be, with the stats of
     /// `launched`: some bonuses are among them.
     pub fn on_hit(
@@ -658,10 +668,12 @@ impl<'a> Scene<'a> {
         let (from, element) = (blow.from.as_deref()?, blow.element.as_deref()?);
         let (own, mut given) = (format!("{element}_damage"), Given::default());
         let counted = self.counts_energy(from);
-        let now = self.on(from, t).map(|(at, buff)| (at, buff, false));
-        let then = self.on(from, launched).map(|(at, buff)| (at, buff, true));
-        for (at, buff, stats) in now.chain(then) {
-            if buff.on_cryo && !blow.on_cryo || self.is_used_up(at, buff, place) {
+        let now = self.around(from, t, strike.t).zip(repeat(false));
+        let then = self.on(from, launched).zip(repeat(true));
+        for ((at, buff), stats) in now.chain(then) {
+            let (sure, most) = self.taken(at, buff, place);
+            let hits = buff.hits.unwrap_or(usize::MAX);
+            if buff.on_cryo && !blow.on_cryo || sure >= hits {
                 continue;
             }
             if self.is_outdone(buff, from, if stats { launched } else { t }) {
@@ -705,8 +717,10 @@ impl<'a> Scene<'a> {
                 let follows = self.follows(buff, change);
                 let grows = &mut RULES.grows.iter().filter(|_| change.value.is_none());
                 let grows = grows.find(|r| r.ability.is(&buff.ability));
-                let maybe =
-                    near || may_miss(buff, blow, limited) || follows.is_some_and(|rule| rule.maybe);
+                let maybe = near
+                    || most >= hits
+                    || may_miss(buff, blow, limited)
+                    || follows.is_some_and(|rule| rule.maybe);
                 if let Some(rule) = grows {
                     let press = self.pressed(buff.from.as_deref()?, &rule.press, strike.t)?;
                     let (value, other) = rule.amount(strike.t - press);
@@ -1050,21 +1064,25 @@ impl<'a> Scene<'a> {
         let from = strike.blow.from.as_deref();
         let mut buffs = from.into_iter().flat_map(|from| self.on(from, strike.t));
         buffs.any(|(at, buff)| {
-            ability.is(&buff.ability) && takes(buff, strike) && !self.is_used_up(at, buff, place)
+            let left = |hits| self.taken(at, buff, place).0 < hits;
+            ability.is(&buff.ability)
+                && takes(buff, strike) == Some(true)
+                && buff.hits.is_none_or(left)
         })
     }
 
-    /// Whether earlier hits took all those of a buff. Most of the time, its holders share them, in
-    /// the same state on or off the field, and who gives it takes none.
-    fn is_used_up(&self, at: i64, buff: &Buff, place: usize) -> bool {
+    /// How many earlier hits took one of those of a buff, and how many at most: the file does not
+    /// tell the kind of some. Most of the time, its holders share them, in the same state on or off
+    /// the field, and who gives it takes none.
+    fn taken(&self, at: i64, buff: &Buff, place: usize) -> (usize, usize) {
         let Some(hits) = buff.hits else {
-            return false;
+            return (0, 0);
         };
         let told = counted_down(buff).is_some();
         let ability = buff.ability.hash();
         let alone = told || ability.is_some_and(|a| self.tables.counted_alone.contains(&a));
         if told && hits > 1 {
-            return false;
+            return (0, 0);
         }
         let at = if told {
             at + LATE
@@ -1082,13 +1100,16 @@ impl<'a> Scene<'a> {
                 } else {
                     *from != buff.from
                 }
-                && takes(buff, strike)
                 && from.as_deref().is_some_and(|from| {
                     let on_field = self.is_on_field(from, strike.t);
                     buff.on_field.is_none_or(|on| on == on_field)
                 })
         });
-        used.count() >= hits
+        used.fold((0, 0), |(sure, most), strike| match takes(buff, strike) {
+            Some(true) => (sure + 1, most + 1),
+            None => (sure, most + 1),
+            Some(false) => (sure, most),
+        })
     }
 
     /// Whether a constellation of who gives a buff lets this hit have it without taking one.
@@ -1141,19 +1162,24 @@ impl<'a> Scene<'a> {
     }
 }
 
-/// Whether a hit is one of those that a limited buff is for.
-fn takes(buff: &Buff, strike: &Strike) -> bool {
+/// Whether a hit is one of those that a limited buff is for. Nothing if the file does not tell.
+fn takes(buff: &Buff, strike: &Strike) -> Option<bool> {
     let element = strike.blow.element.as_ref();
-    buff.stats.iter().any(|change| {
+    let answers = buff.stats.iter().map(|change| {
         let (attacks, elements) = (&change.attacks, &change.elements);
         let of_kind = strike.kind().map(|kind| attacks.iter().any(|a| a == kind));
         if elements.is_empty() {
-            of_kind == Some(true)
+            // A reaction has neither kind nor ability.
+            of_kind
+                .or((attacks.is_empty() || strike.blow.ability.hash().is_none()).then_some(false))
         } else {
-            (attacks.is_empty() || of_kind != Some(false))
-                && element.is_some_and(|own| elements.contains(own))
+            let of_element = element.is_some_and(|own| elements.contains(own));
+            Some((attacks.is_empty() || of_kind != Some(false)) && of_element)
         }
-    })
+    });
+    let all: Vec<_> = answers.collect();
+    let some = |answer| all.contains(&answer);
+    (!some(None) || some(Some(true))).then(|| some(Some(true)))
 }
 
 /// Older files have no `swap`: who acts is on the field.

@@ -195,6 +195,14 @@ impl Amounts {
         add(amounts, amount);
     }
 
+    /// The same, for the bonuses of the hit itself.
+    fn after(&mut self, amounts: Vec<f64>) {
+        for amount in amounts {
+            self.ended.push(amount);
+            add(&mut self.unlikely, amount);
+        }
+    }
+
     /// Whether a buff that ends with the hit changes its amount.
     fn is_ending(&self) -> bool {
         let same = |a: f64| self.known.iter().any(|&b| is_near(a, b, GUESSED));
@@ -241,8 +249,8 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     // Older files only tell that there was one.
     let near = told.is_none().then(|| scene.raised_by(strike)).flatten();
     let mut found = Amounts::default();
-    let from = strike.blow.from.as_deref();
-    let can_be_blessed = from.is_some_and(|from| scene.can_be_blessed(from));
+    let from = strike.blow.from.as_deref().unwrap_or_default();
+    let can_be_blessed = scene.can_be_blessed(from);
     let (mut whole, mut is_empty) = (!can_be_blessed, true);
     for &blessed in &[false, true][..1 + usize::from(can_be_blessed)] {
         scene.blessed.set(blessed);
@@ -254,7 +262,7 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
             std::iter::once((recipe, told, recipe.sure && near.is_none())).chain(other)
         });
         for (recipe, reaction, sure) in ways {
-            let expected = match expected(scene, member, place, recipe, reaction) {
+            let expected = match expected(scene, member, place, recipe, reaction, strike.t) {
                 Ok(ways) => ways,
                 Err(reason) => {
                     missing = missing.or(Some(reason));
@@ -267,6 +275,7 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
                 whole &= sure || !recipe.usual;
                 found.add(recipe, strike.t, sure, expected);
             }
+            found.after(after(scene, member, place, recipe, reaction));
         }
     }
     scene.blessed.set(false);
@@ -299,7 +308,7 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         sure,
         guessed: known.len() - sure + guesses.len() + others.len() + unlikely.len(),
     };
-    let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
+    let supposed = scene.sheet(from).is_some_and(|sheet| sheet.supposed);
     if supposed || scene.shift(place) != 0.0 {
         guesses.append(&mut known);
         (whole, first) = (false, None);
@@ -349,14 +358,34 @@ fn by_known(damage: f64, known: &[f64]) -> Option<Verdict> {
     }
 }
 
-/// `raised` is the reaction that raised the hit. Each amount that it can have, and whether it is
-/// the usual one.
+/// What a hit is worth once the buffs of that very moment have started and ended, if there are any.
+fn after(
+    scene: &Scene,
+    member: &Member,
+    place: usize,
+    recipe: &Recipe,
+    raised: Option<&str>,
+) -> Vec<f64> {
+    let Some(strike) = scene.strikes.get(place) else {
+        return Vec::new();
+    };
+    let from = strike.blow.from.as_deref().unwrap_or_default();
+    if !scene.turns(from, strike.t) {
+        return Vec::new();
+    }
+    let ways = expected(scene, member, place, recipe, raised, strike.t + 1).unwrap_or_default();
+    ways.into_iter().map(|(amount, _)| amount).collect()
+}
+
+/// `raised` is the reaction that raised the hit, `t` when its own bonuses are read. Each amount
+/// that it can have, and whether it is the usual one.
 fn expected(
     scene: &Scene,
     member: &Member,
     place: usize,
     recipe: &Recipe,
     raised: Option<&str>,
+    t: i64,
 ) -> Result<Vec<(f64, bool)>, Reason> {
     let strike = scene.strikes.get(place).ok_or(Reason::Attack)?;
     let blow = strike.blow;
@@ -364,11 +393,11 @@ fn expected(
     let from = blow.from.as_deref().ok_or(Reason::Character)?;
     let sheet = scene.sheet(from).ok_or(Reason::Gear)?;
     let kind = recipe.attack.kind.as_deref().or(strike.action);
-    let read = if recipe.kept { recipe.at } else { strike.t };
+    let read = if recipe.kept { recipe.at } else { t };
     let direct = recipe.attack.direct.as_deref();
     // The character's own attacks do not keep their bonuses, without a rule that says so.
     let stats = if !strike.is_launched() && !recipe.usual {
-        strike.t
+        t
     } else {
         recipe.at
     };

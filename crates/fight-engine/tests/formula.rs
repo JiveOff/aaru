@@ -952,6 +952,42 @@ fn a_boss_can_change_its_resistances() {
     let all = hits(0, 1.0).chain(hits(2000, weak)).collect();
     assert_eq!(check(all, 25_135_207), (0, 20));
     assert_eq!(check(hits(0, weak).collect(), 25_135_207), (0, 0));
+    // A few hits before it fights, and one between its defence and its weakness.
+    let few = hits(0, phase).take(4);
+    let all = few.chain(hits(2000, 1.0)).collect();
+    assert_eq!(check(all, 25_135_207), (0, 14));
+    let between = normal(1500, "physical", 1, false, 103.5);
+    let broken = || {
+        hits(0, phase)
+            .chain([between.clone()])
+            .chain(hits(2000, weak))
+    };
+    assert_eq!(check(broken().collect(), 25_135_207), (0, 21));
+    let other = normal(1600, "physical", 1, false, 103.5);
+    assert_eq!(
+        check(broken().chain([other]).collect(), 25_135_207),
+        (0, 21)
+    );
+}
+
+#[test]
+fn a_weapon_and_a_place_can_strike() {
+    let mut tables = tables();
+    tables["weapons"]["Sword"]["attacks"] = json!([[
+        { "formula": [2.0, "@atk", "*"], "element": "physical", "ability": 77 },
+    ]]);
+    tables["places"] = json!({ "88": [5.0] });
+    tables["enemy_levels"] = json!([10.0]);
+    let check = |ability: u64, damage: f64| {
+        let hit = json!({
+            "t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": damage, "crit": false,
+            "element": "physical", "origin": "other", "ability_hash": ability,
+        });
+        formula_with(&fight(vec![hit]), &tables).unchecked
+    };
+    assert_eq!((check(77, 207.0), check(77, 210.0)), (0, 1));
+    // By the level of the enemy only, without its DEF nor its resistance.
+    assert_eq!((check(88, 50.0), check(88, 45.0)), (0, 1));
 }
 
 #[test]
@@ -1491,6 +1527,42 @@ fn hits_added_to_a_buff_count_from_its_start() {
     ];
     let check = formula_with(&fight(events), &tables);
     assert_eq!((check.confirmed, check.unchecked), (4, 0));
+}
+
+#[test]
+fn a_hit_without_its_kind_can_take_a_charge() {
+    let (tables, hit) = with_skill("cryo");
+    let check = |other: bool, damage: f64| {
+        let given = json!({
+            "t": 0, "type": "buff", "from": "c2", "to": "c1", "hits": 1, "ability": "Shared",
+            "stats": [{ "stat": "flat_damage", "value": 100.0, "attacks": ["skill"] }],
+        });
+        let mut first = hit(100, 252.0);
+        first["origin"] = json!("other");
+        first["ability_hash"] = json!(3);
+        let mut events = vec![given];
+        events.extend(other.then_some(first));
+        events.push(hit(200, damage));
+        let check = formula_with(&fight(events), &tables);
+        (check.confirmed, check.inferred)
+    };
+    assert_eq!((check(false, 252.0), check(false, 207.0)), ((1, 0), (0, 0)));
+    assert_eq!((check(true, 252.0), check(true, 207.0)), ((0, 1), (0, 1)));
+}
+
+#[test]
+fn a_bonus_that_starts_with_a_hit_can_count() {
+    let check = |t: i64, damage: f64| {
+        let events = vec![
+            buff(t, "c1", "damage", 0.5),
+            normal(100, "physical", 1, false, damage),
+        ];
+        let check = formula(&fight(events));
+        (check.confirmed, check.inferred)
+    };
+    assert_eq!((check(50, 155.25), check(50, 103.5)), ((1, 0), (0, 0)));
+    assert_eq!((check(100, 155.25), check(100, 103.5)), ((0, 1), (0, 1)));
+    assert_eq!((check(150, 155.25), check(150, 103.5)), ((0, 0), (1, 0)));
 }
 
 #[test]

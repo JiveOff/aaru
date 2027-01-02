@@ -722,11 +722,9 @@ class Formulas:
                 found |= {id(d): step for d in made if d["attackProperty"].get(DIRECT)}
         return found
 
-    def always(self, config, rows):
-        """What a weapon, a set or a passive talent gives for good, by the numbers of each of its
-        levels. Without an amount for what the game sets during the fight, and with a `formula`
-        for what goes by a stat of its owner."""
-        actions = self.open.get(config or "", [])
+    def resolver(self, actions):
+        """Gives a formula of what these actions add, with numbers and stats only. `KeyError` if the
+        game sets a part of it."""
         changes = {}
         for action in actions:
             if action.get("$type") == "ModifyAbility" and action.get("paramSpecial"):
@@ -736,7 +734,6 @@ class Formulas:
         known = self.worn | self.abilities
 
         def resolved(name, formula, numbers, seen=()):
-            """With numbers and stats only. `KeyError` if the game sets a part of it."""
             specials = known[name].get("abilitySpecials") or {}
 
             def numbered(token):
@@ -760,6 +757,39 @@ class Formulas:
             for t in tokens(formula):
                 found += param(t) if isinstance(t, str) and t not in DO else [t]
             return found
+
+        return resolved
+
+    def struck(self, config, rows):
+        """The attacks that a weapon makes by itself, for each of its refinements."""
+        actions = self.open.get(config or "", [])
+        resolved = self.resolver(actions)
+        found = []
+        for name in (a["abilityName"] for a in actions if a.get("$type") == "AddAbility"):
+            for d in dicts(self.worn.get(name) or {}):
+                p = d.get("attackProperty")
+                hit = isinstance(p, dict) and self.hit(d.get("attackTag", ""), p)
+                if not hit or p.get("ignoreAttackerProperty") or p.get("trueDamage"):
+                    continue
+                hit |= self.marks(d) | {"ability": name_hash(name)}
+                try:
+                    levels = [
+                        hit | {k: resolved(name, hit[k], n) for k in ("formula", "crit_damage") if k in hit}
+                        for n in rows
+                    ]
+                except KeyError:
+                    continue
+                if levels not in found:
+                    found.append(levels)
+        return found
+
+    def always(self, config, rows):
+        """What a weapon, a set or a passive talent gives for good, by the numbers of each of its
+        levels. Without an amount for what the game sets during the fight, and with a `formula`
+        for what goes by a stat of its owner."""
+        actions = self.open.get(config or "", [])
+        known = self.worn | self.abilities
+        resolved = self.resolver(actions)
 
         def value(name, formula, numbers):
             try:

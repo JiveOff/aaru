@@ -13,7 +13,7 @@ import sys
 
 import build_buffs as buffs
 from cooldowns import cooldowns
-from formulas import FOLDERS, WORN, Formulas, name_hash, names
+from formulas import FOLDERS, WORN, Formulas, dicts, name_hash, names
 from source import DATA, source, text_files, write
 
 FILES = {
@@ -77,6 +77,8 @@ FOLDERS_READ = [
     buffs.AVATARS,
     buffs.GADGET_IDS,
 ]
+# What a place gives, such as the blessings of the Abyss.
+PLACES = [buffs.ABILITIES + f"ConfigAbility_LevelBuff{version}.json" for version in ("", "_V2")]
 # The usual ones, without the Traveler, who shares a name and has many elements.
 AVATARS = range(10000002, 10000900)
 TRAVELERS = {10000005, 10000007}
@@ -249,13 +251,38 @@ def attacks(formulas, animated, own):
     return found
 
 
+def dealt_by_places(game):
+    """The true damage of the blessings of a place, by the level of the enemy: how many times what
+    `enemy_levels` has for it."""
+    found = {}
+    for path in PLACES:
+        for ability in (a for entry in game.read(path) for a in entry.values() if isinstance(a, dict)):
+            parts = list(dicts(ability))
+            kinds = {
+                d.get("key"): d.get("type")
+                for d in parts
+                if d.get("$type") == "SetSystemValueToOverrideMap"
+            }
+            for p in (d["attackProperty"] for d in parts if isinstance(d.get("attackProperty"), dict)):
+                extra = p.get("damageExtra")
+                if not p.get("trueDamage") or not isinstance(extra, list) or extra[2:] != ["MUL"]:
+                    continue
+                times = (ability.get("abilitySpecials") or {}).get(extra[0], extra[0])
+                ways = found.setdefault(name_hash(ability["abilityName"]), [])
+                if kinds.get(extra[1]) == "ElementLevelCo" and not isinstance(times, str) and times:
+                    ways += [] if times in ways else [times]
+    return {ability: ways for ability, ways in found.items() if ways}
+
+
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, [*FILES.values(), *FOLDERS_READ, *text_files(["en"])]) as game:
+    paths = [*FILES.values(), *FOLDERS_READ, *PLACES, *text_files(["en"])]
+    with source(commit, paths) as game:
         t = {name: game.read(path) for name, path in FILES.items()}
         text = game.text("en")
         formulas = Formulas(game)
-        write("damage.json", [json.dumps(build(game.commit, t, text, formulas), separators=(",", ":"))])
+        table = build(game.commit, t, text, formulas) | {"places": dealt_by_places(game)}
+        write("damage.json", [json.dumps(table, separators=(",", ":"))])
 
 
 def build(commit, t, text, formulas):
@@ -332,6 +359,9 @@ def build(commit, t, text, formulas):
             }
             if effect := always(levels):
                 weapons[named(w)]["always"] = effect
+            config = levels and levels[0].get("openConfig")
+            if struck := formulas.struck(config, [a["paramList"] for a in levels]):
+                weapons[named(w)]["attacks"] = struck
     sets, effects = {}, {}
     for s in t["ReliquarySet"]:
         rows = affixes.get(s.get("equipAffixId"))
@@ -372,6 +402,7 @@ def build(commit, t, text, formulas):
         "sets": sets,
         "set_effects": effects,
         "reaction_levels": [r["playerElementLevelCo"] for r in t["ElementCoeff"] if r.get("level")],
+        "enemy_levels": [r["elementLevelCo"] for r in t["ElementCoeff"] if r.get("level")],
         "artifacts": artifacts,
         "cooldowns": cooldowns(
             formulas,

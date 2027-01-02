@@ -481,7 +481,7 @@ see below.
   handed down to the ability it starts (Fischl's second passive). One that starts at 0 and that
   nothing changes stays 0: the ATK part of Xilonen's attacks.
 - Yae Miko's sakura gets 80% of her ATK from the passive of a quest (`strengthened`). A Stellar hit
-  of that passive within 150 ms tells which ones. Without it the hit is tried without the 80% first,
+  of that passive within 160 ms tells which ones. Without it the hit is tried without the 80% first,
   then with, as `inferred`, unless another one had it less than 2.5 s away.
 - `crates/fight-engine/tests/cases/` has amounts read on the screen in the game and worked out by
   hand, without the engine: each must be right, and refused once raised by 1%. Yae Miko's two
@@ -503,11 +503,21 @@ see below.
   with phases has hits that are not checked until it has its line. Every hit on such a boss is at
   most `inferred`, in its usual state too: damage changed by the right factor looks like that state,
   and was confirmed before. A hit with too many amounts to say anything still has the change of the others
-  around it. Left open: a factor that undoes a phase exactly (1.3333 for one boss) looks like a
+  around it, and when it fits one of two that are worth the same, it chooses. A boss can appear with
+  its resistances raised. Between the end of that and its weakness, one hit can have the usual ones.
+  Left open: a factor that undoes a phase exactly (1.3333 for one boss) looks like a
   fight without it.
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
   (EM + 2000), the reaction bonuses and the resistance, without DEF. The hit keeps the ability of the
   attack that triggered it, and is known by its element or by the `reaction` event beside it.
+- What a weapon strikes by itself (Skyward Harp, Debate Club) is in `attacks` of the weapon, for
+  each refinement, and uses the stats of who holds it. The blessings of the Spiral Abyss and the
+  domains that strike (`places`) deal true damage: a number of times `enemy_levels` for the level of
+  the enemy. It is proven for one, 45 times.
+- A buff for a number of hits counts those before (`taken()`). The file has no kind for some hits:
+  from the moment when they could have taken the last one, the next are tried with and without.
+- A bonus that starts or ends at the very millisecond of a hit is tried both ways, as `inferred` if
+  that changes it.
 - What lowers a share of any damage on the enemy (`resist`: Mona's Omen, Ganyu's fourth
   constellation) goes with the damage bonuses, not with the resistance.
 - The file only tells an effect when it starts. What was there before the fight is added: what gear

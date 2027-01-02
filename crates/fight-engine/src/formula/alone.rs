@@ -52,6 +52,14 @@ pub(super) fn amounts(
     if let Some(amounts) = clam::amounts(scene, strike, place) {
         return amounts;
     }
+    if let Some(times) = blow.ability.hash().and_then(|a| tables.places.get(&a)) {
+        // True damage: nothing of the enemy counts but its level.
+        let level = scene.enemy(&blow.to).and_then(|enemy| enemy.level);
+        let level = level.and_then(|level| (level as usize).checked_sub(1));
+        let each = level.and_then(|level| tables.enemy_levels.get(level));
+        let each = each.ok_or(Reason::Enemy)?;
+        return Ok(times.iter().map(|times| times * each).collect());
+    }
     let mut team = scene.file.team.iter();
     let owner = team.find(|member| member.name == from);
     let own = owner.and_then(|owner| element_of(owner, tables));
