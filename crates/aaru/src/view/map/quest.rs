@@ -83,6 +83,8 @@ impl MapView {
 
     pub(super) fn quest_mark(&self, model: &Model) -> Option<Mark> {
         let (quest, at) = (self.quest()?, self.quest_place()?);
+        let point = self.point_of_start();
+        let floor = point.and_then(|(id, _)| self.floors.of_point(id));
         Some(Mark {
             at,
             what: What::Place(LABEL, 1),
@@ -90,6 +92,7 @@ impl MapView {
             which: Chosen::Quest(quest.id()),
             chosen: true,
             size: 1.,
+            layers: floor.map(|floor| self.floors.shows(floor)),
         })
     }
 }

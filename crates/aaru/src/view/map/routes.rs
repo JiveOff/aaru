@@ -394,6 +394,11 @@ impl MapView {
         };
         let walks = open.steps.iter().enumerate().map(|(i, step)| draw::Walk {
             start: step.start.as_ref().map(|gate| (gate.at, gate.kind)),
+            start_layers: step
+                .start
+                .as_ref()
+                .filter(|gate| gate.floor != 0)
+                .map(|gate| self.floors.shows(gate.floor)),
             locked: step.locked.as_ref().map(|gate| (gate.at, gate.kind)),
             stops: step
                 .stops

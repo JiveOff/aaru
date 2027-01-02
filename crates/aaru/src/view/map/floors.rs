@@ -71,6 +71,11 @@ impl FloorView {
         self.known.as_ref()?.of_point(id)
     }
 
+    /// This one, and not all of them.
+    pub(super) fn shows(&self, floor: u64) -> bool {
+        self.shown == Level::Floor(floor)
+    }
+
     pub(super) fn shows_point(&self, id: u64) -> bool {
         self.shown.has(self.of_point(id))
     }
@@ -147,6 +152,16 @@ impl MapView {
     pub(super) fn shows_place(&self, at: [f32; 3]) -> bool {
         let shown = self.floors.shown;
         shown == Level::All || shown.has(core::at(self.map.scene, at, None))
+    }
+
+    /// Whether the floor of what the game has shown there is the one shown. `None` at the surface.
+    pub(super) fn layers_at(&self, at: [f32; 3]) -> Option<bool> {
+        // From afar, there is no room to tell.
+        let near = self
+            .camera
+            .is_some_and(|camera| camera.zoom >= PICTURES_FROM);
+        let floor = core::at(self.map.scene, at, None).filter(|_| near)?;
+        Some(self.floors.shows(floor))
     }
 
     /// The floors to pick from: those of the place in the middle of the window.

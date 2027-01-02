@@ -238,6 +238,9 @@
   one. OBS has the same.
 
 ## Names on the map
+- Two sheets on a disc (`paint_layers`), as in the game: under the ground, blue when its floor is the
+  one shown (`Mark::layers`). Points that the site only flags as underground (`icon_sign`), without a
+  floor, have none: there is no plan to open.
 
 - `crates/aaru-core/src/map/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
   the regions of each map, and the places inside, each with the rectangle that it covers. The name goes

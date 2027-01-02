@@ -47,7 +47,7 @@ pub(super) struct Site {
     gates: HashMap<u64, Vec<Gate>>,
     /// The special kinds of teleport points that the player has something of here.
     special: BTreeSet<u64>,
-    /// What players wrote about the points chosen so far, in this language. Empty until it
+    /// What players gave about the points chosen so far, in this language. Empty until it
     /// is there.
     pub(super) notes: HashMap<u64, String>,
 }
@@ -225,6 +225,13 @@ impl MapView {
     pub(super) fn is_done(&self, model: &Model, id: u64) -> bool {
         quests::is_done(id, &model.account.quests) || model.ticks.has(self.map, id)
     }
+    /// Whether all of these are under the ground, then whether their floor is the one shown.
+    fn layers_of(&self, ids: &[u64]) -> Option<bool> {
+        let floors = ids.iter().map(|id| self.floors.of_point(*id));
+        let floors: Option<Vec<_>> = floors.collect();
+        Some(floors?.iter().all(|floor| self.floors.shows(*floor)))
+    }
+
 
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
     /// other make a pile.
@@ -285,6 +292,7 @@ impl MapView {
                     state,
                     which,
                     chosen: is_chosen(ids[0]),
+                    layers: self.layers_of(&ids),
                     size: self.moves.size(&layers, at),
                 }
             })
@@ -338,6 +346,7 @@ impl MapView {
                     state: found.then_some(State::Opened),
                     which: Chosen::Puzzle(ids[0]),
                     chosen: is_chosen(ids[0]),
+                    layers: self.layers_of(&ids),
                     size: self.moves.size(&layers, at),
                 }
             });
@@ -385,6 +394,7 @@ impl MapView {
                 state: None,
                 which,
                 chosen: self.chosen == Some(which),
+                layers: self.layers_of(&[gate.id]),
                 size: self.moves.size(&[Some(Layer::Points(label))], gate.at),
             })
         });
