@@ -53,6 +53,24 @@ documentation and commits. The only exceptions are the French game names in
   rights: the maintainer runs the binary in a separate administrator terminal. Claude
   then reads the files in `captures/`.
 
+## Git
+
+The rules are in `CONTRIBUTING.md`. For agents, they win over the defaults of their tools:
+
+- Name a branch after what it changes (`fix/cooldown-order`), never after a session.
+- Never merge `main` into a branch that has a pull request: `git rebase origin/main`, then
+  `git push --force-with-lease`, without asking, on a branch that only you work on. Only for a
+  conflict or something needed from `main`. If someone else pushed to it or built on it, ask first.
+- If a push is refused, look at what the remote branch holds before anything else: never force
+  over commits that you do not know.
+- Never rewrite `main`, a tag, a fork's branch, or commits signed by someone else.
+- Merge only with the maintainer's agreement: squash (`merge_method=squash`, with the title of the
+  pull request and its number, and a body that says what changed in a few lines), unless the
+  commits are clean and worth keeping, then `merge`. Never `rebase`.
+- After a squash, a branch stacked on the merged one moves with
+  `git rebase --onto origin/main <old base>`.
+- A branch that groups others for a trial build may merge them. It never gets a pull request.
+
 ## License
 
 Aaru is under GPL-3.0-only (MIT up to 0.1.3). Do not add code or a library whose license

@@ -23,4 +23,4 @@ make it ask, like the published one:
 powershell -ExecutionPolicy Bypass -File tools\ask_admin.ps1 target\release\aaru.exe
 ```
 
-To work on Aaru, start with [docs/HANDOFF.md](HANDOFF.md).
+To work on Aaru, start with [CONTRIBUTING.md](../CONTRIBUTING.md), then [docs/HANDOFF.md](HANDOFF.md).
