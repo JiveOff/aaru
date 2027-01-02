@@ -58,6 +58,12 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   connection, since GPUI cannot do it. GNOME has no layer-shell: all of Aaru becomes an X11
   application there when the overlay is on at launch, hence the "closed and opened again" of
   the settings.
+- Without a compositor (i3, Openbox…), X11 shows a transparent window as a black one. The
+  overlay's is then cut to what it draws: each box tells where it is while it is painted
+  (`overlay/cut.rs`), and `Follower::cut` gives these places to the X server. A border alone is not
+  kept, such as the circle around the character. GPUI stops drawing a window that is wholly hidden,
+  so one pixel always stays, in the game's top left corner. The compositor is looked for every 2
+  seconds: it may start after the game.
 - `overlay/x11.rs` finds the game: Wine's windows are X11 ones, on Wayland too, and the X
   server says which is in front, where, and which process opened it. It connects only while
   the overlay is wanted and the game open. On Wayland, places are passed as shares of a
@@ -68,5 +74,9 @@ Ubuntu 22.04 to suit older systems. The ARM one stays with the run of `linux.yml
   46 and Openbox with picom, each nested in Xvfb, without a graphics card. Then
   in a CachyOS virtual machine with Plasma 6 (KWin 6.8, scales 100 to 150 %): no defect,
   except that the panel goes over the task bar when the game's window is partly behind it.
+- Tried on 2027-01-02 in i3 4.23 on Xvfb, over a stand-in, in a tile and in full screen: without a
+  compositor, with picom, and with picom started then stopped while the game is open. Clicks go
+  through the panels. Not tried: a real graphics card without a compositor, nor what it costs the
+  game in full screen.
 - On 2026-12-29, the first tester saw the overlay work over the real game with 0.1.3 (Plasma
   on Wayland), and wishes be read without `WINEPREFIX`.

@@ -204,6 +204,7 @@ did not tell. The damage of a hit is in its `hit`.
 | `amount` | yes | HP given, whether or not there was room for them |
 | `gained` | yes | HP really gained, 0 at full HP |
 | `food` | no | `true` for food |
+| `ability`, `ability_hash` | no | The effect that heals, as in `hit`. Missing when the game does not say, or when several could be it |
 
 The same HP are also in an `hp` event with `healing` as its `cause`, at about the same `t`: do
 not add both. `amount` minus `gained` is what was lost, or what the character makes something
@@ -244,8 +245,8 @@ One event for each particle or orb. What it gave is in the `energy` events, whic
 | `until` | no | When it was taken off, or the last of its `hits` landed, counted like `t`. Missing if the fight ended first |
 | `from` | yes | `ref` of the character whose effect it is, `"ally"`, or `null` if the game does not say, as for some reactions |
 | `to` | yes | `ref` of the character or the enemy it is on |
-| `origin` | no | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign` |
-| `origin_id` | no | Number of the constellation, or the game's ID of the weapon or set |
+| `origin` | no | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, `ley_line`, `benediction` |
+| `origin_id` | no | Number of the constellation, or the game's ID of the weapon, set or benediction of the Spiral Abyss |
 | `ability` | no | The game's internal name for the effect |
 | `ability_hash` | no | The hash of that name, when the name is not known |
 | `on_field` | no | `true` if it only counts while its holder is on the field, `false` if only while off it |

@@ -10,12 +10,15 @@ use aaru_core::account::sessions::Sessions;
 use aaru_core::account::{Account, Profile};
 use aaru_core::combat::marks::Marks;
 use aaru_core::combat::{Fight, fight_store, history};
+use aaru_core::wishes::gifts::Gifts;
 use aaru_core::wishes::ledger::Ledger;
 use aaru_core::wishes::{History, wish_files};
 use chrono::Local;
 use serde::de::DeserializeOwned;
 
-use super::{ACCOUNT, ALERTS, ALL, FIGHTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES};
+use super::{
+    ACCOUNT, ALERTS, ALL, FIGHTS, GIFTS, HISTORY, LEDGER, MARKS, ROSTER, SESSIONS, WISHES,
+};
 use crate::alerts::{Alert, Said};
 use crate::engine::KEPT_HISTORY;
 use crate::{folders, settings};
@@ -105,6 +108,10 @@ pub fn saved_wishes(uid: u64) -> io::Result<History> {
     let mut history = path.map_or_else(|| Ok(History::default()), |path| History::load(&path))?;
     wish_files::identify(&mut history);
     Ok(history)
+}
+
+pub(super) fn saved_gifts(uid: Option<u64>) -> io::Result<Gifts> {
+    file(uid, GIFTS).map_or_else(|| Ok(Gifts::default()), |path| Gifts::load(&path))
 }
 
 /// So that this deadline is not said again. Its account may have been deleted since.

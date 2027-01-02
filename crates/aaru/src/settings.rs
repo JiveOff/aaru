@@ -81,6 +81,8 @@ pub struct Settings {
     pub characters_by: Sort,
     /// Artifacts left out of their page and of the exports.
     pub hidden_rarities: HiddenRarities,
+    /// Where the last file was exported.
+    pub export_folder: Option<String>,
     pub rotation: Option<String>,
     pub animations: bool,
     pub tray: bool,
@@ -155,6 +157,7 @@ impl Default for Settings {
             wonderland_timer: true,
             characters_by: Sort::default(),
             hidden_rarities: HiddenRarities::default(),
+            export_folder: None,
             rotation: None,
             animations: true,
             tray: false,

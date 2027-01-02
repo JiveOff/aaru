@@ -3,7 +3,7 @@
 #![expect(clippy::unwrap_used, reason = "only a test")]
 
 use aaru_core::account::roster::Roster;
-use aaru_core::combat::buffs::{Only, Stat, Stats};
+use aaru_core::combat::buffs::{self, Only, Stat, Stats};
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
@@ -1747,6 +1747,40 @@ fn waves_of_an_abyss_chamber_are_one_fight() {
 }
 
 #[test]
+fn the_halves_of_an_abyss_chamber_are_two_fights() {
+    const MAVUIKA: u64 = 134226711;
+    let team = |e, id| {
+        let member = [group(p().team.entity, &avatar(e, id))];
+        group(p().team.member, &member)
+    };
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.endgame = Some(Endgame::Abyss {
+        floor: 12,
+        chamber: 1,
+    });
+    kill(&mut combat, 600);
+    // As seen in game: the second team comes at once, a last hit of the first after it, then the
+    // empty list, less than 5 s before the next hit.
+    let second = team(MAVUIKA, 10000106);
+    combat.command(603, p().team.command, &second);
+    let last = hit(ODETTE, SLIME, 50.0, 9, &[]);
+    combat.command(769, p().combat.command, &last);
+    combat.command(1400, p().engaged.command, &engaged(&[]));
+    assert!(over(&combat, 1700));
+    hit_another(&mut combat, 6397, MAVUIKA);
+    assert_eq!(combat.fights.len(), 2);
+    let [first, next] = [&combat.fights[0], &combat.fights[1]];
+    assert_eq!((first.hits.len(), first.team.len()), (2, 2));
+    assert_eq!(next.team, [10000106]);
+    assert!(next.hits.iter().all(|hit| hit.attacker == MAVUIKA));
+
+    // Told again during the half, it changes nothing.
+    combat.command(7000, p().team.command, &second);
+    hit_monster(&mut combat, 8000, MAVUIKA, 20011001);
+    assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
 fn a_fight_lasts_while_the_boss_cannot_be_hit() {
     let lists: Vec<_> = (0..70).map(|s| (s * 1000, true)).collect();
     assert_eq!(fights_with_a_hit_at(&after_a_hit(&lists[..40]), 40_000), 1);
@@ -2758,6 +2792,112 @@ fn add_ability(combat: &mut Combat, entity: u64, ability: Vec<u8>) {
     combat.command(0, p().abilities.command, &entry);
 }
 
+/// As food does on a recording: no caster, no amount, and the server's number.
+#[test]
+fn a_benediction_comes_from_nobody() {
+    let given = |list, step| {
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, ODETTE),
+            group(
+                p().effect.head,
+                &[
+                    int(p().effect.step, step),
+                    int(p().effect.server, 38102),
+                    int(p().effect.instance, step),
+                    int(p().effect.number, 66),
+                ],
+            ),
+            group(p().reaction.data, &[changes("Atk_Dungeon", &[])]),
+        ];
+        group(list, &entry)
+    };
+    let mut combat = combat();
+    // Already there with the team, then while playing.
+    let start = given(p().abilities.entry, 6);
+    combat.command(0, p().abilities.command, &start);
+    let report = given(p().reaction.entry, 12);
+    combat.command(10, p().reaction.command, &report);
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+
+    let buffs = &combat.fights[0].buffs;
+    let found: Vec<_> = buffs.iter().map(|b| (b.source, b.origin())).collect();
+    let from = |id| (Source::Unattributed, Some(buffs::Origin::Benediction(id)));
+    assert_eq!(found, [from(701001), from(701020)]);
+    assert_eq!(buffs[0].stats, [(Stat::AtkRatio, Some(0.2))]);
+    assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
+}
+
+/// Both are number 2 on the character: the server counts its own apart.
+#[test]
+fn the_end_of_a_talent_leaves_a_benediction() {
+    let report = |server: Option<u64>, data: &[Vec<u8>]| {
+        let mut head = vec![int(p().effect.step, 11), int(p().effect.instance, 2)];
+        head.extend(server.map(|number| int(p().effect.server, number)));
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, ODETTE),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    let start = report(Some(38122), &[changes("Atk_Dungeon", &[])]);
+    combat.command(0, p().reaction.command, &start);
+    combat.command(10, p().reaction.command, &report(None, &ended));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+
+    let buff = &combat.fights[0].buffs[0];
+    assert_eq!(buff.origin(), Some(buffs::Origin::Benediction(701004)));
+    assert_eq!(buff.end, None);
+    combat.command(30, p().reaction.command, &report(Some(38122), &ended));
+    assert_eq!(combat.fights[0].buffs[0].end, Some(30));
+}
+
+/// On whoever is on the field, and nothing tells its amount.
+#[test]
+fn half_of_an_abyss_floor_raises_one_element() {
+    const PLACE: u64 = 9001;
+    let report = |target, instance, data: &[Vec<u8>]| {
+        let head = [
+            int(p().effect.caster, PLACE),
+            int(p().effect.instance, instance),
+            int(p().effect.number, 12),
+        ];
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, target),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let given = [changes("LevelBuff_TowerBuff_WindHurt_6_4", &[])];
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    combat.command(0, p().reaction.command, &report(ODETTE, 1, &given));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+    combat.command(50, p().reaction.command, &report(ODETTE, 1, &ended));
+    combat.command(50, p().reaction.command, &report(DANICA, 2, &given));
+
+    let found = |buff: &buffs::Buff| (buff.target, buff.at, buff.end);
+    let buffs = &combat.fights[0].buffs;
+    let times: Vec<_> = buffs.iter().map(found).collect();
+    assert_eq!(times, [(ODETTE, 0, Some(50)), (DANICA, 50, None)]);
+    for buff in buffs {
+        assert_eq!(buff.origin(), Some(buffs::Origin::LeyLine));
+        assert_eq!(
+            buff.stats,
+            [(Stat::ElementDamage(Element::Anemo), Some(0.75))]
+        );
+    }
+}
+
 /// Flat damage on a number of hits: some for the character on the field, some for the
 /// others. The packets give both numbers, never what is left.
 #[test]
@@ -2830,6 +2970,151 @@ fn counts_the_hits_a_bonus_is_for() {
     let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
     let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
+}
+
+/// Illuga's burst has one count and two amounts: for the attacks, Zibai's Lunar-Crystallize ones
+/// too, and for the damage of Lunar-Crystallize. Seen in a shared fight: the reaction's own damage
+/// takes nothing from the count.
+#[test]
+fn attacks_and_reactions_can_share_a_count() {
+    let mut combat = combat();
+    let mut burst = ability("Avatar_Illuga_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ExtraDamage_MasteryRatio", 1.0),
+        ("ExtraDamage_MoonRatio", 4.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio", 0.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio_Moon", 0.0),
+        ("FIGHT_PROP_ELEMENT_MASTERY", 700.0),
+        ("_ABILITY_Illuga_MaxDamageCount", 2.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let skill = ability("Avatar_Zibai_ElementalArt_Extra", 5).concat();
+    add_ability(&mut combat, ODETTE, skill);
+    let odette = group(p().appear.entity, &avatar(ODETTE, 10000150));
+    combat.command(0, p().appear.command, &odette);
+    let start = buff(ODETTE, 20, DANICA, 12, 19, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let geo = || int(p().hit.element, 8);
+    let attack = || vec![geo(), cast(ODETTE, 5).concat()];
+    let hits = [attack(), vec![geo()], attack(), attack()];
+    for (stamp, extra) in (1..).zip(hits) {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &extra);
+        combat.command(900 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let amounts = |hit: &aaru_core::combat::Hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        let stats = lines.into_iter().flat_map(|line| line.stats);
+        stats.map(|(_, value)| value.unwrap()).collect::<Vec<_>>()
+    };
+    let both = vec![700.0, 2800.0];
+    let expected = [both.clone(), vec![], both, vec![]];
+    assert_eq!(fight.hits.iter().map(amounts).collect::<Vec<_>>(), expected);
+    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(1000, 1200)]);
+}
+
+/// The game's stats do not have the EM that buffs add.
+#[test]
+fn flat_damage_follows_the_mastery_of_whoever_gives_it() {
+    const GUID: u64 = 3_600_000_000_001;
+    let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000127)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000126))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
+    let stat = props(p().stats.entry, &[(28, 800.0)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(0, p().stats.command, &stat);
+    let mut burst = ability("Avatar_Illuga_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ExtraDamage_MasteryRatio", 1.0),
+        ("ExtraDamage_MoonRatio", 4.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio", 0.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio_Moon", 0.0),
+        ("_ABILITY_Illuga_MaxDamageCount", 3.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let skill = ability("Avatar_Zibai_ElementalArt_Extra", 5).concat();
+    add_ability(&mut combat, ODETTE, skill);
+    let odette = group(p().appear.entity, &avatar(ODETTE, 10000126));
+    combat.command(0, p().appear.command, &odette);
+    let reports = p().reaction.command;
+    let mastery = |effect, instance, value| {
+        let data = changes(effect, &[("Actor_ElemMasteryDelta", value)]);
+        buff(DANICA, instance, ODETTE, 30, 1, &data)
+    };
+    combat.command(900, reports, &buff(ODETTE, 20, DANICA, 12, 19, &[]));
+    let attack = |combat: &mut Combat, at, stamp| {
+        let body = hit(
+            ODETTE,
+            SLIME,
+            100.0,
+            stamp,
+            &[int(p().hit.element, 8), cast(ODETTE, 5).concat()],
+        );
+        combat.command(at, p().combat.command, &body);
+    };
+    attack(&mut combat, 1000, 1);
+    combat.command(1100, reports, &mastery("Relic_6.0_Support", 21, 120.0));
+    attack(&mut combat, 1200, 2);
+    // Given again at once.
+    combat.command(1300, reports, &mastery("Relic_6.0_Support", 21, 120.0));
+    attack(&mut combat, 1400, 3);
+    combat.command(1500, reports, &buff_end(DANICA, 21));
+    attack(&mut combat, 1600, 4);
+
+    let fight = &combat.fights[0];
+    let amounts = fight.hits.iter().map(|hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        lines.into_iter().flat_map(|line| line.stats).next()?.1
+    });
+    // One count of three for all.
+    let expected = [Some(800.0), Some(920.0), Some(920.0), None];
+    assert_eq!(amounts.collect::<Vec<_>>(), expected);
+    let given = fight.buffs.iter().filter(|b| b.target == ODETTE);
+    let given: Vec<_> = given
+        .map(|b| (b.stats[0].1.unwrap(), b.at, b.end))
+        .collect();
+    let expected = [
+        (800.0, 900, Some(1100)),
+        (920.0, 1100, Some(1500)),
+        (800.0, 1500, None),
+    ];
+    assert_eq!(given, expected);
+}
+
+/// Which hits Lauma's hymn is for is not known, so they are not counted.
+#[test]
+fn a_count_for_reactions_only_shows_on_the_hits_that_can_be() {
+    let mut combat = combat();
+    let mut burst = ability("Avatar_Lauma_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ElementalBurst_DamageExtra", 5.0),
+        ("ElementalBurst_DamageExtra_MoonOvergrow", 4.0),
+        ("FIGHT_PROP_ELEMENT_MASTERY", 700.0),
+        ("_ABILITY_Lauma_ElementalBurst_BuffCount_1", 1.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let start = buff(ODETTE, 20, DANICA, 12, 19, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let [hydro, dendro] = [2, 3];
+    for (stamp, element) in (1..).zip([dendro, hydro, dendro]) {
+        let extra = [int(p().hit.element, element)];
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &extra);
+        combat.command(900 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let on = fight.hits.iter().map(|hit| fight.hit_buffs(hit)[0].len());
+    assert_eq!(on.collect::<Vec<_>>(), [1, 0, 1]);
 }
 
 /// For Song of Days Past, they give what is left after each hit, in the same message as the hit or
@@ -3441,6 +3726,36 @@ fn a_bonus_that_follows_a_stat_can_have_a_limit() {
     }
 }
 
+/// Yelan's dice are never announced: the game only counts the seconds on them.
+#[test]
+fn yelans_passive_grows_each_second() {
+    const DICE: u64 = 2_687_501_601;
+    const EFFECT: &str = "Avatar_Yelan_ElementalBurst_Dice";
+    let mut combat = combat();
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let start = |target| buff(target, 900, DICE, 1, 0, &changes(EFFECT, &[]));
+    combat.command(1100, p().reaction.command, &start(DANICA));
+    let amount = |combat: &Combat, target| match on(combat, target)[..] {
+        [(stat, Some(amount))] if stat.key() == "damage" => (amount * 1000.0).round(),
+        ref stats => panic!("{stats:?}"),
+    };
+    assert_eq!(amount(&combat, DANICA), 10.0);
+    for (level, expected) in [(1.0, 45.0), (2.0, 80.0), (14.0, 500.0)] {
+        let at = 1100 + level as i64 * 1000;
+        let body = hit(DANICA, SLIME, 100.0, at as u64, &[]);
+        combat.command(at, p().combat.command, &body);
+        let told = changed_param(DICE, 1, "Tick_Level", level);
+        combat.command(at, p().reaction.command, &told);
+        assert_eq!(amount(&combat, DANICA), expected);
+    }
+    // It goes on for the next one on the field.
+    combat.command(15_500, p().reaction.command, &buff_end(DANICA, 900));
+    combat.command(15_500, p().reaction.command, &start(ODETTE));
+    assert_eq!(amount(&combat, ODETTE), 500.0);
+    assert!(on(&combat, DANICA).is_empty());
+}
+
 /// Itto's combo is not known to be told each time it changes.
 #[test]
 fn a_bonus_that_may_not_count_has_no_amount() {
@@ -3557,23 +3872,28 @@ fn razors_wolf_is_known_by_its_animation() {
     assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
 }
 
+fn heal(from: u64, to: u64, amount: f32, gained: f32) -> Vec<u8> {
+    let h = &p().heal;
+    let mut data = vec![
+        int(h.source, from),
+        int(h.target, to),
+        float(h.amount, amount),
+    ];
+    if gained > 0.0 {
+        data.push(float(h.gained, gained));
+    }
+    healing(&data)
+}
+
+fn healing(data: &[Vec<u8>]) -> Vec<u8> {
+    let data = group(p().combat.data, data);
+    let kind = int(p().combat.kind, p().combat.heal);
+    group(p().combat.entry, &[data, kind])
+}
+
 #[test]
 fn tells_who_heals() {
     let mut combat = combat();
-    let heal = |from, to, amount, gained: f32| {
-        let h = &p().heal;
-        let mut data = vec![
-            int(h.source, from),
-            int(h.target, to),
-            float(h.amount, amount),
-        ];
-        if gained > 0.0 {
-            data.push(float(h.gained, gained));
-        }
-        let data = group(p().combat.data, &data);
-        let kind = int(p().combat.kind, p().combat.heal);
-        group(p().combat.entry, &[data, kind])
-    };
     let command = p().combat.command;
     combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
     combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
@@ -3621,6 +3941,69 @@ fn tells_who_heals() {
           "food": true },
     ]);
     assert_eq!(serde_json::Value::from(heals), expected);
+}
+
+#[test]
+fn tells_which_effect_heals() {
+    const WALTZ: &str = "Avatar_Furina_PermanentSkill_1";
+    const SINGER: &str = "Avatar_Furina_ElementalArt_Goddess_Heal";
+    const TEAMWIDE: &str = "Avatar_Anastasya_PermanentSkill_4";
+    const UNKNOWN: u64 = 1_207_959_999;
+    let mut combat = combat();
+    let named = [
+        (WALTZ, 12),
+        (SINGER, 13),
+        (TEAMWIDE, 14),
+        ("Avatar_Furina_ElementalArt", 15),
+    ];
+    for (name, number) in named {
+        add_ability(&mut combat, ODETTE, ability(name, number).concat());
+    }
+    let command = p().combat.command;
+    combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let acts = |combat: &mut Combat, at, of, on, number| {
+        let head = [int(p().effect.number, number), int(p().effect.caster, on)];
+        let entry = [group(p().effect.head, &head), int(p().reaction.target, of)];
+        let entry = group(p().reaction.entry, &entry);
+        combat.command(at, p().reaction.command, &entry);
+    };
+    let heals = |combat: &mut Combat, at, to| {
+        combat.command(at, command, &heal(ODETTE, to, 300.0, 200.0));
+    };
+    // Not one that heals, then on somebody else, then too long before.
+    acts(&mut combat, 1080, ODETTE, DANICA, 15);
+    heals(&mut combat, 1100, DANICA);
+    acts(&mut combat, 1180, ODETTE, DANICA, 12);
+    heals(&mut combat, 1200, ODETTE);
+    heals(&mut combat, 1210, DANICA);
+    heals(&mut combat, 1300, DANICA);
+    acts(&mut combat, 1480, UNKNOWN, ODETTE, 14);
+    heals(&mut combat, 1500, DANICA);
+    // Two that fit, then one of them says its tag.
+    acts(&mut combat, 1510, ODETTE, DANICA, 12);
+    heals(&mut combat, 1520, DANICA);
+    let h = &p().heal;
+    let mut tagged = vec![int(h.source, ODETTE), int(h.target, DANICA)];
+    tagged.extend([
+        float(h.amount, 300.0),
+        group(h.tag, &[b"Furina_GoddessStatue".to_vec()]),
+    ]);
+    combat.command(1530, command, &healing(&tagged));
+
+    let heals = events(&combat, "heal").map(|e| e.get("ability").cloned());
+    let heals: Vec<_> = heals
+        .map(|name| name.and_then(|name| Some(name.as_str()?.to_owned())))
+        .collect();
+    let expected = [
+        None,
+        None,
+        Some(WALTZ),
+        None,
+        Some(TEAMWIDE),
+        None,
+        Some(SINGER),
+    ];
+    assert_eq!(heals, expected.map(|name| name.map(str::to_owned)));
 }
 
 fn events(combat: &Combat, kind: &str) -> impl Iterator<Item = serde_json::Value> {

@@ -5,6 +5,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use aaru_core::combat::buffs::{Buff, Origin};
+use aaru_core::online::images::TALENTS;
 use gpui_kit::*;
 
 use crate::arrival::{Arriving, State};
@@ -65,6 +67,20 @@ pub fn picture(folder: &str, name: impl std::fmt::Display) -> Arriving {
             None => State::Coming,
         }
     })
+}
+
+/// Folder and name of the image of what a buff comes from: weapon, set or talent.
+pub fn of_buff(buff: &Buff) -> Option<(&'static str, String)> {
+    match buff.origin() {
+        Some(Origin::Weapon(id)) => Some(("weapons", id.to_string())),
+        // Some sets have no flower.
+        Some(Origin::Set(id)) => {
+            let mut slots = (0..5).map(|slot| format!("{id}_{slot}"));
+            let name = slots.find(|name| has_image(&format!("artifacts/{name}")));
+            name.map(|name| ("artifacts", name))
+        }
+        _ => buff.talent_image().map(|name| (TALENTS, name.to_owned())),
+    }
 }
 
 pub fn prepare(folder: &str, name: impl std::fmt::Display, cx: &mut App) {

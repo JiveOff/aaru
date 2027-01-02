@@ -139,6 +139,10 @@ fn is_plain(name: &str) -> bool {
     name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
+pub(crate) fn address(name: &str) -> Option<String> {
+    find(name).map(|(url, _)| url)
+}
+
 /// Address and width of an image, such as "avatars/10000087".
 pub(super) fn find(name: &str) -> Option<(String, u32)> {
     let (folder, file) = name.split_once('/')?;

@@ -28,7 +28,7 @@ etherparse = "0.16"
 flate2 = "1.1"
 getrandom = "0.4"
 hmac = "0.13"
-image = { version = "0.25", default-features = false, features = ["png", "webp"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
 # Checks who signed an update.
 pgp = { version = "0.23", default-features = false }
 # The game's messages, in the version that auto-artifactarium uses.

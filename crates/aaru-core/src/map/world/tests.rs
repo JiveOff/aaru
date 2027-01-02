@@ -574,7 +574,7 @@ fn tells_which_enemies_die() {
         let parts = [
             int(2, id),
             message(4, &[at(10., 20.)]),
-            message(11, &[int(1, 20_011_201)]),
+            message(11, &[int(1, 20_011_201), int(2, 133), int(3, 7)]),
         ];
         message(7, &parts)
     };
@@ -588,11 +588,14 @@ fn tells_which_enemies_die() {
     received(&mut world, 1, 23648, &monster(6));
     received(&mut world, 2, 6587, &hp(5, &float(2, 12.)));
     assert!(world.take_beaten().is_empty());
+    assert_eq!(world.take_risen().len(), 2);
     received(&mut world, 3, 6587, &hp(5, &[]));
     received(&mut world, 3, 6587, &hp(5, &float(2, 0.)));
     let enemy = Enemy {
         monster: 20_011_201,
         at: [10., 200., 20.],
+        group: 133,
+        config: 7,
     };
     assert_eq!(world.take_beaten(), [enemy]);
     // Too far: it is not dead.

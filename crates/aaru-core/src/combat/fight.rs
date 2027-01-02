@@ -60,6 +60,9 @@ pub struct Heal {
     pub amount: f32,
     /// What was really gained.
     pub gained: f32,
+    /// The effect that heals, when the game says it.
+    #[serde(default)]
+    pub ability: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -276,6 +279,14 @@ impl Fight {
         let opening = first_hit - OPENING_MS;
         let known = self.field.partition_point(|(since, _)| *since <= opening);
         self.field.drain(..known.saturating_sub(1));
+    }
+
+    /// The second team of an Abyss chamber is there before the first fight is over.
+    pub(super) fn leave_out_next_half(&mut self) {
+        let (own, team) = (&self.own, &self.team);
+        let stays = |id: &EntityId| own.get(id).is_none_or(|avatar| team.contains(avatar));
+        self.field.retain(|(_, id)| stays(id));
+        self.buffs.retain(|buff| stays(&buff.target));
     }
 
     /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action

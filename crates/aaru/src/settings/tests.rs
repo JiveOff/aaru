@@ -52,6 +52,7 @@ fn survives_a_round_trip() {
         wonderland_timer: false,
         characters_by: Sort::Friendship,
         hidden_rarities: HiddenRarities::none(),
+        export_folder: Some(r"D:\Genshin\fights".into()),
         rotation: Some("abc".into()),
         animations: false,
         tray: true,
