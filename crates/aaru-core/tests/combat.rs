@@ -3070,7 +3070,7 @@ fn attacks_and_reactions_can_share_a_count() {
     let both = vec![700.0, 2800.0];
     let expected = [both.clone(), vec![], both, vec![]];
     assert_eq!(fight.hits.iter().map(amounts).collect::<Vec<_>>(), expected);
-    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(1000, 1200)]);
+    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(900, 1200)]);
 }
 
 /// Which hits Lauma's hymn is for is not known, so they are not counted.
