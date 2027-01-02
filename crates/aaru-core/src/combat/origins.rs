@@ -1,7 +1,7 @@
 //! Where a hit comes from: attack, skill, burst… The game refers to its effects
 //! by a hash of their internal name, see `data/origins.toml`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use serde::{Deserialize, Serialize};
@@ -20,12 +20,16 @@ pub enum Origin {
 
 #[derive(Deserialize)]
 struct File {
+    guessed_abilities: Vec<String>,
+    guessed_gadgets: HashSet<u64>,
     abilities: HashMap<String, Origin>,
     #[serde(deserialize_with = "by_id")]
     gadgets: HashMap<u64, Origin>,
 }
 
 struct Origins {
+    guessed_abilities: HashSet<u64>,
+    guessed_gadgets: HashSet<u64>,
     abilities: HashMap<u64, (String, Origin)>,
     gadgets: HashMap<u64, Origin>,
 }
@@ -34,6 +38,8 @@ static ORIGINS: LazyLock<Origins> = LazyLock::new(|| {
     let file: File =
         toml::from_str(include_str!("../../../../data/origins.toml")).expect("data/origins.toml");
     Origins {
+        guessed_abilities: file.guessed_abilities.iter().map(|n| hash(n)).collect(),
+        guessed_gadgets: file.guessed_gadgets,
         abilities: file
             .abilities
             .into_iter()
@@ -51,6 +57,10 @@ pub fn hash(name: &str) -> u64 {
 }
 
 pub fn ability(hash: u64) -> Option<Origin> {
+    any_ability(hash).filter(|_| !ORIGINS.guessed_abilities.contains(&hash))
+}
+
+fn any_ability(hash: u64) -> Option<Origin> {
     ORIGINS.abilities.get(&hash).map(|(_, origin)| *origin)
 }
 
@@ -59,7 +69,18 @@ pub fn name(hash: u64) -> Option<&'static str> {
 }
 
 pub fn gadget(id: u64) -> Option<Origin> {
+    any_gadget(id).filter(|_| !ORIGINS.guessed_gadgets.contains(&id))
+}
+
+fn any_gadget(id: u64) -> Option<Origin> {
     ORIGINS.gadgets.get(&id).copied()
+}
+
+/// For a hit that nothing else explains: a passive touches its effect, but it could also be
+/// one of the talent that the passive adds to.
+pub fn guess(ability: Option<u64>, gadget: Option<u64>) -> Option<Origin> {
+    let of_ability = ability.and_then(any_ability);
+    of_ability.or_else(|| any_gadget(gadget?))
 }
 
 #[cfg(test)]
