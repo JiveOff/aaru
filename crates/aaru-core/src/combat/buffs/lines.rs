@@ -130,7 +130,8 @@ impl Fight {
         let Some(stacks) = buff.stacks() else {
             return true;
         };
-        self.takers(buff, stacks).is_some_and(|t| t.contains(&hit))
+        let takers = self.takers(buff, stacks);
+        takers.map_or(only_for_reactions(buff), |t| t.contains(&hit))
     }
 
     fn reaches(&self, buff: &Buff, hit: &Hit) -> bool {
@@ -211,12 +212,16 @@ impl Fight {
     /// The hits a limited bonus was for, in order. `None` if their number is not known.
     fn takers<'a>(&'a self, buff: &Buff, stacks: Stacks) -> Option<Vec<&'a Hit>> {
         // Nor which hits are the damage of a reaction, or meet an enemy in the right state.
-        let reaction = |(stat, _): &(Stat, _)| stat.parts().1.reactions().next().is_some();
-        if buff.stats.iter().any(reaction)
-            || buff.bonus.is_some_and(|b| b.only == Some(Only::Enemy))
-        {
+        if only_for_reactions(buff) || buff.bonus.is_some_and(|b| b.only == Some(Only::Enemy)) {
             return None;
         }
+        // Illuga's has an amount for attacks and one for Lunar-Crystallize, from the same count:
+        // only attacks take from it, Zibai's Lunar ones too, but not the reaction's own damage.
+        let attacks = |h: &Hit| {
+            let mut stats = buff.stats.iter().map(|(stat, _)| *stat);
+            !stats.clone().any(for_reactions)
+                || stats.any(|stat| !for_reactions(stat) && stat.concerns(h))
+        };
         // Shared by the team, or put back on the same character before the end.
         let given = self.buffs.iter().filter(|b| {
             (b.source, b.effect, b.step) == (buff.source, buff.effect, buff.step)
@@ -242,7 +247,7 @@ impl Fight {
         });
         let hits = hits.iter().chain(whole);
         let mut takers: Vec<&Hit> = hits
-            .filter(|h| given.iter().any(|b| self.reaches(b, h)))
+            .filter(|h| attacks(h) && given.iter().any(|b| self.reaches(b, h)))
             .collect();
         takers.sort_by_key(|h| h.at);
         if self.counts_down(buff, stacks).is_none() {
@@ -272,6 +277,14 @@ impl Fight {
             .filter(|_| Some(takers.len() as u32) == stacks.count);
         last.map(|h| h.at)
     }
+}
+
+fn for_reactions(stat: Stat) -> bool {
+    stat.parts().1.reactions().next().is_some()
+}
+
+fn only_for_reactions(buff: &Buff) -> bool {
+    !buff.stats.is_empty() && buff.stats.iter().all(|(stat, _)| for_reactions(*stat))
 }
 
 /// `spans` tells when each one counts.
