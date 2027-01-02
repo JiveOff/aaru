@@ -901,9 +901,12 @@ impl<'a> Scene<'a> {
             .max_by_key(|rule| rule.constellation)
     }
 
-    /// The flat damage that buffs give to what a reaction deals by itself.
-    pub fn flat(&self, reaction: &str, name: &str, t: i64) -> Option<f64> {
-        self.flat_from(|_| true, reaction, name, t)
+    /// The flat damage that buffs give to what a reaction deals by itself: in full, then without
+    /// the buffs that it may not have.
+    pub fn flat(&self, reaction: &str, name: &str, t: i64) -> Option<[f64; 2]> {
+        let sure = |buff: &Buff| buff.only.is_none();
+        let whole = self.flat_from(|_| true, reaction, name, t)?;
+        Some([whole, self.flat_from(sure, reaction, name, t)?])
     }
 
     /// The flat damage that each share of a reaction gets too.

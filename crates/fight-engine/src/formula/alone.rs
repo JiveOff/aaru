@@ -94,7 +94,7 @@ pub(super) fn amounts(
             Some(true) => continue,
             _ => 1.0,
         };
-        let flat = scene.flat(reaction, from, strike.t).ok_or(Reason::Amount)?;
+        let flats = scene.flat(reaction, from, strike.t).ok_or(Reason::Amount)?;
         // It can keep the Elemental Mastery of the hit that triggered it, before what that hit gives.
         let started = scene.triggered(from, reaction, strike.t);
         for at in [strike.t].into_iter().chain(started) {
@@ -102,9 +102,11 @@ pub(super) fn amounts(
             let more = scene.plain(&format!("{reaction}_reaction"), from, at);
             let bonus = 1.0 + 16.0 * mastery / (mastery + 2000.0) + more.ok_or(Reason::Amount)?;
             for marked in [0.0].into_iter().chain(scene.marked(reaction, at)) {
-                let amount = (share * level * bonus + flat + marked) * crit * left;
-                if !amounts.contains(&amount) {
-                    amounts.push(amount);
+                for flat in flats {
+                    let amount = (share * level * bonus + flat + marked) * crit * left;
+                    if !amounts.contains(&amount) {
+                        amounts.push(amount);
+                    }
                 }
             }
         }

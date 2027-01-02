@@ -991,6 +991,43 @@ fn a_mark_raises_the_next_swirl() {
 }
 
 #[test]
+fn an_action_can_give_what_the_file_does_not_tell() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([10.0]);
+    tables["characters"]["Skirk"]["element"] = json!("dendro");
+    tables["characters"]["Skirk"]["ascensions"][0]["eleMas"] = json!(100.0);
+    tables["characters"]["Skirk"]["talents"]["burst"] =
+        json!({ "levels": vec![[0.0, 0.0, 2.0, 1.0]; 10] });
+    let check = |t: i64, told: bool, damage: f64| {
+        let mut hit = normal(t, "dendro", 1, false, damage);
+        for key in ["ability", "ability_hash", "action", "step"] {
+            hit.as_object_mut().expect("a hit").remove(key);
+        }
+        let press = json!({ "t": 0, "type": "press", "by": "c1", "action": "burst" });
+        let mut events = vec![press];
+        if told {
+            let mut buff = buff(30_000, "c1", "flat_damage", 1.0);
+            buff["ability"] = json!("Avatar_Lauma_ElementalBurst");
+            buff["stats"][0]["reactions"] = json!(["bloom"]);
+            events.push(buff);
+        }
+        events.push(hit);
+        let mut file = fight(events);
+        file["enemies"][0]["resistances"]["dendro"] = json!(0.1);
+        let (file, tables) = played_by("Lauma", &file, &tables);
+        formula_with(&file, &tables).unchecked
+    };
+    // A Bloom: (2 x 10 x (1 + 16 x 100 / 2100) + 2 x 100) x 0.9
+    let plain = 2.0 * 10.0 * (1.0 + 1600.0 / 2100.0) * 0.9;
+    let raised = plain + 180.0;
+    assert_eq!(check(1000, false, raised), 0);
+    assert_eq!(check(1000, false, plain), 0);
+    assert_eq!(check(20_000, false, raised), 1);
+    // A file that has it at another time is right about this one.
+    assert_eq!(check(1000, true, raised), 1);
+}
+
+#[test]
 fn a_talent_can_replace_an_attack() {
     let (mut tables, hit) = with_skill("cryo");
     let plain = tables["abilities"]["2"]["attacks"][0].clone();

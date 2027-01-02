@@ -578,6 +578,11 @@ see below.
   has to be to the hit: a random amount does not fit more often. They are guesses, never sure.
 - `[[exposed]]`: a lower resistance that files do not tell, after the giver's presses (Linnea's
   Lumi). It depends on the Moonsign, counted from the characters of `moonsign`.
+- `[[cast]]`: an effect of a press for the whole team, tried with and without when the file never has
+  it: Lauma's Pale Hymn and first passive, missing in a file of 0.1.6. What her skill adds to the
+  hymn is not told, so up to 36 hits can have it. A recording had 30.
+- `moonsign` in `[[given]]`: what a weapon adds at the second level of the Moonsign (Blackmarrow
+  Lantern, seen in a real fight, and Prospector's Shovel, not seen).
 - `[[infused]]`: a resistance that an enemy has on top of what the file says (Primo Geovishap, Cryo).
 - `at_impact`: bonuses for an element that the game does not put among the stats, such as some
   blessings of the Abyss. They are read when the hit lands.

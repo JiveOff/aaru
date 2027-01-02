@@ -385,6 +385,21 @@ stats = [
 ]
 by_refinement = [0.28, 0.35, 0.42, 0.49, 0.56]
 
+# What the second level of the Moonsign adds to the bonus that they always have.
+[[given]]
+weapon = "BlackmarrowLantern"
+moonsign = 2
+ability = "Weapon_Catalyst_Ilmarinen"
+stats = [{ stat = "lunar_bloom_reaction" }]
+by_refinement = [0.12, 0.15, 0.18, 0.21, 0.24]
+
+[[given]]
+weapon = "ProspectorsShovel"
+moonsign = 2
+ability = "Weapon_Pole_Ilmarinen"
+stats = [{ stat = "lunar_charged_reaction" }]
+by_refinement = [0.12, 0.15, 0.18, 0.21, 0.24]
+
 # Less ATK and as much DEF instead with two enemies near. Never in a file.
 [[given]]
 weapon = "Deathmatch"
@@ -820,6 +835,33 @@ stat = "geo_resist"
 values = [-0.15, -0.3]
 presses = ["skill", "burst"]
 lasts = 25000
+
+# Her Pale Hymn, which some files up to 0.1.6 do not have. Her skill adds to it while it lasts, as
+# many as the Verdant Dew that it takes: the file does not tell how many, so this is the most.
+[[cast]]
+of = "Lauma"
+ascension = 0
+ability = "Avatar_Lauma_ElementalBurst"
+press = "burst"
+renewed = "skill"
+lasts = 16800
+hits = 36
+stats = [
+    { stat = "flat_damage", reactions = ["bloom", "burgeon", "hyperbloom"] },
+    { stat = "flat_damage", reactions = ["lunar_bloom"] },
+]
+
+[[cast]]
+of = "Lauma"
+ascension = 1
+moonsign = 2
+ability = "Avatar_Lauma_PermanentSkill_1"
+press = "skill"
+lasts = 20500
+stats = [
+    { stat = "crit_rate", reactions = ["lunar_bloom"], value = 0.1 },
+    { stat = "crit_damage", reactions = ["lunar_bloom"], value = 0.2 },
+]
 
 # The Primo Geovishap of Cryo. Those of the other elements have not been seen.
 [[infused]]

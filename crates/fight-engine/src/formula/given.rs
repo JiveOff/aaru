@@ -3,6 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
+use super::cast;
 use super::rules::{AROUND, Exposed, Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
@@ -30,6 +31,7 @@ pub(super) fn buffs(
         .collect();
     extend_last(&mut all);
     all.retain(|(_, buff)| !is_from_bond(file, buff));
+    let moon = cast::moonsign(file);
     let mut more = Vec::new();
     let elements = file.team.iter().map(|member| element_of(member, tables));
     let elements: HashSet<_> = elements.collect();
@@ -48,7 +50,7 @@ pub(super) fn buffs(
             }
         }
         more.extend(near(sheet, member));
-        for rule in RULES.given.iter().filter(|rule| applies(rule, sheet)) {
+        for rule in RULES.given.iter().filter(|rule| applies(rule, sheet, moon)) {
             let prevented = is_prevented(rule, member, file, tables);
             if prevented == Some(true) {
                 continue;
@@ -106,8 +108,10 @@ pub(super) fn buffs(
             more.extend(away(sheet, member, &all));
         }
     }
+    let cast = cast::buffs(file, sheets, &all);
     all.extend(more.into_iter().map(|buff| (ALWAYS, buff)));
     all.extend(exposed);
+    all.extend(cast);
     add_silent(&mut all, file, sheets);
     add_all_unsaid(&mut all, sheets);
     add_blessed(&mut all, file, sheets);
@@ -307,7 +311,7 @@ fn is_prevented(rule: &Given, member: &Member, file: &File, tables: &Tables) -> 
     (!others.contains(&None)).then_some(true)
 }
 
-fn applies(rule: &Given, sheet: &Sheet) -> bool {
+fn applies(rule: &Given, sheet: &Sheet, moon: usize) -> bool {
     let character = sheet.character;
     let held = rule.weapon.as_ref() == Some(&sheet.weapon.key);
     let better = RULES.given.iter().any(|other| {
@@ -317,6 +321,7 @@ fn applies(rule: &Given, sheet: &Sheet) -> bool {
     });
     (rule.of == character.key || held)
         && !better
+        && moon >= rule.moonsign
         && character.constellation >= rule.constellation
         && character.ascension >= rule.ascension
 }
@@ -464,8 +469,7 @@ fn exposed<'a>(
     sheets: &'a HashMap<&str, Sheet>,
     told: &[(i64, Buff)],
 ) -> impl Iterator<Item = (i64, Buff)> + 'a {
-    let team = || file.team.iter().filter_map(|m| m.key.as_ref());
-    let moon = team().filter(|key| RULES.moonsign.contains(key)).count();
+    let moon = cast::moonsign(file);
     let known = |rule: &Exposed| told.iter().any(|(_, buff)| rule.ability.is(&buff.ability));
     let rules: Vec<_> = RULES.exposed.iter().filter(|rule| !known(rule)).collect();
     rules.into_iter().flat_map(move |rule| {

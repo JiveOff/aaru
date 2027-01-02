@@ -60,6 +60,7 @@ pub(super) struct Rules {
     pub critical: Vec<Critical>,
     pub infused: Vec<Infused>,
     pub exposed: Vec<Exposed>,
+    pub cast: Vec<Cast>,
     pub phases: Vec<Phases>,
 }
 
@@ -264,6 +265,9 @@ pub(super) struct Given {
     /// Nothing tells if the hit has it, but it usually does.
     #[serde(default)]
     pub maybe: bool,
+    /// How many of those who raise the Moonsign it needs.
+    #[serde(default)]
+    pub moonsign: usize,
     /// Its amount is only known when the file has this effect, on anyone.
     pub seen_with: Option<Named>,
     /// Not when the three others all have one of these elements.
@@ -707,6 +711,26 @@ pub(super) struct Exposed {
     pub values: [f64; 2],
     pub presses: Vec<String>,
     pub lasts: i64,
+}
+
+/// An effect for the whole team, from the presses of its giver, used when the file never has it.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Cast {
+    pub of: String,
+    pub ascension: u32,
+    /// How many of those who raise the Moonsign it needs.
+    #[serde(default)]
+    pub moonsign: usize,
+    pub ability: Named,
+    pub press: String,
+    /// For so many hits at most.
+    pub hits: Option<usize>,
+    /// An action that starts it again while it lasts.
+    pub renewed: Option<String>,
+    /// From the press.
+    pub lasts: i64,
+    pub stats: Vec<Change>,
 }
 
 /// A resistance that a variant always has on top of those that the game tells.
