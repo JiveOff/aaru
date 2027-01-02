@@ -47,7 +47,8 @@ const FIGHT_GAP_MS: i64 = 10_000;
 const ENGAGED_GAP_MS: i64 = 60_000;
 /// Enemies may come back, or the next wave appear, this soon after the last one left.
 const RELEASE_MS: i64 = 5_000;
-/// The last hits, the HP left and the energy still come this soon after the end of a domain.
+/// The last hits, the HP left and the energy still come this soon after the end of a domain, or
+/// of the first half of an Abyss chamber.
 const DOMAIN_END_MS: i64 = 1_000;
 /// The game lists the enemies fighting every second: beyond this, it has stopped.
 const LISTED_MS: i64 = 3_000;
@@ -126,6 +127,8 @@ pub struct Combat {
     engaged: Engaged,
     /// When the game said that the domain is over.
     domain_end: Option<i64>,
+    /// When the second team of an Abyss chamber took over.
+    half_end: Option<i64>,
     seen: VecDeque<Seen>,
     locked: locked::Locked,
     client: client::Client,
@@ -238,6 +241,7 @@ impl Combat {
                 self.end = End::Final;
                 self.engaged = Engaged::Unknown;
                 self.domain_end = None;
+                self.half_end = None;
                 self.early_casts.clear();
                 self.played.drain(..self.played.len().saturating_sub(1));
                 self.early_motions.clear();
@@ -363,6 +367,16 @@ impl Combat {
             self.end = End::Final;
         }
         if self.end != End::Running {
+            return;
+        }
+        if let Some(half) = self.half_end {
+            if at - half > DOMAIN_END_MS {
+                self.half_end = None;
+                self.end = End::Final;
+                if let Some(fight) = self.fights.back_mut() {
+                    fight.leave_out_next_half();
+                }
+            }
             return;
         }
         let idle = at - last;
