@@ -364,7 +364,7 @@ impl Given {
 /// Part of a formula, in reverse Polish notation.
 #[derive(Deserialize)]
 #[serde(untagged)]
-pub(super) enum Token {
+pub(crate) enum Token {
     Number(f32),
     Name(String),
 }
@@ -578,7 +578,7 @@ fn tidy(mut stats: Stats) -> Stats {
 }
 
 /// `None` if a parameter is unknown.
-fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f32> {
+pub(crate) fn evaluate(formula: &[Token], value: impl Fn(&str) -> Option<f32>) -> Option<f32> {
     let mut stack = Vec::new();
     for token in formula {
         let result = match token {

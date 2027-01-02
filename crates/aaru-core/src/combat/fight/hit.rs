@@ -151,6 +151,32 @@ pub struct Triggered {
     pub reaction: Reaction,
 }
 
+/// An effect that changed what was left of a cooldown, used or not by the player.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct CooldownChange {
+    pub at: i64,
+    pub avatar: u64,
+    /// `Skill` or `Burst`.
+    pub kind: Move,
+    /// The game's skill ID, when the effect is for this one only.
+    pub skill: Option<u64>,
+    pub shift: Shift,
+    /// Hash of the effect.
+    pub ability: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Shift {
+    /// The skill was really used: its whole cooldown starts.
+    Start,
+    /// It is over, as with the Sacrificial series.
+    Reset,
+    /// Part of the whole cooldown: -0.5 takes half of it away.
+    Share(f32),
+    /// Negative when it is shorter. `None` if the amount is not known.
+    Seconds(Option<f32>),
+}
+
 /// An element put on an enemy, without a reaction.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Applied {

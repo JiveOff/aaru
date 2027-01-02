@@ -73,6 +73,7 @@ pub struct Settings {
     pub show_energy: bool,
     pub show_auras: bool,
     pub show_health: bool,
+    pub show_recharges: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
     #[serde(rename = "stage_timer")]
@@ -154,6 +155,7 @@ impl Default for Settings {
             show_energy: true,
             show_auras: true,
             show_health: false,
+            show_recharges: false,
             wonderland_timer: true,
             characters_by: Sort::default(),
             hidden_rarities: HiddenRarities::default(),
