@@ -34,7 +34,8 @@ pub(super) enum What {
 
 /// What the player turned on: it must show, unlike what they may have taken.
 fn is_faint(mark: &Mark) -> bool {
-    mark.state == Some(State::LikelyOpened)
+    mark.beaten
+        || mark.state == Some(State::LikelyOpened)
         || (mark.state.is_none() && !matches!(mark.what, What::Place(..) | What::Gate(..)))
 }
 
@@ -51,6 +52,8 @@ pub(super) struct Mark {
     pub size: f32,
     /// Under the ground, and whether its floor is the one shown.
     pub layers: Option<bool>,
+    /// Enemies that are not back.
+    pub beaten: bool,
 }
 
 impl Mark {
@@ -335,6 +338,7 @@ impl Scene {
         }
         let corner = middle + point(px(radius * 0.7), px(radius * 0.7));
         match mark.state {
+            _ if mark.beaten => paint_check(corner, theme::secondary(), window),
             Some(State::Opened) => paint_check(corner, theme::green(), window),
             Some(State::LikelyOpened) => {
                 let colors = [theme::background(), theme::green()];
@@ -344,7 +348,9 @@ impl Scene {
         }
         let alone = matches!(mark.what, What::Chest(_) | What::Task(_))
             || matches!(mark.what, What::Place(_, 1) | What::Puzzle(_, 1));
-        let is_free = alone && !matches!(mark.state, Some(State::Opened | State::LikelyOpened));
+        let is_free = alone
+            && !mark.beaten
+            && !matches!(mark.state, Some(State::Opened | State::LikelyOpened));
         let side = if is_free { 1. } else { -1. };
         paint_layers(mark.layers, middle, radius, side, window);
     }

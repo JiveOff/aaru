@@ -176,29 +176,34 @@ impl Harvest {
 }
 
 impl Harvest {
-    /// The same for the stops of a player's route: the item and how many of it at each. One
-    /// with several is only over once all of them are gathered.
+    /// The same for the stops of a player's route: the item and how many of it at each.
     pub fn growing_at(&self, map: &Map, stops: &[(Place, u64, usize)], now: i64) -> HashSet<u64> {
-        let items: BTreeSet<_> = stops.iter().map(|(_, item, _)| *item).collect();
-        let mut growing = HashSet::new();
-        for item in items {
-            let stops = stops.iter().filter(|stop| stop.1 == item);
-            // Each thing apart, with its place among them as its number.
-            let each = stops.flat_map(|(stop, _, count)| std::iter::repeat_n(*stop, *count));
-            let each: Vec<_> = each.collect();
-            let numbered = each.iter().zip(0..).map(|(stop, id)| Place { id, ..*stop });
-            let numbered: Vec<_> = numbered.collect();
-            let gone = self.growing(map, item, &numbered, now);
-            let left = each.iter().zip(0..).filter(|(_, id)| !gone.contains(id));
-            let left: HashSet<_> = left.map(|(stop, _)| stop.id).collect();
-            growing.extend(
-                each.iter()
-                    .map(|stop| stop.id)
-                    .filter(|id| !left.contains(id)),
-            );
-        }
-        growing
+        all_gone(stops, |item, stops| self.growing(map, item, stops, now))
     }
+}
+
+/// The stops where nothing is left. One with several is only over once all of them are gone.
+/// `gone`: which ones are, among places with one thing each, all of the same kind.
+pub(super) fn all_gone(
+    stops: &[(Place, u64, usize)],
+    gone: impl Fn(u64, &[Place]) -> HashSet<u64>,
+) -> HashSet<u64> {
+    let kinds: BTreeSet<_> = stops.iter().map(|(_, kind, _)| *kind).collect();
+    let mut over = HashSet::new();
+    for kind in kinds {
+        let stops = stops.iter().filter(|stop| stop.1 == kind);
+        // Each thing apart, with its place among them as its number.
+        let each = stops.flat_map(|(stop, _, count)| std::iter::repeat_n(*stop, *count));
+        let each: Vec<_> = each.collect();
+        let numbered = each.iter().zip(0..).map(|(stop, id)| Place { id, ..*stop });
+        let numbered: Vec<_> = numbered.collect();
+        let gone = gone(kind, &numbered);
+        let left = each.iter().zip(0..).filter(|(_, id)| !gone.contains(id));
+        let left: HashSet<_> = left.map(|(stop, _)| stop.id).collect();
+        let stops = each.iter().map(|stop| stop.id);
+        over.extend(stops.filter(|id| !left.contains(id)));
+    }
+    over
 }
 
 /// The points that each of these belongs to: one each, the closest pairs first.
