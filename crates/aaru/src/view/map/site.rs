@@ -47,9 +47,9 @@ pub(super) struct Site {
     gates: HashMap<u64, Vec<Gate>>,
     /// The special kinds of teleport points that the player has something of here.
     special: BTreeSet<u64>,
-    /// What players wrote about the points chosen so far, in this language. Empty until it
+    /// What players gave about the points chosen so far, in this language. Empty until it
     /// is there.
-    pub(super) notes: HashMap<u64, String>,
+    pub(super) notes: HashMap<u64, maps::Note>,
 }
 
 impl Site {
@@ -216,14 +216,20 @@ impl MapView {
         }
     }
 
-    pub(super) fn note(&self, model: &Model) -> Option<String> {
-        let note = self.site.notes.get(&self.point(model)?)?;
-        (!note.is_empty()).then(|| note.clone())
+    pub(super) fn note(&self, model: &Model) -> Option<&maps::Note> {
+        self.site.notes.get(&self.point(model)?)
     }
 
     /// The game says that its quests are finished, or the player ticked it.
     pub(super) fn is_done(&self, model: &Model, id: u64) -> bool {
         quests::is_done(id, &model.account.quests) || model.ticks.has(self.map, id)
+    }
+
+    /// Whether all of these are under the ground, then whether their floor is the one shown.
+    fn layers_of(&self, ids: &[u64]) -> Option<bool> {
+        let floors = ids.iter().map(|id| self.floors.of_point(*id));
+        let floors: Option<Vec<_>> = floors.collect();
+        Some(floors?.iter().all(|floor| self.floors.shows(*floor)))
     }
 
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
@@ -286,6 +292,7 @@ impl MapView {
                     which,
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
+                    layers: self.layers_of(&ids),
                 }
             })
         })
@@ -339,6 +346,7 @@ impl MapView {
                     which: Chosen::Puzzle(ids[0]),
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
+                    layers: self.layers_of(&ids),
                 }
             });
         marks.collect()
@@ -386,6 +394,7 @@ impl MapView {
                 which,
                 chosen: self.chosen == Some(which),
                 size: self.moves.size(&[Some(Layer::Points(label))], gate.at),
+                layers: self.layers_of(&[gate.id]),
             })
         });
         marks.collect::<Vec<_>>().into_iter()
@@ -453,7 +462,8 @@ impl Stats {
         let Some(id) = point.filter(|id| !self.map_view.site.notes.contains_key(id)) else {
             return;
         };
-        self.map_view.site.notes.insert(id, String::new());
+        let empty = maps::Note::default();
+        self.map_view.site.notes.insert(id, empty);
         cx.spawn(async move |this, cx| {
             let asked = cx
                 .background_executor()
@@ -572,7 +582,7 @@ impl Stats {
         scale: f32,
         label: u64,
         id: u64,
-        note: Option<Div>,
+        note: Note,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
         let filters = view.filters_wanted();
@@ -585,7 +595,7 @@ impl Stats {
             Some(gate) => gate.at,
             None => places.find(|place| place.id == id)?.at,
         };
-        let rows = note_rows(note.is_some());
+        let rows = note.rows;
         let finished = quests::is_done(id, &model.account.quests);
         let ticked = finished || model.ticks.has(view.map, id);
         if ticked && !filters.shows_found(label.id) {
@@ -604,7 +614,11 @@ impl Stats {
         let facts = self.facts(at, None).map(small_text);
         let quests = self.quest_lines(model, id);
         let rows = rows + quests.len();
-        let body = words.into_iter().chain(quests).chain(note).chain(facts);
+        let body = words
+            .into_iter()
+            .chain(quests)
+            .chain(note.body)
+            .chain(facts);
         let badge = if view.is_locked_gate(model, id) {
             text.map.is_locked
         } else if finished {

@@ -49,6 +49,8 @@ pub(super) struct Mark {
     pub chosen: bool,
     /// From 0 to 1, while it comes or leaves.
     pub size: f32,
+    /// Under the ground, and whether its floor is the one shown.
+    pub layers: Option<bool>,
 }
 
 impl Mark {
@@ -98,6 +100,8 @@ pub(super) struct Route {
 
 pub(super) struct Walk {
     pub start: Option<([f32; 2], GateKind)>,
+    /// The same as for a mark.
+    pub start_layers: Option<bool>,
     /// Closer, but the player has not unlocked it.
     pub locked: Option<([f32; 2], GateKind)>,
     /// With how many things are there, and their picture.
@@ -215,6 +219,7 @@ impl Scene {
                         window.paint_quad(disc(middle, radius + 5. * self.chosen, glow));
                     }
                     paint_gate(&self.gates, middle, (kind, locked), radius, window);
+                    paint_layers(mark.layers, middle, radius * 0.85, 1., window);
                 } else if let What::Pile(None, count) = mark.what {
                     paint_mixed(count, middle, mark.size, window, cx);
                 } else if badges
@@ -337,6 +342,11 @@ impl Scene {
             }
             _ => {}
         }
+        let alone = matches!(mark.what, What::Chest(_) | What::Task(_))
+            || matches!(mark.what, What::Place(_, 1) | What::Puzzle(_, 1));
+        let is_free = alone && !matches!(mark.state, Some(State::Opened | State::LikelyOpened));
+        let side = if is_free { 1. } else { -1. };
+        paint_layers(mark.layers, middle, radius, side, window);
     }
 }
 
@@ -510,8 +520,10 @@ impl Route {
             }
         }
         for (at, kind, steps) in starts {
+            let layers = self.walks[steps[0]].start_layers;
             let current = steps.iter().any(|step| self.current == Some(*step));
             paint_gate(gates, at, (kind, false), start_radius(current), window);
+            paint_layers(layers, at, start_radius(current) * 0.85, 1., window);
             let shown = steps.iter().take(3).enumerate();
             for (slot, step) in shown {
                 let at = at + point(px(15. + 19. * slot as f32), px(-13.));
@@ -756,6 +768,44 @@ fn paint_label(
     );
     let start = pill.origin + point(px(4.), px(0.));
     let _ = line.paint(start, px(14.), TextAlign::Left, None, window, cx);
+}
+
+/// As in the game: two sheets on a disc, blue when their floor is the one shown, at the right
+/// of what is under the ground. `side`: 1 for the bottom, -1 for the top.
+fn paint_layers(
+    layers: Option<bool>,
+    middle: Point<Pixels>,
+    radius: f32,
+    side: f32,
+    window: &mut Window,
+) {
+    let Some(shown) = layers else { return };
+    let size = (radius * 0.55).clamp(4.5, 8.5);
+    let away = radius * 0.72;
+    let at = middle + point(px(away), px(away * side));
+    let behind = if shown {
+        rgb(0x1e9be6).into()
+    } else {
+        rgb(0x2b2f38).into()
+    };
+    window.paint_quad(disc(at, size + 1., black().opacity(0.55)));
+    window.paint_quad(disc(at, size, behind));
+    let place = |x: f32, y: f32| at + point(px(x * size), px(y * size));
+    let mut sheet = PathBuilder::fill();
+    let corners = [
+        place(0., -0.58),
+        place(0.64, -0.2),
+        place(0., 0.18),
+        place(-0.64, -0.2),
+    ];
+    sheet.add_polygon(&corners, true);
+    let mut under = PathBuilder::stroke(px(size * 0.2));
+    under.move_to(place(-0.6, 0.18));
+    under.line_to(place(0., 0.52));
+    under.line_to(place(0.6, 0.18));
+    for path in [sheet.build(), under.build()].into_iter().flatten() {
+        window.paint_path(path, white());
+    }
 }
 
 fn paint_check(middle: Point<Pixels>, color: Hsla, window: &mut Window) {

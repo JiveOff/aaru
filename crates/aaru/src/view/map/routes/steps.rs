@@ -306,6 +306,8 @@ impl Stats {
             model.keep_route();
             model.touch();
         }
+        let floor = self.map_view.floor_of_step(&model, step);
+        self.map_view.floors.open(floor);
         self.map_view.routes.step = Some(step);
         cx.notify();
     }
