@@ -128,6 +128,10 @@ pub struct MapText {
     pub picture: &'static str,
     pub picture_detail: &'static str,
     pub no_picture: &'static str,
+    /// An enemy that is not back.
+    pub beaten: &'static str,
+    /// Then the time.
+    pub back_at: &'static str,
     pub beta: &'static str,
     pub report: &'static str,
     /// In the order of `Kind::ALL`.
@@ -249,6 +253,8 @@ pub static ENGLISH: MapText = MapText {
     picture: "Show the picture",
     picture_detail: "From the official map. It can give the solution away.",
     no_picture: "The official map did not send this picture. Try again later.",
+    beaten: "Beaten",
+    back_at: "Should be back around",
     beta: "Beta",
     report: "Report a problem",
     chests: [
@@ -384,6 +390,8 @@ pub static FRENCH: MapText = MapText {
     picture: "Voir l'image",
     picture_detail: "De la carte officielle. Elle peut donner la solution.",
     no_picture: "La carte officielle n'a pas envoyé cette image. Réessaie plus tard.",
+    beaten: "Vaincu",
+    back_at: "Devrait revenir vers",
     beta: "Bêta",
     report: "Signaler un problème",
     chests: [

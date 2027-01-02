@@ -1,6 +1,7 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
 use aaru_core::account::quests::{self, LABEL};
+use aaru_core::map::camps;
 use aaru_core::map::routes::{Gate, Kind as GateKind};
 use aaru_core::map::world::Progress;
 use aaru_core::map::{Group, Label, Official, PUZZLES, Place, Puzzle};
@@ -232,6 +233,18 @@ impl MapView {
         Some(floors?.iter().all(|floor| self.floors.shows(*floor)))
     }
 
+    /// The points of this kind whose enemies are not back, with when they should be.
+    fn beaten(&self, model: &Model, group: u64, label: u64) -> HashMap<u64, i64> {
+        if !camps::is_followed(label) {
+            return HashMap::new();
+        }
+        let clock = model.clock(Local::now().timestamp_millis());
+        let points = model
+            .camps
+            .points(self.map, label, self.found(group, label), clock);
+        points.into_iter().collect()
+    }
+
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
     /// other make a pile.
     pub(super) fn places(
@@ -262,22 +275,27 @@ impl MapView {
             let is_quest = label.id == LABEL;
             let closed = (is_quest && !filters.closed_quests).then(Vec::new);
             let places = closed.unwrap_or(places);
+            let beaten = self.beaten(model, group, label.id);
+            let (beaten, places): (Vec<&Place>, Vec<&Place>) =
+                places.into_iter().partition(|p| beaten.contains_key(&p.id));
             let all = [
-                (places, None),
-                (open, Some(State::Ready)),
-                (ticked, Some(State::Opened)),
+                (places, None, false),
+                (beaten, None, true),
+                (open, Some(State::Ready), false),
+                (ticked, Some(State::Opened), false),
             ];
             let all = all.into_iter();
-            let all = all.flat_map(move |(places, state)| {
+            let all = all.flat_map(move |(places, state, beaten)| {
                 let (chosen, places): (Vec<&Place>, Vec<&Place>) =
                     places.into_iter().partition(|p| is_chosen(p.id));
                 let piles = piles(&places, zoom).into_iter();
                 let chosen = chosen.into_iter().map(|p| (p.at, vec![p.id]));
                 let all: Vec<_> = piles.chain(chosen).collect();
-                all.into_iter().map(move |(at, ids)| (at, ids, state))
+                all.into_iter()
+                    .map(move |(at, ids)| (at, ids, state, beaten))
             });
             let all = all.filter(move |(at, ..)| seen(*at));
-            all.map(move |(at, ids, state)| {
+            all.map(move |(at, ids, state, beaten)| {
                 let which = Chosen::Place(label.id, ids[0]);
                 let of_state = match state {
                     Some(State::Opened) => Some(Layer::Opened),
@@ -293,6 +311,7 @@ impl MapView {
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
                     layers: self.layers_of(&ids),
+                    beaten,
                 }
             })
         })
@@ -347,6 +366,7 @@ impl MapView {
                     chosen: is_chosen(ids[0]),
                     size: self.moves.size(&layers, at),
                     layers: self.layers_of(&ids),
+                    beaten: false,
                 }
             });
         marks.collect()
@@ -395,6 +415,7 @@ impl MapView {
                 chosen: self.chosen == Some(which),
                 size: self.moves.size(&[Some(Layer::Points(label))], gate.at),
                 layers: self.layers_of(&[gate.id]),
+                beaten: false,
             })
         });
         marks.collect::<Vec<_>>().into_iter()
@@ -606,10 +627,11 @@ impl Stats {
             return None;
         }
         let text = self.text();
+        let back = view.beaten(model, group, label.id).get(&id).copied();
         let words = match () {
             () if finished => Some(secondary(text.quests.point_done)),
             () if ticked => self.ticked_words(model),
-            () => None,
+            () => back.map(|at| secondary(format!("{} {}.", text.map.back_at, clock(at, "%H:%M")))),
         };
         let facts = self.facts(at, None).map(small_text);
         let quests = self.quest_lines(model, id);
@@ -625,6 +647,8 @@ impl Stats {
             text.quests.is_done
         } else if ticked {
             text.map.import.ticked
+        } else if back.is_some() {
+            text.map.beaten
         } else if open {
             text.quests.is_open
         } else {
@@ -854,8 +878,8 @@ impl Stats {
     }
 }
 
-fn secondary(words: &'static str) -> Div {
-    div().text_color(theme::secondary()).child(words)
+fn secondary(words: impl Into<SharedString>) -> Div {
+    div().text_color(theme::secondary()).child(words.into())
 }
 
 fn tile_block(lines: Vec<AnyElement>) -> AnyElement {

@@ -334,6 +334,21 @@
 - What the game has shown keeps its state from before in `marked`, to take it back. The game has
   the last word: sent again, a chest is to take again.
 
+## Enemies beaten
+
+- `crates/aaru-core/src/map/camps.rs` keeps them in `camps.json` of the account, by camp (the group of the game), until
+  they should be back. Their points on the official map are gray with a check meanwhile, and the players' routes leave
+  them out. Only once nobody of the camp is left in sight.
+- When they are back goes by camp, not by enemy. Compared with public scripts of the game 5.0 (`refresh_id` of
+  each group): of 219 camps with an elite (a Mitachurl, a Ruin machine...), 199 come back at 4:00 on
+  the server and none after 12 hours; of 905 small ones, 803 come back after 12 hours. The camps of a kind
+  newer than that take the first of both. An enemy that the game sends again is back at once. **Not measured in
+  game**: when the 12 hours start is a guess, the first one beaten.
+- A beaten enemy goes with the nearest point of its kind, 30 m at most, one each (`pair`). In the same scripts,
+  three enemies in four have one within 20 m. The others mark nothing.
+- The kinds of the site and the numbers of the game are linked by `KINDS`. A new kind must be added there.
+  The bosses are left out: they come back within minutes.
+
 ## Not done
 
 Chests opened and oculi taken before Aaru, unless ticked on the official map or probably opened; which chest a puzzle gives.

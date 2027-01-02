@@ -111,13 +111,17 @@ impl Stats {
                 let Some((_, route)) = self.map_view.routes.players.route(id) else {
                     return HashSet::new();
                 };
-                let stops = stops.filter_map(|stop| match route.targets.get(&stop.id)?.need {
-                    Need::Gather(item, count) => Some((*stop, item, count)),
-                    _ => None,
-                });
-                model
-                    .harvest
-                    .growing_at(map, &stops.collect::<Vec<_>>(), now)
+                let (mut items, mut enemies) = (Vec::new(), Vec::new());
+                for stop in stops {
+                    match route.targets.get(&stop.id).map(|target| target.need) {
+                        Some(Need::Gather(item, count)) => items.push((*stop, item, count)),
+                        Some(Need::Beat(enemy, count)) => enemies.push((*stop, enemy, count)),
+                        _ => {}
+                    }
+                }
+                let mut gone = model.harvest.growing_at(map, &items, now);
+                gone.extend(model.camps.stops(map, &enemies, model.clock(now)));
+                gone
             }
             None => HashSet::new(),
         }
