@@ -8,6 +8,7 @@ use aaru_core::account::gear;
 use aaru_core::combat::buffs::{Origin, Stat, Stats};
 use aaru_core::combat::{Active, Element, Source};
 use aaru_core::online::images::TALENTS;
+use gpui_kit::assets::IconName;
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{FontWeight, Hsla, Styled as _, hsla, rgb, rgba};
 
@@ -34,6 +35,7 @@ const PADDING: [f32; 2] = [14., 11.];
 const RING: f32 = 0.075;
 const IMAGE: f32 = 0.7;
 const GIVER: f32 = 0.46;
+const EMBLEM: f32 = 0.55;
 /// How far the giver's face goes out.
 const OUT: [f32; 2] = [0.14, 0.08];
 /// Steps of a whole ring: it is only drawn again when it shows.
@@ -60,6 +62,8 @@ pub enum Ring {
 struct Tile {
     image: Option<Image>,
     giver: Option<Image>,
+    /// Given by the place: neither an image nor a giver.
+    of_place: bool,
     color: Hsla,
     lowers: bool,
     /// In `STEPS`. `None`: nobody knows when it ends.
@@ -147,6 +151,7 @@ impl Buffs {
         let tiles = tiles.map(|((avatar, color), image, left, stat, value)| Tile {
             image: Some(image),
             giver: Some(face(avatar)),
+            of_place: false,
             color,
             lowers: false,
             left,
@@ -181,6 +186,7 @@ impl Buffs {
             Tile {
                 image: Some((buff.image.0.as_str(), buff.image.1.clone())),
                 giver: Some(face(avatar)),
+                of_place: false,
                 color: theme::element(element),
                 lowers: false,
                 left,
@@ -261,6 +267,10 @@ impl Tile {
         Self {
             image,
             giver,
+            of_place: matches!(
+                buff.origin(),
+                Some(Origin::LeyLine | Origin::Benediction(_))
+            ),
             color: tint,
             lowers: active.lowers,
             left: active.left.map(|left| (left.share * STEPS).ceil() as u8),
@@ -407,6 +417,14 @@ fn tile(tile: &Tile, colors: Ring, side: f32, ui: Ui) -> Node {
         // A debuff whose end is not known.
         .when(tile.left.is_none() && tile.lowers, |this| {
             this.child(place(0., 0.).child(ring(1., side, theme::red(), ui)))
+        })
+        .when(tile.of_place && image.is_none(), |this| {
+            let edge = side * (1. - EMBLEM) / 2.;
+            this.child(place(edge, edge).child(Child::Icon {
+                icon: IconName::Atom,
+                color: theme::yellow(),
+                size: ui.px(side * EMBLEM),
+            }))
         })
         .children(image.map(|image| place(edge, edge).child(whole(image, side * IMAGE))))
         .children(giver.map(|(folder, name)| {

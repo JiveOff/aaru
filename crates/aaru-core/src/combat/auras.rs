@@ -142,7 +142,7 @@ impl Combat {
         data: Option<Message>,
     ) {
         let p = &protocol::current().effect;
-        let number = entry.message(p.head).and_then(|h| h.int(p.instance));
+        let number = super::effects::instance(entry);
         let Some((aura, level)) = number.and_then(|n| self.auras.get_mut(&(target, n))) else {
             return;
         };
