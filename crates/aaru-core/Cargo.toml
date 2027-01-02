@@ -22,9 +22,12 @@ auto-artifactarium = { path = "../../vendor/auto-artifactarium" }
 base64 = "0.22"
 chrono = { version = "0.4", features = ["serde"] }
 discord-rich-presence = "1.2"
+# Proves to a tool that this is the same Aaru as before.
+ed25519-dalek = { version = "3", default-features = false, features = ["zeroize"] }
 etherparse = "0.16"
 flate2 = "1.1"
 getrandom = "0.4"
+hmac = "0.13"
 image = { version = "0.25", default-features = false, features = ["png", "webp"] }
 # Checks who signed an update.
 pgp = { version = "0.23", default-features = false }
@@ -34,6 +37,7 @@ prost-reflect = { version = "0.16", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 # Numbers go through JSON to protobuf without losing a digit.
 serde_json = { version = "1", features = ["float_roundtrip"] }
+sha2 = "0.11"
 # Opens the archive of an update on Linux.
 tar = { version = "0.4", default-features = false }
 toml = "0.9"
@@ -48,7 +52,7 @@ csv = "1"
 pktmon = "0.6.2"
 # Encryption and certificates come from Windows.
 ureq = { version = "3.6", default-features = false, features = ["gzip", "native-tls-no-default"] }
-windows-sys = { version = "0.61", features = ["Wdk_System_SystemServices", "Win32_Foundation", "Win32_Globalization", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_SystemInformation"] }
+windows-sys = { version = "0.61", features = ["Wdk_System_SystemServices", "Win32_Foundation", "Win32_Globalization", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Pipes", "Win32_System_SystemInformation", "Win32_System_Threading"] }
 
 [target.'cfg(not(windows))'.dependencies]
 # Encryption goes inside the executable, and certificates come from the system.

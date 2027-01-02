@@ -52,6 +52,9 @@ impl Combat {
             *from += missed;
             *until += missed;
         }
+        for level in self.auras.values_mut().filter_map(|(_, l)| l.as_mut()) {
+            level.at += missed(level.at);
+        }
         for started in self.started.values_mut() {
             started.at += missed(started.at);
         }
@@ -82,15 +85,19 @@ impl Fight {
         hits.into_iter().flatten().for_each(|h| sooner(&mut h.at));
         fight.casts.iter_mut().for_each(|c| sooner(&mut c.at));
         fight.distances.iter_mut().for_each(|d| sooner(&mut d.at));
+        fight.positions.iter_mut().for_each(|p| sooner(&mut p.at));
         fight.motions.iter_mut().for_each(|m| sooner(&mut m.at));
         fight.reactions.iter_mut().for_each(|r| sooner(&mut r.at));
         fight
             .applications
             .iter_mut()
             .for_each(|a| sooner(&mut a.at));
+        fight.auras.iter_mut().for_each(|a| sooner(&mut a.at));
         fight.field.iter_mut().for_each(|(at, _)| sooner(at));
         let vitals = fight.vitals.iter_mut().chain(&mut fight.bonds);
         vitals.for_each(|v| sooner(&mut v.at));
+        let told = fight.fps.iter_mut().chain(&mut fight.pings);
+        told.for_each(|(at, _)| sooner(at));
         fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);

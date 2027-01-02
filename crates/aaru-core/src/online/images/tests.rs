@@ -192,3 +192,110 @@ fn a_failure_is_tried_again_and_something_unreadable_given_up() {
     assert_eq!(count.into_inner(), TRIES);
     assert!(!store.has(SLIME) && !folder.exists());
 }
+
+/// A store where the slime was downloaded, and its file.
+fn with_slime(name: &str) -> (Store, PathBuf) {
+    let folder = folder(name);
+    let store = Store::open(&folder);
+    assert!(store.fetch(SLIME, |_| Answer::Image(png(200))));
+    (Store::open(&folder), folder.join(SLIME))
+}
+
+#[test]
+fn a_damaged_image_is_downloaded_again() {
+    let (store, file) = with_slime("damaged");
+    let good = fs::read(&file).unwrap();
+    for bad in [
+        &good[..good.len() / 2],
+        &vec![0; good.len()],
+        &good[..5],
+        &[0; 7],
+    ] {
+        fs::write(&file, bad).unwrap();
+        let store = Store::open(&store.folder);
+        assert!(store.has(SLIME) && store.damages(SLIME) == 0);
+        assert!(store.load(SLIME).is_none());
+        // Another Aaru may count on this file: only a whole one takes its place.
+        assert_eq!(fs::read(&file).unwrap(), bad);
+        // Counted and asked for once, whatever the number of readers.
+        store.forget_damaged(SLIME);
+        assert!(store.load(SLIME).is_none() && store.damages(SLIME) == 1);
+        assert!(!store.has(SLIME) && !store.has(SLIME));
+        assert_eq!(store.wanted().queue, [SLIME]);
+        store.wanted().served = true;
+        assert!(store.is_coming(SLIME));
+        let name = store.next().unwrap();
+        assert!(store.fetch(&name, |_| Answer::Image(png(200))));
+        assert!(store.has(SLIME) && !store.is_coming(SLIME));
+        assert_eq!(store.load(SLIME).unwrap(), good);
+    }
+    // Without waiting for the others, in a single call.
+    fs::write(&file, &good[..good.len() / 2]).unwrap();
+    let read = store.get(SLIME, |_| Answer::Image(png(200)));
+    assert_eq!(read.unwrap(), good);
+    fs::remove_dir_all(&store.folder).unwrap();
+}
+
+#[test]
+fn an_image_that_can_be_read_is_kept_whatever_its_length() {
+    let (store, file) = with_slime("whole");
+    let good = fs::read(&file).unwrap();
+    let longer = [&good[..], &[0]].concat();
+    // A header that leaves out the last byte, as some programs do when it only fills.
+    let mut shorter = good.clone();
+    let size = u32::try_from(good.len() - 9).unwrap();
+    shorter[4..8].copy_from_slice(&size.to_le_bytes());
+    for kept in [good, longer, shorter] {
+        fs::write(&file, &kept).unwrap();
+        assert_eq!(store.load(SLIME).unwrap(), kept);
+        assert!(store.has(SLIME) && file.exists());
+    }
+    fs::remove_dir_all(&store.folder).unwrap();
+}
+
+/// A power cut can leave one. Older versions also did, for what the site does not have.
+#[test]
+fn an_empty_file_is_not_an_image_that_the_site_does_not_have() {
+    let (store, file) = with_slime("empty");
+    let (good, folder) = (fs::read(&file).unwrap(), store.folder.clone());
+    // While Aaru runs, then before it starts.
+    fs::write(&file, []).unwrap();
+    assert!(store.load(SLIME).is_none() && store.damages(SLIME) == 1);
+    for store in [store, Store::open(&folder)] {
+        assert!(!store.has(SLIME));
+        assert_eq!(store.next().unwrap(), SLIME);
+    }
+    let store = Store::open(&folder);
+    store.fetch(SLIME, |_| Answer::Missing);
+    let again = Store::open(&store.folder);
+    assert!(!again.has(SLIME) && again.load(SLIME).is_none());
+    assert!(again.wanted().queue.is_empty());
+    // Asked again after a while, in case the site has it since.
+    let long_ago = SystemTime::now() - ASK_AGAIN;
+    let marker = fs::File::options().write(true).open(&file).unwrap();
+    marker.set_modified(long_ago).unwrap();
+    let later = Store::open(&store.folder);
+    assert!(!later.has(SLIME));
+    assert!(later.fetch(&later.next().unwrap(), |_| Answer::Image(png(200))));
+    assert_eq!(later.load(SLIME).unwrap(), good);
+    fs::remove_dir_all(&store.folder).unwrap();
+}
+
+#[test]
+fn an_image_damaged_each_time_is_given_up() {
+    let (store, file) = with_slime("worn");
+    let mut count = 0;
+    for _ in 0..TRIES {
+        assert!(store.has(SLIME));
+        fs::write(&file, [0; 99]).unwrap();
+        assert!(store.load(SLIME).is_none());
+        store.has(SLIME);
+        if let Some(name) = store.next() {
+            count += 1;
+            store.fetch(&name, |_| Answer::Image(png(200)));
+        }
+    }
+    assert_eq!(count, TRIES - 1);
+    assert!(!store.has(SLIME) && store.wanted().queue.is_empty());
+    fs::remove_dir_all(&store.folder).unwrap();
+}

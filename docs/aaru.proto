@@ -355,6 +355,7 @@ message StatChange {
   optional double value = 2;
   repeated string attacks = 3;
   repeated string elements = 4;
+  repeated string reactions = 5;
 }
 
 // `type` says which of the other fields are used.
@@ -375,6 +376,8 @@ message Event {
   optional uint32 gadget = 12;
   // Also for a buff.
   optional bool on_cryo = 32;
+  // Three numbers, as for at.
+  repeated double impact = 35;
 
   // reaction, with from and to; also what raised the damage of a hit
   optional string reaction = 18;
@@ -389,13 +392,18 @@ message Event {
   optional uint32 stacks = 33;
   optional string only = 34;
 
-  // hp, energy, special_energy and bond
+  // hp, energy, special_energy and bond; fps and ping only have value
   optional string of = 25;
   optional double value = 26;
   optional double max = 27;
   // With element, for what was picked up.
   optional double change = 29;
   optional string cause = 30;
+
+  // aura, with of
+  optional string aura = 37;
+  optional double left = 38;
+  optional double rate = 39;
 
   // press, move, distance and motion
   optional string by = 13;
@@ -413,6 +421,9 @@ message Event {
 
   // motion
   optional string state = 31;
+
+  // position, with of: the two axes of the ground around the height
+  repeated double at = 36;
 
   // application uses from, to and element; swap uses to
 }

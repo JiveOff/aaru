@@ -468,6 +468,7 @@ fn hit(at: i64, source: Source, origin: Origin) -> Hit {
         on_cryo: false,
         event: None,
         step: None,
+        impact: None,
     }
 }
 

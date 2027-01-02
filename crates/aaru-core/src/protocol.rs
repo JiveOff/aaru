@@ -87,6 +87,8 @@ pub enum Command {
     TalkEnd,
     LoadingEnd,
     Menu,
+    Heartbeat,
+    Pings,
     FirstEffects,
     Abilities,
     Reaction,
@@ -137,6 +139,8 @@ pub struct Protocol {
     pub motion: Motion,
     pub talk: Talk,
     pub menu: Menu,
+    pub heartbeat: Heartbeat,
+    pub pings: Pings,
     pub hit: Hit,
     pub heal: Heal,
     pub appear: Appear,
@@ -216,7 +220,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 49] {
+    fn commands(&self) -> [(u16, Command); 51] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -237,6 +241,8 @@ impl Protocol {
             (self.talk.end, Command::TalkEnd),
             (self.loading.end, Command::LoadingEnd),
             (self.menu.command, Command::Menu),
+            (self.heartbeat.command, Command::Heartbeat),
+            (self.pings.command, Command::Pings),
             (self.first_effects.command, Command::FirstEffects),
             (self.abilities.command, Command::Abilities),
             (self.reaction.command, Command::Reaction),
@@ -432,6 +438,21 @@ pub struct Menu {
 
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
+pub struct Heartbeat {
+    pub command: u16,
+    pub fps: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Pings {
+    pub command: u16,
+    pub player: u32,
+    pub ping: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Hit {
     pub result: u32,
     pub element: u32,
@@ -449,6 +470,8 @@ pub struct Hit {
     pub ability_caster: u32,
     pub ability_number: u32,
     pub ability_place: u32,
+    pub collision: u32,
+    pub point: u32,
     pub amplified: u32,
     pub added: u32,
 }
@@ -489,6 +512,7 @@ pub struct Entity {
     pub abilities: u32,
     pub abilities_state: u32,
     pub ability: u32,
+    pub shared_param: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -823,6 +847,7 @@ pub struct Wish {
     pub entry: u32,
     pub item: u32,
     pub id: u32,
+    pub radiance: u32,
 }
 
 #[derive(Debug, Deserialize)]

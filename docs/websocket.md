@@ -1,8 +1,9 @@
 # WebSocket for other tools
 
 Aaru can tell other programs on the same computer what happens in the game: an
-overlay in OBS, a web page, a script. Turn it on under Settings, Tools, then copy
-the address shown there. That page also shows the events going through, live, and an
+overlay in OBS, a web page, a script. It is on by default since 0.1.7, and only
+answers those who have a key: [ask the player for one](http.md#asking-for-access), or copy the
+address under Settings, Tools. That page turns it off, shows the events going through, live, and an
 example to copy in JavaScript or in Python.
 
 To ask for something once, such as a past fight, the same port also answers over HTTP: see
@@ -51,6 +52,8 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - Only programs on this computer can connect. Any web page open in a browser may
   try to, which is why the key is required: without it, the answer is HTTP 401.
   Aaru never shows the key in its window, only copies it. One key opens everything.
+- A tool can also [ask for a key of its own](http.md#asking-for-access): the player accepts it
+  in Aaru, and can take it back without changing the others.
 - The user can do without the key, at the bottom of the same page. Programs then
   connect without it, and so do the pages of a local server (`http://localhost`).
   Other pages still need it, even one opened as a file: a browser does not tell it
@@ -63,15 +66,17 @@ open it with `#` and the address at the end, and it shows the current DPS.
 - On connecting, a tool gets `hello`, then the last `state`, `fight` and `fight_end`,
   in any order. After that, it gets a message when something changes, looked for about
   five times a second. The other events only tell what happens from then on.
-- The connection closes when Aaru does, when the key or a setting changes, or when a
+- The connection closes when Aaru does, when the key or a setting changes, when the player takes
+  the access back, or when a
   tool falls too far behind. Connect again after a second or two.
 
 Characters are `{ "id", "key", "name" }`: the game's ID, the name in the
 [GOOD](https://frzyc.github.io/genshin-optimizer/) format, which never changes, and
 the name in Aaru's language.
 
-Chrome asks the user's permission before a public website reaches a program on the
-computer (WebSockets included, planned from version 147).
+Chrome, Edge and Firefox ask the user's permission before a public website reaches a program on
+the computer. Connect after a click, and tell the user what the question is about. Safari does
+not let such a site connect at all.
 
 ## Protobuf
 
@@ -196,12 +201,12 @@ starts at the same moment.
 | `origin` | `attack`, `skill`, `burst`, `passive`, `constellation`, `weapon`, `set`, `resonance`, `reaction`, `moonsign`, or `null` |
 | `origin_id` | The number of the constellation, or the game's ID of the weapon or set |
 | `effect` | Hash of the effect's internal name, as in [genshin-fight](fight-format.md) |
-| `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def`, `em` and `flat_damage` are in points. With `attacks` or `elements`, only for these hits |
+| `stats` | What it changes: `stat`, such as `atk%`, `crit_rate`, `pyro_damage` or `cryo_resist`, and `value`: 0.2 is 20%, `null` if unknown. `atk`, `hp`, `def`, `em` and `flat_damage` are in points. With `attacks` or `elements`, only for these hits, and with `reactions`, only for the damage of these reactions |
 | `on_field` | `true` if it only counts while `to` is on the field, `false` if only while off it, `null` if always |
 | `hits` | How many hits it is for, or `null`. The buff ends with the last one. Characters can share them: each has a `buff` of its own |
 | `stacks` | How many stacks give these amounts, for Stellar-Conduct's field: 0 to 12, or `null` |
 | `on_cryo` | `true` if it only counts for hits with `on_cryo` |
-| `only` | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, or `null` |
+| `only` | For some hits only: `against` if the enemy must be under another effect of the same character, `some_attacks` if only a part of the character's attacks get it, `boosted` if a reaction must raise the hit, `enemy` if it depends on the state of the enemy, or `null` |
 
 The `buffs` of a hit are all those active when it landed, whether they matter to it or
 not. Those for a number of hits, or for some attacks only, are there when they count for

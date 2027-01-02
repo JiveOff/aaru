@@ -3,8 +3,8 @@ use aaru_core::combat::endgame::{Endgame, Stygian};
 use aaru_core::combat::origins::Origin;
 use aaru_core::combat::reactions::Reaction;
 use aaru_core::combat::{
-    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Stop, Timer,
-    Triggered, Vital, origins,
+    Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Hit, Motion, Move, Position,
+    Stop, Timer, Triggered, Vital, origins,
 };
 use aaru_core::lang::Lang;
 use aaru_core::local::protobuf;
@@ -36,6 +36,16 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
         on_cryo: true,
         event: None,
         step: Some(Move::Normal(2)),
+        impact: Some([2.5, 200.25, -3.0]),
+    }
+}
+
+fn triggered(source: Source, reaction: Reaction) -> Triggered {
+    Triggered {
+        at: 1_003_000,
+        source,
+        target: 2,
+        reaction,
     }
 }
 
@@ -43,6 +53,12 @@ const RUN: Motion = Motion {
     at: 1_001_200,
     avatar: AVATAR,
     gait: Gait::Run,
+};
+
+const THERE: Position = Position {
+    at: 1_001_100,
+    entity: 2,
+    here: [1.5, 200.0, 0.0],
 };
 
 pub fn a_fight() -> Fight {
@@ -75,12 +91,6 @@ pub fn a_fight() -> Fight {
         change: Some(1.5),
         cause: Some(Cause::Particle(Some(Element::Cryo))),
     };
-    let triggered = |reaction| Triggered {
-        at: 1_003_000,
-        source: own,
-        target: 2,
-        reaction,
-    };
     Fight {
         hits: vec![
             hit(1_000_000, own, 2),
@@ -100,10 +110,11 @@ pub fn a_fight() -> Fight {
             avatar: AVATAR,
             meters: 2.5,
         }],
+        positions: vec![THERE],
         motions: vec![RUN],
         reactions: vec![
-            triggered(Reaction::StellarConduct),
-            triggered(Reaction::Unknown(90)),
+            triggered(own, Reaction::StellarConduct),
+            triggered(own, Reaction::Unknown(90)),
         ],
         applications: vec![Applied {
             at: 1_002_500,
@@ -128,6 +139,8 @@ pub fn a_fight() -> Fight {
         }],
         own: [(1, AVATAR)].into(),
         field: vec![(999_500, 1)],
+        fps: vec![(1_000_000, 60)],
+        pings: vec![(1_000_000, 14)],
         vitals: vec![
             vital(1, Gauge::Hp, 20_000.0),
             vital(1, Gauge::Energy, 60.0),
@@ -257,7 +270,15 @@ fn every_answer_over_http_follows_its_description() {
     model.history = vec![Summary::new(&a_fight()).unwrap()];
     model.combat.fights.push_back(a_fight());
     let model = Arc::new(Mutex::new(model));
-    let server = Server::start(0, "key", false, false, library(Arc::downgrade(&model))).unwrap();
+    let server = Server::start(
+        0,
+        "key",
+        false,
+        false,
+        library(Arc::downgrade(&model)),
+        Arc::default(),
+    )
+    .unwrap();
     let mut numbers = Numbers::default();
     for state in states(&names) {
         server.publish("state", state.to_string());
@@ -265,6 +286,9 @@ fn every_answer_over_http_follows_its_description() {
         fight["mode"] = state["mode"].clone();
         server.publish("fight", fight.to_string());
         for (path, about) in api["paths"].as_object().unwrap() {
+            if ["/access", "/identity"].contains(&path.as_str()) {
+                continue;
+            }
             let answer = server.ask(&path.replace("{started}", "1000000"));
             let answer = answer.unwrap_or_else(|| panic!("nothing at {path}"));
             let answer = serde_json::from_str(&answer).unwrap();

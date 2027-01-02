@@ -41,7 +41,7 @@ use self::board::{Board, Pointer};
 use self::content::{Display, color, fighting, on_display};
 use self::drawing::{Drawing, Ui, faint, panel};
 use self::motion::progress;
-pub use self::preview::{DEMO, Preview};
+pub use self::preview::{DEMO, Preview, Recorded};
 use crate::engine::{Engine, Model};
 use crate::settings::Settings;
 use crate::text::Text;

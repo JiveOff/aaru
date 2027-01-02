@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Source, running};
+use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Place, Source, running};
 use crate::account::gear;
 use crate::combat::buffs::OwnEffects;
+use crate::combat::moves::point;
 use crate::combat::origins;
 use crate::combat::steps;
 use crate::map::tracker;
@@ -17,6 +18,7 @@ impl Combat {
             let Some(id) = self.entity(at, entity) else {
                 continue;
             };
+            self.appear_at(at, id, entity);
             // Only the active character appears; in co-op, other
             // players' characters do too.
             if !self.lobby
@@ -48,6 +50,18 @@ impl Combat {
         }
         if let Some(fight) = running(&mut self.fights, self.end) {
             fight.field.push((at, id));
+        }
+    }
+
+    fn appear_at(&mut self, at: i64, id: EntityId, entity: Message) {
+        let p = protocol::current();
+        let motion = entity.message(p.entity.motion);
+        let here = motion.and_then(|m| m.message(p.motion.position));
+        if let Some(here) = here.and_then(point)
+            && !matches!(self.kind(id), Some(Kind::Gadget { .. }))
+        {
+            let state = None;
+            self.place(id, Place { at, here, state });
         }
     }
 
@@ -185,6 +199,9 @@ impl Combat {
         if let Some(state) = state {
             for ability in state.messages(p.entity.ability) {
                 self.ability(id, ability);
+            }
+            if message.message(p.entity.avatar).is_some() {
+                self.shared_start(at, id, state.messages(p.entity.shared_param));
             }
         }
         let kind = if let Some(avatar) = message.message(p.entity.avatar) {

@@ -96,6 +96,16 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - `analyze --ends all` shows when each recorded fight is declared over. That the
   list follows the combat music is a guess: captures do not tell.
 
+## FPS and ping
+
+- `[heartbeat]` (sent by the game every 5 s) and `[pings]` (received every second), kept with
+  the fight each time they change, and averaged over its length in the title of its page.
+- Read on two recordings of 7.3, on 2027-01-01. The ping was 12 to 18 ms in one of them;
+  alone, the list has one player. With others it names them by UID only, so nothing is kept:
+  the fight does not know the player's.
+- Never seen: more than 60 FPS. Whether the game tells the real figure with an FPS unlocker
+  is not known, so nothing may be said of one yet.
+
 ## What does not count
 
 - Hits on objects, and on ordinary animals: birds, squirrels, fish and pets, but also those
@@ -110,6 +120,24 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - Fights recorded before that, against these animals only, are hidden by `Model::kept`
   unless pinned. Nothing is erased: `history.jsonl` and their details stay.
 - An animal that appeared before Aaru started is unknown, so it counts.
+
+## Where everyone was
+
+- Asked by the maintainer on 2027-01-01, for the bonuses that depend on the distance (Aqua Simulacra)
+  and to make a shared fight harder to invent. In `Fight::positions` and `Hit::impact`.
+- Measured on 4,322 hits of seven recordings: none lacks its point of impact, nor a position of
+  the target and of the character played. At the hit, the last one told is 0.3 to 0.5 s old for the
+  character, 1 s at most, and 0.4 to 2.4 s for an enemy, at times over 5 s: it is only sent when it
+  moves.
+- Going in a straight line to the next one changes the place by 10 to 25 cm in most recordings, and by
+  0.6 to 3 m for one hit in ten, up to 17 m for an enemy that jumps. It changes the side of an 8 m limit
+  for 73 hits. So the file has what was told, with its time, and the reader works out the rest.
+- Replayed on four recordings (22 fights, 523 s): the exports are the same as before, apart from these
+  two. They add 11 to 13% to a file, 48% where many enemies move, or about 3 KB compressed for
+  each minute.
+- Characters off the field send nothing: their entity stays where it left.
+- A position told while the fight is thought to be over is lost, but the last one comes back with
+  the next hit.
 
 ## Past fights
 
@@ -182,6 +210,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   `Special::needed` for Skirk (50 out of 100) and Mavuika (100 out of 200). Q marks what
   `Cause::Burst` took: Skirk's other burst is free, and takes nothing.
 - No gauge for the fights saved before `Fight::vitals`, and no empty section either.
+- "Elements on the enemy" (`auras.rs`) draws `Fight::auras`: one enemy at a time, at first the
+  one that took the most damage. Between two changes the line goes down at the rate told by the
+  game. It stops with the last thing known of the enemy, a hit or an element: a dead one is not
+  told. All the lines have the same scale, so their heights compare.
+- Under the mouse, "0.80 → 0.40 U" is just before, then after. With "Hits", that is what the hit
+  took: both have the same time in the recordings. No time left for Frozen, which thaws faster
+  and faster, nor while hits stop the element.
 - Energy lost to a gauge already full is given in particles, not in points: the game says
   nothing of what it was worth, nor of what a gauge nearly full could not take.
 - What the mouse points at is lit through the whole timeline, from its start to its end,
