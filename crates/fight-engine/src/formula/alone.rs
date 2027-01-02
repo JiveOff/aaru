@@ -46,7 +46,7 @@ pub(super) fn amounts(
     let blow = strike.blow;
     let from = blow.from.as_deref().ok_or(Reason::Character)?;
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
-    if let Some(amounts) = thundercloud::amounts(scene, tables, strike) {
+    if let Some(amounts) = thundercloud::amounts(scene, tables, strike, place) {
         return amounts;
     }
     if let Some(amounts) = clam::amounts(scene, strike, place) {

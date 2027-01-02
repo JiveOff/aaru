@@ -64,6 +64,7 @@ pub(super) fn amounts(
     scene: &Scene,
     tables: &Tables,
     strike: &Strike,
+    place: usize,
 ) -> Option<Result<Vec<f64>, Reason>> {
     let blow = strike.blow;
     let mut kinds = KINDS.iter();
@@ -78,7 +79,9 @@ pub(super) fn amounts(
         let shares = shares(kind, scene, tables, strike)?;
         let has_crit = blow.crit.ok_or(Reason::Attack)?;
         let sums = sums(&shares, has_crit);
-        Ok(sums.map(|sum| sum * resisted(resistance)).collect())
+        Ok(sums
+            .map(|sum| sum * resisted(resistance + scene.shift(place)))
+            .collect())
     })
 }
 
