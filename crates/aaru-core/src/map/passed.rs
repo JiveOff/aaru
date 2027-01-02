@@ -11,8 +11,15 @@ const CELL: f32 = 20.;
 const ORIGIN: f32 = 8.;
 const NEAR: i32 = 3;
 
-fn cell(at: [f32; 3]) -> [i32; 2] {
+pub(crate) type Cell = [i32; 2];
+
+pub(crate) fn cell(at: [f32; 3]) -> Cell {
     [at[0], at[2]].map(|v| ((v - ORIGIN) / CELL).floor() as i32)
+}
+
+pub(crate) fn near(a: Cell, b: Cell) -> bool {
+    let axes = a.iter().zip(b);
+    axes.into_iter().all(|(a, b)| a.abs_diff(b) <= NEAR as u32)
 }
 
 /// In metres: whether the height counts is not known.
@@ -20,10 +27,7 @@ const HEIGHT: f32 = 80.;
 
 /// Whether the game would have sent an object there to a player here.
 pub(crate) fn sends(player: [f32; 3], object: [f32; 3]) -> bool {
-    let (a, b) = (cell(player), cell(object));
-    a[0].abs_diff(b[0]) <= NEAR as u32
-        && a[1].abs_diff(b[1]) <= NEAR as u32
-        && (player[1] - object[1]).abs() <= HEIGHT
+    near(cell(player), cell(object)) && (player[1] - object[1]).abs() <= HEIGHT
 }
 
 /// By `place`, then by row, the cells where the player has been. Those saved by 0.1.5 at the surface

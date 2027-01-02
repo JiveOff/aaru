@@ -2,6 +2,7 @@
 
 use aaru_core::map::teyvat_map::Failure;
 use aaru_core::map::ticks::Refusal;
+use aaru_core::map::wanderer::Spot;
 use aaru_core::map::world::{Progress, State, Task};
 use aaru_core::map::{Kind, MAPS, Map};
 
@@ -37,6 +38,34 @@ pub struct ImportText {
     pub ticked: &'static str,
     /// Followed by a date.
     pub ticked_detail: &'static str,
+}
+
+/// The Unusual Hilichurl. The sentences end with the time.
+pub struct WandererText {
+    pub seen: &'static str,
+    pub empty: &'static str,
+    pub here: &'static str,
+    pub elsewhere: &'static str,
+    pub beaten: &'static str,
+    pub passed: &'static str,
+}
+
+impl WandererText {
+    pub fn badge(&self, spot: Spot) -> &'static str {
+        match spot {
+            Spot::Here(_) => self.seen,
+            _ => self.empty,
+        }
+    }
+
+    pub fn words(&self, spot: Spot) -> (&'static str, i64) {
+        match spot {
+            Spot::Here(at) => (self.here, at),
+            Spot::Elsewhere(at) => (self.elsewhere, at),
+            Spot::Beaten(at) => (self.beaten, at),
+            Spot::Empty(at) => (self.passed, at),
+        }
+    }
 }
 
 pub struct MapText {
@@ -132,6 +161,7 @@ pub struct MapText {
     pub beaten: &'static str,
     /// Then the time.
     pub back_at: &'static str,
+    pub wanderer: WandererText,
     pub beta: &'static str,
     pub report: &'static str,
     /// In the order of `Kind::ALL`.
@@ -255,6 +285,14 @@ pub static ENGLISH: MapText = MapText {
     no_picture: "The official map did not send this picture. Try again later.",
     beaten: "Beaten",
     back_at: "Should be back around",
+    wanderer: WandererText {
+        seen: "Seen here",
+        empty: "Not here",
+        here: "Last seen here at",
+        elsewhere: "It was seen somewhere else at",
+        beaten: "You beat it here at",
+        passed: "It was not here when you went by at",
+    },
     beta: "Beta",
     report: "Report a problem",
     chests: [
@@ -392,6 +430,14 @@ pub static FRENCH: MapText = MapText {
     no_picture: "La carte officielle n'a pas envoyé cette image. Réessaie plus tard.",
     beaten: "Vaincu",
     back_at: "Devrait revenir vers",
+    wanderer: WandererText {
+        seen: "Vu ici",
+        empty: "Pas ici",
+        here: "Vu ici pour la dernière fois à",
+        elsewhere: "Il a été vu ailleurs à",
+        beaten: "Tu l'as vaincu ici à",
+        passed: "Il n'était pas là quand tu es passé à",
+    },
     beta: "Bêta",
     report: "Signaler un problème",
     chests: [
