@@ -39,6 +39,7 @@ use self::files::{
 };
 use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
+use crate::folders;
 use crate::ledger::Outcome;
 use crate::wishes::Outcome as WishOutcome;
 
@@ -335,6 +336,7 @@ impl Model {
             if let Some(folder) = folder() {
                 adopt(&folder, uid, nickname, &self.roster);
             }
+            folders::links::add(uid);
             self.roster.complete(read(file(Some(uid), ROSTER)));
             self.account.complete(read(file(Some(uid), ACCOUNT)));
             let saved = |name| file(Some(uid), name);
@@ -529,6 +531,7 @@ impl Model {
             self.restore(if aside.is_ok() { next } else { uid });
         }
         let aside = aside?;
+        folders::links::refresh_used();
         // There may be thousands of fights.
         thread::spawn(move || fs::remove_dir_all(aside));
         Ok(())

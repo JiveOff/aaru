@@ -4,6 +4,7 @@
 //! Stopped after it, `finish` goes on with what is left to delete.
 
 use std::collections::BTreeSet;
+use std::ffi::OsStr;
 use std::fs::{self, DirEntry, File, Metadata, OpenOptions};
 use std::io::{self, ErrorKind, Write as _};
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use std::time::UNIX_EPOCH;
 use anyhow::{Context as _, Result, bail, ensure};
 use serde::{Deserialize, Serialize};
 
-use super::{Folders, create, is_inside, is_same, is_same_file};
+use super::{Folders, create, is_inside, is_same, is_same_file, links};
 use crate::{accounts, settings, setup};
 
 /// The accounts until the copy is complete, beside their final place.
@@ -195,6 +196,9 @@ fn scan(old: &Path, new: &Folders) -> Result<Vec<Copied>> {
         let Some(folder) = name.to_str().and_then(|name| place(name, new)) else {
             continue;
         };
+        if links::is_ours(&old.join(&name)) {
+            continue;
+        }
         let whole = folder == new.accounts;
         if !whole {
             folder.metadata().with_context(|| cannot_read(folder))?;
@@ -358,6 +362,33 @@ fn delete_original(old: &Path, new: &Folders, file: &Copied) -> Result<()> {
     Ok(())
 }
 
+/// Whether the old folder may still hold what was copied from it.
+pub(super) fn is_cleaning(new: &Folders) -> bool {
+    new.accounts.join(COPIED).exists()
+}
+
+/// An account of the old folder, to the new ones on another disk, once they are in use.
+pub(super) fn move_account(old: &Path, name: &OsStr, new: &Folders) -> Result<()> {
+    let unfinished = new.data.join(UNFINISHED);
+    unless_missing(fs::remove_dir_all(&unfinished))?;
+    let mut found = Vec::new();
+    add(old, Path::new(name), true, &mut found)?;
+    let mut written = BTreeSet::new();
+    create_noting(&unfinished.join(name), &mut written)?;
+    for file in &found {
+        let to = unfinished.join(&file.path);
+        let folder = to.parent().context("no folder")?;
+        create_noting(folder, &mut written)?;
+        written.insert(folder.into());
+        copy(&old.join(&file.path), &to, file.size)?;
+    }
+    sync_folders(&written)?;
+    fs::rename(unfinished.join(name), new.accounts.join(name))?;
+    sync_folder(&new.accounts)?;
+    fs::remove_dir(unfinished)?;
+    Ok(fs::remove_dir_all(old.join(name))?)
+}
+
 fn delete_empty_folders(folder: &Path) -> io::Result<()> {
     for entry in entries(folder)? {
         if entry.file_type()?.is_dir() {
@@ -423,14 +454,14 @@ fn delete_if_empty(old: &Path, new: &Folders) -> Result<()> {
 }
 
 /// None if there is no such folder.
-fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
+pub(super) fn entries(folder: &Path) -> io::Result<Vec<DirEntry>> {
     match fs::read_dir(folder) {
         Err(e) if e.kind() == ErrorKind::NotFound => Ok(Vec::new()),
         entries => entries?.collect(),
     }
 }
 
-fn is_true_folder(path: &Path) -> bool {
+pub(super) fn is_true_folder(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok_and(|known| known.is_dir())
 }
 

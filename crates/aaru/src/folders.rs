@@ -2,6 +2,7 @@
 //! kind has its own place. Until January 2027 they all shared one folder, which stays in use as
 //! long as its data could not be copied.
 
+pub mod links;
 mod migration;
 mod same;
 #[cfg(test)]
@@ -247,7 +248,11 @@ fn holds_data(old: &Path, new: &Folders) -> Result<bool> {
         entries => entries.with_context(cannot_read)?,
     };
     for entry in entries {
-        let name = entry.with_context(cannot_read)?.file_name();
+        let entry = entry.with_context(cannot_read)?;
+        if links::is_ours(&entry.path()) {
+            continue;
+        }
+        let name = entry.file_name();
         let place = name.to_str().and_then(|name| migration::place(name, new));
         // One that does not exist yet is another one. At worst, the copy finds nothing to do.
         let moves =
@@ -279,7 +284,13 @@ pub fn take_over(claimed: bool, another_is_open: impl FnOnce() -> bool) -> Resul
     let settled = settle(&old, &new, claimed, another_is_open)?;
     let finish = || {
         if settled == new {
+            let was_there = old.is_dir();
             migration::finish(&old, &new);
+            // It went if nothing was left in it.
+            if was_there {
+                create_or_say(&old);
+            }
+            links::follow(&old, &new);
         }
     };
     if settled != chosen {

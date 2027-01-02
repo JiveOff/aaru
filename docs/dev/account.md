@@ -15,6 +15,8 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   `XDG_CONFIG_HOME` set; everything else leaves the old folder. When that cannot be done, for
   example while another Aaru is still closing, this launch uses the old folder and the next one
   tries again.
+- Links to the accounts are left in the old folder, for an older Aaru started again. They are
+  temporary: see "Links for older versions" in `docs/releases.md`.
 - The UID is only known with the profile, which may come after the characters
   and the inventory. Until the character list arrives, messages about the player
   are set aside and the account on display does not change; then the previous
