@@ -242,6 +242,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   (`Stats::hit_window`): that list may be far, and stops after a while. Hits too close to be
   told apart open together, the biggest unfolded. A drag of the zoomed timeline opens nothing,
   nor does a click below the chart: the layer that follows the mouse covers the buttons there.
+- On the timeline, a buff has one line and its text never leaves the room it has (`Room`): the
+  effects are cut first, and the name only when it has no room itself.
 - In the list of buffs of a hit, the name is never cut and the effects are always below it,
   everything on the left. A line never ends inside an effect. In the sums,
   `?` marks a stat for which one amount is unknown (`Text::buff_total`): "CRIT DMG" alone

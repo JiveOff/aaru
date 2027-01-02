@@ -8,7 +8,7 @@ use super::*;
 /// Beyond this, the enemies hit first are left out.
 const SHOWN_ENEMIES: usize = 8;
 
-/// Part of the width that a name takes, in a bar or beside it.
+/// Part of the width that is enough for a name in a bar.
 const NAMED: f32 = 0.3;
 
 /// Time on the chart, from its first point to its last.
@@ -50,6 +50,40 @@ impl Axis {
             step: self.step / 50,
             points: self.points * 50,
             ..self
+        }
+    }
+}
+
+/// Where the name of a line is written, once: in one of its bars, or in a blank beside them.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Room {
+    Bar(usize),
+    /// From 0 to 1, as the spans. `before`: against the bar that follows.
+    Blank {
+        from: f32,
+        to: f32,
+        before: bool,
+    },
+}
+
+impl Room {
+    /// In a bar if there is enough room there, otherwise where there is the most.
+    fn widest(spans: &[(f32, f32)]) -> Self {
+        let width = |(from, to): (f32, f32)| to - from;
+        let bars = spans.iter().copied().enumerate();
+        let bar = bars.max_by(|(_, a), (_, b)| width(*a).total_cmp(&width(*b)));
+        let starts = spans.iter().map(|(from, _)| *from).chain([1.0]);
+        let ends = [0.0].into_iter().chain(spans.iter().map(|(_, to)| *to));
+        let blanks = ends.zip(starts).enumerate();
+        let blank = blanks.max_by(|(_, a), (_, b)| width(*a).total_cmp(&width(*b)));
+        let (place, (from, to)) = blank.unwrap_or((0, (0.0, 1.0)));
+        match bar {
+            Some((i, span)) if width(span) >= NAMED.min(to - from) => Self::Bar(i),
+            _ => Self::Blank {
+                from,
+                to,
+                before: place == 0 && !spans.is_empty(),
+            },
         }
     }
 }
@@ -213,33 +247,39 @@ impl Stats {
         if self.settings.compact_buffs {
             return self.thin_line(line, spans, color);
         }
-        let width = |(at, stop): (f32, f32)| stop - at;
-        let widest = (0..spans.len()).max_by(|a, b| width(spans[*a]).total_cmp(&width(spans[*b])));
-        // The name is written once, in a bar if there is room, otherwise beside.
-        let (first, last) = (spans.first(), spans.last());
-        let sides = first
-            .zip(last)
-            .map(|((at, _), (_, stop))| (*at, 1.0 - stop));
-        let crowded = sides.is_none_or(|(left, right)| left.max(right) < NAMED);
-        let inside = widest.filter(|i| crowded || width(spans[*i]) >= NAMED);
+        let room = Room::widest(&spans);
+        // The effects give way first, then the end of the name.
         let label = || {
-            h_flex()
+            let origin = self.buff_origin(line).map(|origin| {
+                div()
+                    .flex_shrink_0()
+                    .pl_2()
+                    .text_size(px(11.))
+                    .text_color(theme::muted())
+                    .child(origin)
+            });
+            let amounts = div()
                 .min_w_0()
-                .gap_2()
-                .child(self.buff_icon(line))
-                .child(div().min_w_0().truncate().child(self.buff_title(line)))
-                .children(self.buff_origin(line).map(|origin| {
-                    div()
-                        .flex_shrink_0()
-                        .text_size(px(11.))
-                        .text_color(theme::muted())
-                        .child(origin)
-                }))
+                .pl_2()
+                .truncate()
+                .text_color(theme::secondary())
+                .child(self.amounts(line));
+            h_flex()
+                .overflow_hidden()
                 .child(
-                    div()
+                    h_flex()
                         .flex_shrink_0()
-                        .text_color(theme::secondary())
-                        .child(self.amounts(line)),
+                        .max_w_full()
+                        .gap_2()
+                        .child(self.buff_icon(line))
+                        .child(div().min_w_0().truncate().child(self.buff_title(line))),
+                )
+                .child(
+                    h_flex()
+                        .min_w_0()
+                        .overflow_hidden()
+                        .children(origin)
+                        .child(amounts),
                 )
         };
         // Marks for hits are too narrow to hold it.
@@ -258,25 +298,30 @@ impl Stats {
                 .top_0()
                 .h_full()
                 .left(relative(span.0))
-                .w(relative(width(*span)))
+                .w(relative(span.1 - span.0))
                 .min_w(px(3.))
                 .rounded(px(5.))
                 .overflow_hidden()
                 .border_l_3()
                 .border_color(color)
                 .bg(color.opacity(0.22))
-                .when(inside == Some(i), |this| {
+                .when(room == Room::Bar(i), |this| {
                     this.child(label().h_full().px(px(6.)))
                 })
         });
-        let beside = sides.filter(|_| inside.is_none()).map(|(left, right)| {
-            let label = label().absolute().top_0().h_full().px(px(6.));
-            if left > right {
-                label.right(relative(1.0 - left))
-            } else {
-                label.left(relative(1.0 - right))
-            }
-        });
+        let beside = match room {
+            Room::Bar(_) => None,
+            Room::Blank { from, to, before } => Some(
+                label()
+                    .absolute()
+                    .top_0()
+                    .h_full()
+                    .px(px(6.))
+                    .left(relative(from))
+                    .right(relative(1.0 - to))
+                    .when(before, |this| this.justify_end()),
+            ),
+        };
         self.buff_track(line)
             .h(px(24.))
             .text_size(px(12.))
@@ -539,4 +584,23 @@ fn marks(
             .rounded_full()
             .bg(color)
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Room;
+
+    #[test]
+    fn a_name_goes_where_it_has_room() {
+        let blank = |from, to, before| Room::Blank { from, to, before };
+        // Wide enough, even with more room beside.
+        assert_eq!(Room::widest(&[(0.0, 0.35)]), Room::Bar(0));
+        assert_eq!(Room::widest(&[(0.5, 0.75)]), blank(0.0, 0.5, true));
+        // From the start: nothing on the left.
+        assert_eq!(Room::widest(&[(0.0, 0.25)]), blank(0.25, 1.0, false));
+        let apart = [(0.0, 0.25), (0.75, 1.0)];
+        assert_eq!(Room::widest(&apart), blank(0.25, 0.75, false));
+        let crowded = [(0.0, 0.25), (0.3, 0.45), (0.5, 0.7), (0.8, 1.0)];
+        assert_eq!(Room::widest(&crowded), Room::Bar(0));
+    }
 }
