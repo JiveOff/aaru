@@ -78,6 +78,7 @@ pub struct Settings {
     pub show_walks: bool,
     pub show_energy: bool,
     pub show_auras: bool,
+    pub show_reactions: bool,
     pub show_health: bool,
     /// Whether a DPS test of the Miliastra Wonderland is counted on its own timer.
     /// Another name in the file: up to 0.1.1 it was off by default, and saved as such.
@@ -157,6 +158,7 @@ impl Default for Settings {
             show_walks: false,
             show_energy: true,
             show_auras: true,
+            show_reactions: true,
             show_health: false,
             wonderland_timer: true,
             characters_by: Sort::default(),

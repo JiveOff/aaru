@@ -20,8 +20,11 @@ use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
 use crate::combat::buffs::Buff;
 use crate::combat::endgame::Endgame;
+use crate::combat::origins::hash;
 use crate::combat::reactions::Reaction;
 
+/// The damage of a reaction came up to 143 ms after it, on 300 of them.
+const REACTION_MS: i64 = 200;
 /// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
 
@@ -383,6 +386,43 @@ impl Fight {
             _ => usize::MAX,
         });
         counts
+    }
+
+    /// The reactions that this hit triggered. The packets only give the same time to both: when
+    /// several hits share it, the first one gets the reaction, or the one that it raised.
+    pub fn triggered_by(&self, hit: &Hit) -> Vec<Reaction> {
+        let place = |h: &Hit| (h.at, h.target, h.source);
+        let own = |r: &&Triggered| {
+            let hits = self.hits.iter().chain(&self.absorbed);
+            let mut hits = hits.filter(|h| {
+                place(h) == (r.at, r.target, r.source)
+                    && match r.reaction.raises() {
+                        true => h.boost == Some(r.reaction),
+                        false => self.reaction_behind(h).is_none(),
+                    }
+            });
+            hits.next() == Some(hit)
+        };
+        let here = |r: &&Triggered| (r.at, r.target, r.source) == place(hit);
+        let triggered = self.reactions.iter().filter(here).filter(own);
+        triggered.map(|r| r.reaction).collect()
+    }
+
+    /// The reaction whose damage this is. The packets do not tell: it has no effect of the
+    /// character, and comes just after the reaction. Only for those that hurt once, at once.
+    pub fn reaction_behind(&self, hit: &Hit) -> Option<Reaction> {
+        let seed = || hash("ElementAbility_StarSwirl_Ice");
+        if hit.ability.is_some_and(|ability| ability == seed()) {
+            return Some(Reaction::StellarSwirl);
+        }
+        let named = hit.ability.is_some() || hit.gadget.is_some() || hit.step.is_some();
+        if named || !matches!(hit.source, Source::Avatar { .. }) {
+            return None;
+        }
+        let recent =
+            |r: &&Triggered| r.source == hit.source && (0..=REACTION_MS).contains(&(hit.at - r.at));
+        let mut recent = self.reactions.iter().rev().filter(recent);
+        recent.find_map(|r| r.reaction.deals_at_once(hit.element).then_some(r.reaction))
     }
 
     pub fn targets(&self) -> Vec<EntityId> {

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::EntityId;
-use crate::combat::origins::Origin;
+use crate::combat::origins::{self, Origin};
 use crate::combat::reactions::Reaction;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -45,6 +45,16 @@ impl Hit {
     /// the attacker all the same, as for Odette's partner.
     pub fn is_summon(&self) -> bool {
         self.indirect || self.gadget.is_some()
+    }
+
+    /// Looks for the origin again: fights saved up to 0.1.6 have none for some skills and
+    /// bursts, such as Faruzan's skill.
+    pub(in crate::combat) fn reread(&mut self) {
+        if self.origin == Origin::Other
+            && let Some(origin) = self.ability.and_then(origins::ability)
+        {
+            self.origin = origin;
+        }
     }
 }
 

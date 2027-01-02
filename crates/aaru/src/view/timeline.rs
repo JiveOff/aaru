@@ -7,6 +7,7 @@ use super::auras::{Choice, Track};
 use super::buffs::{self, Axis, HitKey};
 use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
+use super::reactions::lanes;
 use super::strikes::Strike;
 use super::*;
 
@@ -81,6 +82,7 @@ impl Stats {
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
             let (enemies, tracks) = self.tracks(fight);
+            let lanes = lanes(fight);
             let buffs = self.buffs(fight, model, axis, cx);
             let strikes = if each_hit {
                 self.strikes(tally, axis, &curves)
@@ -134,6 +136,7 @@ impl Stats {
                 .relative()
                 .child(above)
                 .child(field)
+                .children(self.reactions(&lanes, axis, cx))
                 .children(self.gauges(Section::Energy, &energy, axis, cx))
                 .children(self.auras(&enemies, &tracks, axis, cx))
                 .children(buffs)
@@ -145,12 +148,15 @@ impl Stats {
                     } else {
                         self.slice(&drawn, i).into_any_element()
                     };
+                    let Stop { from, to, .. } = stops[i];
+                    let news = self.reaction_news(&lanes, from, to);
+                    let values = v_flex().gap(px(5.)).child(values).children(news);
                     let gauges = [&energy[..], &health];
                     across().child(self.at_mouse(
                         stops[i],
                         axis,
                         &stays,
-                        values,
+                        values.into_any_element(),
                         gauges,
                         (&enemies, &tracks),
                     ))

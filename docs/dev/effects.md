@@ -11,8 +11,16 @@ Who triggered a reaction, and who buffs whom.
 - Only triggers are counted, not the damage ticks that follow.
 - Elements merely applied to an enemy use the same message, with other numbers.
 - Lunar-Charged (40) and Lunar-Bloom (41) were checked the same way on 2026-12-28.
-- Never seen: Lunar-Crystallize and Stellar Swirl. Their numbers are unknown, so they
+- Never seen: Lunar-Crystallize. Its number is unknown, as for Stellar Swirl, so both
   are told by their two elements. Any other new number shows as "Unknown reaction".
+- `Fight::triggered_by` gives the hit that triggered a reaction: about 90% of them have
+  exactly the time of a hit of the same character on the same enemy.
+- `Fight::reaction_behind` names the damage of Swirl, Stellar Swirl, Overloaded and
+  Superconduct, which the packets send without any effect, object or step: a hit like that,
+  of the right element, at most 200 ms after the reaction of the same character. It came
+  within 150 ms for 272 of the 279 that match in shared fights. In one of them, 5 Stellar
+  Swirls of 5 have their Anemo hit 29 to 140 ms later. The seed's Cryo explosion has a name
+  (`ElementAbility_StarSwirl_Ice`).
 - Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
   not counted.
 - Electro-Charged and Burning tick with the enemy itself as the attacker and the world

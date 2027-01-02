@@ -208,7 +208,10 @@ impl Stats {
         };
         let action = avatar.map(|_| match attack(fight, hit) {
             Some(step) => format!("{} {step}", text.origin(hit.origin)),
-            None => text.origin(hit.origin).to_owned(),
+            None => match fight.reaction_behind(hit) {
+                Some(reaction) => text.reaction(reaction),
+                None => text.origin(hit.origin).to_owned(),
+            },
         });
         let on_shield = fight.absorbed.iter().any(|h| std::ptr::eq(h, hit));
         let facts = [
