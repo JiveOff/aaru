@@ -25,15 +25,31 @@ impl Combat {
                 && let Some(Kind::Avatar(avatar)) = self.kind(id)
                 && (self.team.is_empty() || self.team_avatars().contains(&avatar))
             {
-                self.on_field = Some(avatar);
-                self.played.push_back((at, id));
-                if self.played.len() > KEPT_SWAPS {
-                    self.played.pop_front();
-                }
-                if let Some(fight) = running(&mut self.fights, self.end) {
-                    fight.field.push((at, id));
-                }
+                self.take_field(at, id, avatar);
             }
+        }
+    }
+
+    /// A team changed from the menu does not appear: whoever moves first is played. All the
+    /// others stay still.
+    pub(super) fn moved(&mut self, at: i64, id: EntityId) {
+        let Some(Kind::Avatar(avatar)) = self.kind(id).filter(|_| !self.lobby) else {
+            return;
+        };
+        let team = self.team_avatars();
+        if self.on_field.is_none_or(|played| !team.contains(&played)) {
+            self.take_field(at, id, avatar);
+        }
+    }
+
+    fn take_field(&mut self, at: i64, id: EntityId, avatar: u64) {
+        self.on_field = Some(avatar);
+        self.played.push_back((at, id));
+        if self.played.len() > KEPT_SWAPS {
+            self.played.pop_front();
+        }
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            fight.field.push((at, id));
         }
     }
 
