@@ -17,6 +17,7 @@ use aaru_core::account::{Account, roster};
 use aaru_core::combat::history;
 use aaru_core::combat::marks::Marks;
 use aaru_core::map::Map;
+use aaru_core::map::camps::Camps;
 use aaru_core::map::found::Found;
 use aaru_core::map::harvest::Harvest;
 use aaru_core::map::passed::Passed;
@@ -62,6 +63,9 @@ pub const CHALLENGES: &str = "challenges.json";
 /// What they gathered, until it grows back.
 pub const HARVEST: &str = "gathered.json";
 
+/// The enemies beaten, until they come back.
+pub const CAMPS: &str = "camps.json";
+
 /// The routes left before the end.
 pub const UNFINISHED: &str = "routes.json";
 
@@ -83,9 +87,9 @@ pub const SESSIONS: &str = "sessions.json";
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 18] = [
+const ALL: [&str; 19] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
-    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED,
+    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED, CAMPS,
 ];
 
 /// The game sends everything at once when a player logs in, in no known order.
@@ -123,6 +127,8 @@ impl Model {
             .complete(read(file(uid, CHESTS)), read(file(uid, CHALLENGES)));
         let now = Local::now().timestamp_millis();
         self.harvest.complete(read(file(uid, HARVEST)), now);
+        let timezone = wishes::timezone(uid.unwrap_or(0));
+        self.camps.complete(read(file(uid, CAMPS)), now, timezone);
         self.ticks = read(file(uid, TICKS));
         self.found = read(file(uid, FOUND));
         self.unfinished = read(file(uid, UNFINISHED));
@@ -159,6 +165,7 @@ impl Model {
         self.account = Account::default();
         self.world.forget();
         self.harvest = Harvest::default();
+        self.camps = Camps::default();
         self.ticks = Ticks::default();
         self.found = Found::default();
         self.passed = Passed::default();
@@ -297,6 +304,7 @@ impl Model {
             let (roster, account) = (self.roster.clone(), self.account.clone());
             (self.unsaved.roster, self.unsaved.account) = (false, false);
             (self.unsaved.chests, self.unsaved.harvest) = (false, false);
+            self.unsaved.camps = false;
             self.trail.forget();
             (self.unsaved.passed, self.unsaved.unfinished) = (false, false);
             self.clear();
@@ -317,6 +325,8 @@ impl Model {
                 .complete(read(saved(CHESTS)), read(saved(CHALLENGES)));
             let now = Local::now().timestamp_millis();
             self.harvest.complete(read(saved(HARVEST)), now);
+            let timezone = wishes::timezone(uid);
+            self.camps.complete(read(saved(CAMPS)), now, timezone);
             self.ticks = read(saved(TICKS));
             self.found = read(saved(FOUND));
             self.unfinished = read(saved(UNFINISHED));
@@ -333,6 +343,7 @@ impl Model {
         self.wishes = saved_wishes(uid).unwrap_or_default();
         self.ledger = saved_ledger(uid).unwrap_or_default().into();
         (self.unsaved.roster, self.unsaved.harvest) = (true, true);
+        self.unsaved.camps = true;
         self.unsaved.account = true;
         self.account_version += 1;
         self.keep(early);

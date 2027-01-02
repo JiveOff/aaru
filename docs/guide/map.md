@@ -23,7 +23,8 @@ place, and a route can be odd. If something looks wrong,
   Under the ground, it shows the plan of the floor you are on, or of the one you pick. Two sheets
   on a point, as in the game, mean that it is under the ground: blue when its floor is the one shown.
   Many points have a picture that a player took: a button on their card shows it, as it can give
-  the solution away.
+  the solution away. Turn on the enemies of the official map, and those you beat stay gray until they
+  should be back.
   It changes world with you.
 - **Names** of nations, regions and places on the map. Under a nation
   or a region, how much of it you have explored. The game does not count the smaller places apart.
@@ -52,7 +53,8 @@ place, and a route can be odd. If something looks wrong,
 
 - **Farming routes** for regional specialties, ores and other materials: from which teleport
   point to leave, among those you have, and what to gather in which order. A guide can lead
-  you over the game, and what you gathered is left out until it grows back. Click on a step
+  you over the game, and what you gathered is left out until it grows back,
+  like the enemies you beat in the routes made by players. Click on a step
   that is under the ground: the map shows its floor.
 - **Resume a route** where you left it, even after closing Aaru: the last one is proposed at the
   top of the Routes tab. "Start over" on its page begins it again.

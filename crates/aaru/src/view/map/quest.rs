@@ -93,6 +93,7 @@ impl MapView {
             chosen: true,
             size: 1.,
             layers: floor.map(|floor| self.floors.shows(floor)),
+            beaten: false,
         })
     }
 }
