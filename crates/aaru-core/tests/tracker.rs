@@ -45,6 +45,10 @@ impl Game {
         let m = message(&[(p().dungeon.id, 4483), (4, 982)]);
         self.0.command(Received, p().dungeon.command, &m);
     }
+    fn image(&self) -> String {
+        let url = self.0.shown().and_then(|s| s.image).unwrap().key;
+        url.rsplit('/').next().unwrap().to_owned()
+    }
     fn shown(&self) -> String {
         self.0.shown().map_or("-".to_owned(), |s| {
             format!("{} | {}", s.details, s.state.unwrap_or_default())
@@ -155,10 +159,12 @@ fn abyss_and_theater_come_from_the_scene_alone() {
     game.area(1, 5);
     game.scene(33920);
     assert_eq!(game.shown(), "Spiral Abyss | Floor 12 Chamber 1");
+    assert_eq!(game.image(), "UI_AchievementIcon_B005.png");
     game.scene(33921);
     assert_eq!(game.shown(), "Spiral Abyss | Floor 12 Chamber 2");
     game.scene(48001);
     assert_eq!(game.shown(), "Imaginarium Theater | ");
+    assert_eq!(game.image(), "UI_AchievementIcon_B006.png");
     assert!(game.0.take_unknown().is_empty());
     game.scene(3);
     assert_eq!(game.shown().split(" | ").next(), Some("Liyue"));

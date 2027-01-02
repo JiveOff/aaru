@@ -5,9 +5,10 @@ use std::borrow::Cow;
 use aaru_core::account::achievements::{Achievement, TABLE};
 use aaru_core::account::gear;
 use aaru_core::account::roster;
-use aaru_core::combat::endgame::{self, Endgame, WONDERLAND_KEY};
+use aaru_core::combat::endgame::{self, Endgame, MODES, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
 
+use crate::arrival::Arriving;
 use crate::assets::{LOGO_LINE, STAGES, has_image, is_coming};
 
 use super::characters::tint;
@@ -801,18 +802,17 @@ impl Stats {
 }
 
 fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
-    match boss {
-        Some(boss) => picture("bosses", boss).size(px(72.)).into_any_element(),
-        None if at == Endgame::Wonderland && shows(WONDERLAND_KEY) => {
-            picture("materials", WONDERLAND_KEY)
-                .size(px(60.))
-                .into_any_element()
-        }
-        None => Icon::new(IconName::Swords)
-            .size(px(26.))
-            .text_color(theme::secondary())
-            .into_any_element(),
+    if let Some(boss) = boss {
+        return picture("bosses", boss).size(px(72.)).into_any_element();
     }
+    let size = if at == Endgame::Wonderland { 60. } else { 72. };
+    if let Some(logo) = mode_logo(at) {
+        return logo.size(px(size)).into_any_element();
+    }
+    Icon::new(IconName::Swords)
+        .size(px(26.))
+        .text_color(theme::secondary())
+        .into_any_element()
 }
 
 /// Once downloaded: until then, the picture of the mode.
@@ -828,10 +828,14 @@ fn stage_cover(model: &Model) -> Option<AnyElement> {
     })
 }
 
-/// The picture of this material is here, or on its way: not with the images turned off.
-fn shows(material: u64) -> bool {
-    let name = format!("materials/{material}");
-    has_image(&name) || is_coming(&name)
+/// `None` for the Stygian Onslaught, which has none, and with the images turned off.
+pub(super) fn mode_logo(at: Endgame) -> Option<Arriving> {
+    let (folder, name) = match at {
+        Endgame::Wonderland => ("materials", WONDERLAND_KEY.to_string()),
+        _ => (MODES, at.emblem()?.to_owned()),
+    };
+    let image = format!("{folder}/{name}");
+    (has_image(&image) || is_coming(&image)).then(|| picture(folder, name))
 }
 
 /// The current team or, when the game is closed, the one of the last fight.

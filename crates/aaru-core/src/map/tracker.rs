@@ -5,6 +5,7 @@ use std::collections::HashSet;
 use crate::capture::decoder::Direction;
 use crate::combat::endgame::{self, Endgame, TABLE};
 use crate::map::zones::{UNKNOWN_REGION, Zones};
+use crate::online::images;
 use crate::protocol::tree::Message;
 use crate::protocol::{self, Command, PROP_LEVEL};
 
@@ -261,7 +262,12 @@ impl Tracker {
                     key: endgame::wonderland_image(),
                     text: texts.title(at),
                 }),
-                _ => None,
+                _ => at.emblem().and_then(|name| {
+                    Some(Image {
+                        key: images::address(&format!("{}/{name}", endgame::MODES))?,
+                        text: texts.title(at),
+                    })
+                }),
             };
             return Some(Shown {
                 details: texts.title(at),
