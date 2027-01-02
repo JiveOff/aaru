@@ -14,10 +14,11 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
-    # One review per pull request, for the hourly limit. Again with "@coderabbitai review".
+    # About one review an hour for the whole repository: kept for pull requests from outside,
+    # and for those where "@coderabbitai review" is written.
     auto_incremental_review: false
     ignore_title_keywords: ["WIP"]
-    ignore_usernames: ["dependabot[bot]"]
+    ignore_usernames: ["JiveOff", "dependabot[bot]"]
 
   high_level_summary: false
   review_status: true
@@ -91,11 +92,13 @@ reviews:
       instructions: |
         Every byte comes from the network and can be forged, before the game even logs in.
         Lengths, counts and offsets must be checked before use, and memory and time bounded.
+        Recordings are not concerned (`replay`, `follow`): the maintainer makes them.
 
     - path: "crates/aaru-core/src/{capture,protocol}.rs"
       instructions: |
         Every byte comes from the network and can be forged, before the game even logs in.
         Lengths, counts and offsets must be checked before use, and memory and time bounded.
+        Recordings are not concerned (`replay`, `follow`): the maintainer makes them.
 
     - path: "crates/aaru-core/src/local/**"
       instructions: |
