@@ -579,7 +579,6 @@ impl Combat {
     }
 }
 
-/// Whether a step of an effect comes from somebody else, or from a zone.
 /// The number of an effect on its target. The server counts its own apart, from 1 too.
 pub(super) fn instance(entry: Message) -> Option<u64> {
     const SERVER: u64 = 1 << 32;
@@ -589,6 +588,7 @@ pub(super) fn instance(entry: Message) -> Option<u64> {
     Some(head.int(p.server).map_or(number, |_| number | SERVER))
 }
 
+/// Whether a step of an effect comes from somebody else, or from a zone.
 fn is_from_another(entry: Message, target: EntityId) -> bool {
     let p = &protocol::current().effect;
     let caster = entry.message(p.head).and_then(|head| head.int(p.caster));
