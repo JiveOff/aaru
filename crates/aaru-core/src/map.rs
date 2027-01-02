@@ -1,6 +1,7 @@
 //! The game's official map: where things are on it, its background and its chests.
 //! Asked to HoYoverse when the page is opened. Nothing of it is in Aaru.
 
+pub mod camps;
 pub mod floors;
 pub mod found;
 pub mod guide;

@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 anyhow = "1"
 chrono = "0.4"
+dirs = "6"
 gpui-kit = "1.1"
 aaru-core = { path = "../aaru-core" }
 rust-embed = { version = "8.14", features = ["debug-embed", "include-exclude"] }

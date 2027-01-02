@@ -16,6 +16,7 @@ mod export;
 mod fight;
 mod fights;
 mod gauges;
+mod gifts;
 mod goals;
 mod inventory;
 mod ledger;
@@ -79,6 +80,7 @@ use chrono::{Local, NaiveDate};
 use export::ExportWindow;
 use fight::FightView;
 use fights::FightsView;
+use gifts::GiftWindow;
 use goals::GoalView;
 use gpui_kit::assets::IconName;
 use gpui_kit::base::{Button as Press, apply_system_reduce_motion};
@@ -132,7 +134,7 @@ use crate::arrival::Arriving;
 use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay::web::Stream;
-use crate::pictures::picture;
+use crate::pictures::{of_buff, picture};
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::tray::Summary;
@@ -260,6 +262,7 @@ pub struct Stats {
     releases: Releases,
     export_window: Option<ExportWindow>,
     import_window: Option<ImportWindow>,
+    gift_window: Option<GiftWindow>,
     picture_window: Option<PictureWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
@@ -342,6 +345,7 @@ impl Stats {
             releases: Releases::default(),
             export_window: None,
             import_window: None,
+            gift_window: None,
             picture_window: None,
             opened_once: false,
             news: News::default(),
@@ -489,6 +493,7 @@ impl Stats {
         self.enemy_search = None;
         self.teyvat_key = None;
         self.teyvat_token = None;
+        self.gift_window = None;
         self.close_map(cx);
     }
 
@@ -804,6 +809,7 @@ impl Render for Stats {
             .children(self.export_window(&model, cx))
             .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
+            .children(self.gift_window(&model, cx))
             .children(self.picture_window(window, cx))
             .children(self.delete_window(cx))
             .children(self.hit_window(&model, cx))

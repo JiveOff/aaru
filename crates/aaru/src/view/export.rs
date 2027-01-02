@@ -1,5 +1,7 @@
 //! Exports: writing a file, and what the game sent about the account in the GOOD format.
 
+use std::path::{Path, PathBuf};
+
 use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::export::good::{self, Part};
 use aaru_core::wishes::ledger::Coin;
@@ -165,6 +167,19 @@ impl Stats {
         Button::new(id).icon(Icon::new(icon)).label(label)
     }
 
+    pub(super) fn export_folder(&self) -> PathBuf {
+        export_folder(self.settings.export_folder.as_deref())
+    }
+
+    /// The next export starts from the folder of this `file`.
+    pub(super) fn keep_export_folder(&mut self, file: &Path) {
+        let folder = file.parent().and_then(Path::to_str).map(String::from);
+        if folder.is_some() && folder != self.settings.export_folder {
+            self.settings.export_folder = folder;
+            self.save();
+        }
+    }
+
     /// Asks where to save, then writes the file. No content counts as a failure.
     pub(super) fn save_file(
         &mut self,
@@ -173,11 +188,11 @@ impl Stats {
         content: Option<String>,
         cx: &mut Context<Self>,
     ) {
-        let folder = std::env::home_dir().unwrap_or_default();
-        let path = cx.prompt_for_new_path(&folder, Some(name));
+        let path = cx.prompt_for_new_path(&self.export_folder(), Some(name));
         cx.spawn(async move |this, cx| {
             let saved = match path.await {
                 Ok(Ok(Some(path))) => {
+                    let _ = this.update(cx, |this, _| this.keep_export_folder(&path));
                     content.is_some_and(|content| std::fs::write(path, content).is_ok())
                 }
                 // Cancelled.
@@ -490,5 +505,30 @@ impl Stats {
                     .child(div().font_weight(FontWeight::MEDIUM).child(kind.name()))
                     .child(small(purpose)),
             )
+    }
+}
+
+/// The last one used, while it exists.
+fn export_folder(last: Option<&str>) -> PathBuf {
+    last.map(PathBuf::from)
+        .filter(|folder| folder.is_dir())
+        .or_else(|| dirs::download_dir().filter(|folder| folder.is_dir()))
+        .or_else(std::env::home_dir)
+        .unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::export_folder;
+
+    #[test]
+    fn exports_go_to_the_last_folder_while_it_exists() {
+        let last = std::env::temp_dir();
+        assert_eq!(export_folder(last.to_str()), last);
+        let default = export_folder(None);
+        assert_eq!(export_folder(Some("/no/such/folder")), default);
+        if let Some(downloads) = dirs::download_dir().filter(|folder| folder.is_dir()) {
+            assert_eq!(default, downloads);
+        }
     }
 }
