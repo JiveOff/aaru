@@ -75,6 +75,9 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
   the buff shows without a number, never with a guess.
+- Yelan's dice are an object that the game never announces: only their count of seconds is told,
+  by `changed_param` on the dice, from 1 to 14 (2027-01-02). The rest of the formula of Adapt With
+  Ease comes from her talent, see `NEVER_TOLD` in `tools/build_buffs.py`.
 - Some formulas need an amount shared by the effects of a character that never changes, so no
   report tells it: it only comes with the character (`shared_param` of `[entity]`, when the team is
   sent or at a swap) or among its effects in 27029. Anastasya's first passive and constellation on
@@ -160,6 +163,23 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   off and put back on everyone. A line whose amount changed shows the highest, marked
   "(max)"; a hit shows the amount of its moment.
 - Reactions and team effects (Superconduct, Moonsign) name nobody.
+- Nor do the effects of domains, the Spiral Abyss and events (origin `ley_line`). Each row of
+  `DungeonLevelEntityConfigData` links a text of the game to an effect: those with a text get its
+  title, the name of the Abyss's blessing, or "Ley Line Disorder" (`ley_lines` in
+  `tools/build_buffs.py`). Their usual amounts and durations are in
+  `AbilityOverrideExcelConfigData`. The rows of the halves of an Abyss floor have no
+  `levelConfigName`: they hold the name of the effect themselves, in a field without a readable name. Seen on 2027-01-02 in a 7.3 domain (+20% ATK, +40% Stellar
+  reactions, one effect on each character). The others are only known from the data.
+- The benedictions that the player chooses in the Spiral Abyss (origin `benediction`, with the
+  game's ID) come from `TowerBuffExcelConfigData`, then `BuffExcelConfigData` and
+  `ItemAbilities.json`. They have no name: their text is shown. The server
+  puts them on the team, as it does for food. Food was seen on a recording (22 messages): its effect
+  comes in the usual report (command 6247, kind 1), with the hash of its name, no caster, no amount,
+  and `server` in its head. Benedictions come the same way, with their amount: seen in the Abyss on
+  2027-01-02 (Elemental Mastery +80 on both teams and in the next chamber, ATK +20%), 60 to
+  120 ms after command 5339.
+- The server numbers its effects on a character apart from the game's (`instance` of `[effect]`):
+  both start from 1. Mixed up, the end of a talent's effect took a benediction off.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the

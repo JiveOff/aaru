@@ -51,6 +51,7 @@ impl Combat {
             && let step = int(p.effect.step).unwrap_or_default()
             && let own = int(p.effect.number).and_then(|n| self.abilities.get(&(target, n)))
             && (is_from_another(entry, target)
+                || int(p.effect.server).is_some()
                 || own.is_some_and(|effect| buffs::is_resonance(*effect, step)))
         {
             self.buff(at, target, entry, entry.message(p.reaction.data));
@@ -87,6 +88,8 @@ impl Combat {
             } else if kind == Some(p.effect.timer) {
                 self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);
+            } else if kind.is_none() {
+                self.acts(at, target, entry);
             } else if !self.params_of(at, entry)
                 && let Some(data) = data
             {
@@ -161,7 +164,7 @@ impl Combat {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
         let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
-        let Some(number) = int(head, p.instance) else {
+        let Some(number) = instance(entry) else {
             return;
         };
         // Also when the end of the one before was missed.
@@ -211,11 +214,7 @@ impl Combat {
         } else {
             computed.unwrap_or_default()
         };
-        let source = if caster == target {
-            self.source(target)
-        } else {
-            self.origin(caster, target).0
-        };
+        let source = self.giver(head, caster, target);
         let lasts = effect.and_then(|effect| {
             self.start_step(at, (caster, effect, step), (target, number));
             let started = |step| {
@@ -263,6 +262,18 @@ impl Combat {
         self.start_buff(buff);
     }
 
+    fn giver(&self, head: Option<Message>, caster: EntityId, target: EntityId) -> Source {
+        let p = &protocol::current().effect;
+        if head.is_some_and(|head| head.int(p.server).is_some()) {
+            // Food or a benediction of the Abyss: nobody's talent.
+            Source::Unattributed
+        } else if caster == target {
+            self.source(target)
+        } else {
+            self.origin(caster, target).0
+        }
+    }
+
     fn start_step(&mut self, at: i64, step: (EntityId, u64, u64), place: (EntityId, u64)) {
         let place = Some(place);
         let reused = self.started.values_mut().filter(|s| s.place == place);
@@ -274,8 +285,7 @@ impl Combat {
     /// The game tells what is left of an effect: it was given again, or hits slow it down.
     fn timer(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
-        let place = entry.message(p.head).and_then(|h| h.int(p.instance));
-        let place = place.map(|number| (target, number));
+        let place = instance(entry).map(|number| (target, number));
         let rate = data.and_then(|d| d.float(p.rate)).filter(|r| *r > 0.0);
         let (Some(data), Some(place), Some(rate)) = (data, place, rate) else {
             return;
@@ -603,6 +613,15 @@ impl Combat {
             }
         }
     }
+}
+
+/// The number of an effect on its target. The server counts its own apart, from 1 too.
+pub(super) fn instance(entry: Message) -> Option<u64> {
+    const SERVER: u64 = 1 << 32;
+    let p = &protocol::current().effect;
+    let head = entry.message(p.head)?;
+    let number = head.int(p.instance)?;
+    Some(head.int(p.server).map_or(number, |_| number | SERVER))
 }
 
 /// Whether a step of an effect comes from somebody else, or from a zone.
