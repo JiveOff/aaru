@@ -111,8 +111,8 @@ Click a picture to see it larger.
 - **[The world](docs/guide/map.md)**: a live map with chests, quests and underground floors, and
   farming routes that guide you in game, some made by the players of
   [Qiqi's Notebook](https://qiqis-notebook.com).
-- **[Beyond the window](docs/guide/beyond.md)**: where you are and who you play on Discord, and a
-  local WebSocket for your own tools.
+- **[Beyond the window](docs/guide/beyond.md)**: where you are and who you play on Discord, and
+  other tools that can read your fights and your account, once you accept them.
 
 The [guide](docs/guide/README.md) has the details, one page per subject. Co-op has not been
 tested yet, the map is in beta, and the Training page is
@@ -226,6 +226,8 @@ Aaru has no server, no account and no telemetry. What it knows about you is stor
 - **To [Teyvat.me](https://teyvat.me)**, only if you turn it on: your UID, the parts of your
   account that you choose, and the chests that you open. Bringing your points from its map uses a
   token that you paste, kept only if you want them up to date.
+- **To the tools and sites you accept**: your fights and your account, without your UID nor your
+  nickname. They can ask by default, and get nothing until you say yes.
 
 Some other settings, off by default, ask another site: each one names it. All of this can be
 turned off, except what you ask for yourself. [Every request, with when it is made](docs/guide/data.md).

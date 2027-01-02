@@ -40,6 +40,8 @@ place, and a route can be odd. If something looks wrong,
   comes first.
 - **Where you went**, drawn on the map: this session, this week or always. This stays on
   your PC, and can be erased or turned off.
+- **In co-op**, Aaru marks nothing on your map, as the chests around you may not be yours. It starts
+  again once you are alone, after a loading screen.
 - **Exploration** of each area, with its true percentage above 100% if you want it.
 
 <p align="center">
