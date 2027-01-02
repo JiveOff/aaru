@@ -72,6 +72,7 @@ pub(crate) enum What {
         action: String,
         skill: Option<u64>,
     },
+    Cooldown(Recharge),
     Move {
         by: String,
         #[serde(default)]
@@ -101,6 +102,21 @@ pub(crate) enum What {
     },
     #[serde(other)]
     Other,
+}
+
+/// A cooldown that starts, or that something else than time changes.
+#[derive(Debug, Deserialize)]
+pub(crate) struct Recharge {
+    pub of: String,
+    pub action: String,
+    /// The only one that it is for.
+    pub skill: Option<u64>,
+    #[serde(default)]
+    pub start: bool,
+    #[serde(default)]
+    pub reset: bool,
+    pub seconds: Option<f64>,
+    pub share: Option<f64>,
 }
 
 #[derive(Debug, Deserialize)]

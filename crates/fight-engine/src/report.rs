@@ -143,7 +143,16 @@ pub enum Problem {
     ImpossibleArtifact { owner: String, slot: String },
     TwiceTheSlot { owner: String, slot: String },
     WrongDamage { expected: f64, damage: f64 },
-    TooSoon { waited: f64, cooldown: f64 },
+    TooSoon(Wait),
+}
+
+/// Between two uses, in seconds.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Wait {
+    /// `skill` or `burst`.
+    pub kind: String,
+    pub waited: f64,
+    pub cooldown: f64,
 }
 
 impl fmt::Display for Finding {
@@ -198,9 +207,13 @@ impl fmt::Display for Problem {
             Self::WrongDamage { expected, damage } => {
                 write!(f, "a hit of {damage:.0} should deal {expected:.0}")
             }
-            Self::TooSoon { waited, cooldown } => write!(
+            Self::TooSoon(Wait {
+                kind,
+                waited,
+                cooldown,
+            }) => write!(
                 f,
-                "a burst came back after {waited:.1} s, with a cooldown of {cooldown:.1} s"
+                "a {kind} came back after {waited:.1} s, with a cooldown of {cooldown:.1} s"
             ),
         }
     }

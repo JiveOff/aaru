@@ -444,6 +444,20 @@ class Formulas:
             self.guarded[name] = self.needs(name)
         return sorted(self.guarded[name].get(id(part), ()))
 
+    @staticmethod
+    def limit(action):
+        """`min` or `max` for a value that is only set when it is already past it."""
+        tests = action.get("predicates") or [{}]
+        key = action.get("overrideMapKey") or action.get("key")
+        test = tests[0]
+        same = key == test.get("targetKey", test.get("key")) and action.get("value") == test.get(
+            "targetValue", test.get("value")
+        )
+        if len(tests) != 1 or not same or key is None:
+            return None
+        logic = test.get("logic") or test.get("compareType")
+        return {"GreaterOrEqual": "min", "LesserOrEqual": "max"}.get(logic)
+
     def values(self, ability, param, seen=()):
         """`[(ability, formula, needs)]`, in the game's order. With a fourth: it grows by that much,
         up to the formula. `None` in it: a value of any kind."""
@@ -459,6 +473,9 @@ class Formulas:
                 source = d.get("globalValueKey" if kind != "CopyGlobalValue" else "srcKey")
                 more = self.values(None, source, seen)
                 found += [v and (*v[:2], sorted({*v[2], *needs}), *v[3:]) for v in more]
+            elif found and (limit := self.limit(d)):
+                bound = tokens(d.get("value")) or [0]
+                found = [v and len(v) == 3 and (v[0], [*v[1], *bound, limit], v[2]) or v for v in found]
             elif kind in SET_LOCAL - {"SetRandomOverrideMapValue"} | SET_GLOBAL:
                 found.append((name, tokens(d.get("value")) or [0], needs))
             elif d.get("useLimitRange") and (most := tokens(d.get("maxValue"))):

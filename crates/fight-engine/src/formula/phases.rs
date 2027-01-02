@@ -18,6 +18,9 @@ const MISSES: i32 = -100;
 const HINTS: i32 = 1;
 /// What a change must be worth, and the same to change back.
 const COST: i32 = 3 * FITS;
+/// From raised to weaker, once the raised ones have explained something: the usual course of the
+/// bosses that have both, seen in every fight that goes that far.
+const BREAKS: i32 = FITS;
 
 /// The change of resistance of each hit that has one, by its place in the strikes.
 pub(super) fn find(scene: &Scene, tables: &Tables) -> HashMap<usize, f64> {
@@ -132,10 +135,12 @@ fn best(hits: &[(usize, Vec<i32>)], changes: &[f64]) -> Vec<(usize, f64)> {
         let states = scores.iter_mut().zip(&mut explained).zip(changes);
         for (index, ((own, explained), change)) in states.enumerate() {
             let ((leader, score), before) = if *change < 0.0 { broken } else { any };
-            let moves = score - COST > *own;
+            let breaks = *change < 0.0 && changes.get(leader).is_some_and(|from| *from > 0.0);
+            let cost = if breaks { BREAKS } else { COST };
+            let moves = score - cost > *own;
             came.push(if moves { leader } else { index });
             if moves {
-                (*own, *explained) = (score - COST, before);
+                (*own, *explained) = (score - cost, before);
             }
             let says = says.get(index).copied().unwrap_or_default();
             *own += says;

@@ -10,6 +10,13 @@ RATIO = "Actor_SkillCDMinusRatio"
 SLOTS = {2: "skill", 5: "burst"}
 
 
+def shortens(formulas, config):
+    """Whether a weapon or a set of artifacts changes the cooldowns of who wears it."""
+    given = (a.get("abilityName") for a in formulas.open.get(config, []))
+    parts = [formulas.open.get(config, []), *(formulas.worn.get(name) or {} for name in given)]
+    return any(part.get("$type") in CHANGES for side in parts for part in dicts(side))
+
+
 def cooldowns(formulas, avatars, depots, skills, constellations, key):
     """By talent: its cooldown, and the characters who can shorten it, with the constellation needed."""
     found, owners, anyone = {}, {}, {"skill": set(), "burst": set()}

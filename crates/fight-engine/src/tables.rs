@@ -63,6 +63,9 @@ pub(crate) struct Cooldowns {
     pub talents: HashMap<u64, Cooldown>,
     /// Who can shorten those of the whole team, by kind of talent.
     pub anyone: HashMap<String, Vec<(String, u32)>>,
+    /// The weapons and the sets that shorten the skill of who wears them.
+    #[serde(default)]
+    pub gear: HashSet<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -70,12 +73,18 @@ pub(crate) struct Cooldown {
     /// `skill` or `burst`.
     pub kind: String,
     pub seconds: f64,
+    #[serde(default = "one")]
+    pub charges: u32,
     /// What shortens every cooldown does not count.
     #[serde(default)]
     pub fixed: bool,
     /// Who can shorten it, with the constellation that it takes.
     #[serde(default)]
     pub shortened: Vec<(String, u32)>,
+}
+
+fn one() -> u32 {
+    1
 }
 
 /// At level 1, with its curve.
@@ -230,6 +239,9 @@ pub(crate) struct Attack {
     pub element: Option<String>,
     /// The reaction whose damage it deals.
     pub direct: Option<String>,
+    /// Its formula has a stat read before the impact. The bonuses are those of the impact.
+    #[serde(default)]
+    pub cached: bool,
     /// `melee`, `range`, `none` or `default`: some effects are for one only. Not known for the
     /// animated ones.
     pub reach: Option<String>,

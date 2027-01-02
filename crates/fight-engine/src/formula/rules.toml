@@ -577,6 +577,11 @@ within = 2700
 ability = "Avatar_Furina_PermanentSkill_2"
 every = 1000
 
+# Given again by each hit of a skill, not by normal attacks that count as skill damage.
+[[renewed]]
+ability = "Relic_ShieldCostUpWhenElementalArtHit"
+lasts = 3000
+
 # Half of it is for who is off the field: the file can have both for a while.
 [[highest]]
 ability = "Weapon_Catalyst_Nicole"
@@ -864,11 +869,26 @@ stats = [
     { stat = "crit_damage", reactions = ["lunar_bloom"], value = 0.2 },
 ]
 
-# The Primo Geovishap of Cryo. Those of the other elements have not been seen.
+# The Primo Geovishaps, in the files that do not tell it yet. Only that of Cryo has been seen.
+[[infused]]
+of = [260501]
+element = "hydro"
+least = 0.3
+
+[[infused]]
+of = [260502]
+element = "pyro"
+least = 0.3
+
 [[infused]]
 of = [260503]
 element = "cryo"
-more = 0.2
+least = 0.3
+
+[[infused]]
+of = [260504]
+element = "electro"
+least = 0.3
 
 # Bosses whose resistances all change at once, by what was seen in real fights. Without a boss
 # here, a hit that its phase changes is not checked.

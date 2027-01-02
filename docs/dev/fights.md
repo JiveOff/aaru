@@ -432,14 +432,18 @@ see below.
 - HP and energy of the team: each amount is the one before plus `change`, within its maximum,
   and a burst needs its energy.
 - Presses and moves are those of the character on the field, give or take 0.5 s.
-- With the tables, a burst does not come back before the end of its cooldown (`src/cooldowns.rs`).
-  Its `energy` event tells when it was used, a `press` does not. `tools/cooldowns.py` finds who can
-  shorten a cooldown in the game's data, with the constellation that it takes: with them in the
-  team, and everywhere but in the Stygian Onslaught (the Abyss, domains and events can shorten
-  cooldowns without the file telling it), a short wait is not checked instead of a finding. 0.3 s
-  are left for the network and hitlag, which took 0.1 s on a real cooldown. Right 195
-  times out of 199 on real fights, no finding (2027-01-02). Skills need more: no event tells yet
-  when one was really used.
+- With the tables, a skill or a burst does not come back before the end of its cooldown
+  (`src/cooldowns.rs`). A `press` does not tell that it was used: the `energy` event of a burst
+  does, and the `cooldown` event with `start` of a skill. Resets, seconds and shares told by the
+  file are taken off, and charges counted. `tools/cooldowns.py` finds who can shorten a cooldown in
+  the game's data, with the constellation that it takes, and the gear that does (Sacrificial
+  series, Thundering Fury, Gambler). With them, and everywhere but in the Stygian Onslaught (the
+  Abyss, domains and events can shorten cooldowns without the file telling it), a short wait is not
+  checked instead of a finding. 0.3 s are left for the network and hitlag, which took 0.1 s on a
+  real cooldown.
+- On 37 real fights read as if they were all from the Stygian Onslaught, where nothing excuses a
+  short wait: 215 right, no finding (2027-01-02). Bennett, the Raiden Shogun and Yae Miko have no
+  start for their skill: it is not checked.
 - The same HP loss that no hit explains, ten times or more in a fight, comes from the place: it is
   not checked. Special energy up to 10 points above what its events give is not checked either.
 - Buffs do not end before they start, and a constellation's needs that constellation in `build`.
@@ -645,12 +649,38 @@ see below.
   field (Nahida's Elemental Mastery, Lauma's skill 61 ms after the swap), and one that starts then
   can count already: what is launched and the shares of a reaction are tried with and without it,
   and the hit is inferred at most.
+- A hit that nothing explains is tried again with what the file tells a little wrong of the buffs
+  (`Doubt`), one at a time, and is inferred at most. Each one was needed by real hits, which then fit
+  within 0.005%:
+  - `Blinking`: Aaru does not tell a buff that is off for 300 ms at most (`BLINK_MS`). Only when
+    something else shows it: the same giver gives it back to a teammate just after, casts the burst
+    that gives it again, or has no hit to renew it (`[[renewed]]`: 3 s for Tenacity of the
+    Millelith, and the normal attacks that count as skill damage do not renew it).
+  - `Since`: an attack left behind does not have what was given in the 100 ms before (the Raiden
+    Shogun's skill, 63 ms after the start of her second constellation).
+  - `Ended`: a buff with a count of hits stays 60 ms more, but not always.
+  - `Lingering`: Golden Troupe stayed 7, 106 and 147 ms more than its 2 s on the field.
+  - `Arriving` and `Leaving`: a hit told 2 or 3 ms before a swap can be after it. Who leaves has
+    nothing of the field left, who arrives only has their own effects.
+- The damage of a reaction has no owner in the packets: Aaru takes the last one who triggered it on
+  that enemy. With two within 0.2 s, it can be the other one (Xiangling's Overloaded, given to
+  Bennett): both are tried.
+- A skill pressed again less than 0.3 s before a hit has launched nothing yet: what the one before
+  left behind is tried too (Fischl's raven).
+- `cached`: some Lunar and Stellar attacks copy the ATK of their owner when they start, and keep
+  nothing else of that moment (Odette's partner, Ineffa's relay, Linnea's Lumi), from the game's
+  data.
+- When more than 16 amounts are possible, those of the very moment of the hit are looked at first,
+  if they are 16 at most.
+- What `[[blessed]]` and `[[given]]` add is left out while the file tells it itself: the 200 base ATK
+  of Mavuika's second constellation counted twice.
 - `[[cast]]`: an effect of a press for the whole team, tried with and without when the file never has
   it: Lauma's Pale Hymn and first passive, missing in a file of 0.1.6. What her skill adds to the
   hymn is not told, so up to 36 hits can have it. A recording had 30.
 - `moonsign` in `[[given]]`: what a weapon adds at the second level of the Moonsign (Blackmarrow
   Lantern, seen in a real fight, and Prospector's Shovel, not seen).
-- `[[infused]]`: a resistance that an enemy has on top of what the file says (Primo Geovishap, Cryo).
+- `[[infused]]`: the least resistance that an enemy has to an element, when the file says less (the
+  Primo Geovishaps, 30% to their own).
 - `at_impact`: bonuses for an element that the game does not put among the stats, such as some
   blessings of the Abyss. They are read when the hit lands.
 - `unless_all`: Xilonen's second constellation gives its Geo bonus to all, unless her three samplers
@@ -773,6 +803,9 @@ see below.
 - Tried the same day on ten fights of five teams that had never been used to write a rule: 2,607
   hits out of 2,915 fit at the first run (89.4%), none was an alert, and 2,893 after the fixes,
   once the recordings were read again by a version that tells more bonuses.
+- On 2027-01-02, every hit has an explanation in the nine fights of the Abyss (543), these ten fights
+  (2,915) and the six with Lunar reactions (1,303). With one hit in five moved by 1 to 25%, 3 out
+  of 3,300 still fit; with all of them raised by 1%, 5 out of 5,500.
 - Her 382 hits in 7 of 159 saved fights, confirmed by code written for Skirk alone, are confirmed
   by this one too. Anastasya's second constellation gives 50% CRIT DMG when she taps her skill:
   files before the version that reads it do not tell.

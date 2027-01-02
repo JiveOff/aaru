@@ -436,9 +436,38 @@ fn add_blessed(all: &mut Vec<(i64, Buff)>, file: &File, sheets: &HashMap<&str, S
         if is_blessed(&member.name, sheets) {
             let sheet = sheets.get(member.name.as_str());
             let found = sheet.into_iter().flat_map(|sheet| blessed(sheet, member));
-            all.extend(found.map(|buff| (ALWAYS, buff)));
+            let found: Vec<_> = found.flat_map(|buff| untold(all, &buff)).collect();
+            all.extend(found);
         }
     }
+}
+
+/// The times when the file does not tell a buff by itself.
+fn untold(all: &[(i64, Buff)], buff: &Buff) -> Vec<(i64, Buff)> {
+    let told = all.iter().filter(|(_, other)| {
+        let same = other.to == buff.to && other.ability.hash() == buff.ability.hash();
+        buff.ability.hash().is_some() && same && is_same(other, buff)
+    });
+    let mut told: Vec<_> = told.map(|(t, other)| (*t, other.until)).collect();
+    told.sort_unstable();
+    let mut free = vec![];
+    let mut from = Some(ALWAYS);
+    for (t, until) in told {
+        let Some(start) = from else { break };
+        if t > start {
+            let until = Some(t);
+            free.push((
+                start,
+                Buff {
+                    until,
+                    ..buff.clone()
+                },
+            ));
+        }
+        from = until.map(|until| until.max(start));
+    }
+    free.extend(from.map(|start| (start, buff.clone())));
+    free
 }
 
 fn is_blessed(name: &str, sheets: &HashMap<&str, Sheet>) -> bool {
@@ -455,6 +484,10 @@ fn blessed(sheet: &Sheet, member: &Member) -> Vec<Buff> {
     let found = rules.map(|rule| Buff {
         from: Some(member.name.clone()),
         to: member.name.clone(),
+        ability: rule
+            .ability
+            .as_ref()
+            .map_or_else(Ability::default, |a| Ability::numbered(a.hash())),
         on_field: rule.on_field.then_some(true),
         blessed: true,
         stats: rule.stats.clone(),

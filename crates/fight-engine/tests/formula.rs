@@ -540,6 +540,27 @@ fn a_passive_raises_the_base_of_lunar_damage() {
 }
 
 #[test]
+fn some_attacks_only_keep_the_atk_of_their_start() {
+    let (mut tables, hit) = with_skill("electro");
+    tables["abilities"]["2"]["attacks"][0]["direct"] = json!("lunar_charged");
+    let mut short = buff(0, "c1", "atk", 230.0);
+    short["until"] = json!(900);
+    // 460 x 2 x 3 x 0.9, then twice as much with the bonus of the start, gone at the hit.
+    let check = |cached: bool, damage: f64| {
+        let mut tables = tables.clone();
+        tables["abilities"]["2"]["attacks"][0]["cached"] = json!(cached);
+        let mut more = buff(0, "c1", "lunar_charged_reaction", 1.0);
+        more["until"] = json!(900);
+        let mut file = fight(vec![short.clone(), more, hit(1000, damage)]);
+        file["enemies"][0]["resistances"]["electro"] = json!(0.1);
+        file["team"].as_array_mut().unwrap().truncate(1);
+        formula_with(&file, &tables).inferred
+    };
+    assert_eq!((check(true, 2484.0), check(true, 4968.0)), (1, 0));
+    assert_eq!((check(false, 2484.0), check(false, 4968.0)), (0, 1));
+}
+
+#[test]
 fn bonuses_for_a_reaction_only_raise_its_own_damage() {
     let mut blow = attack("skill", 0, "cryo", "star");
     blow["direct"] = json!("stellar_conduct");
@@ -682,6 +703,64 @@ fn a_buff_that_ends_with_a_hit_can_be_gone() {
     assert_eq!(check(150, 207.0), (0, 0));
     assert_eq!(check(100, 227.7), (0, 1));
     assert_eq!(check(100, 207.0), (0, 1));
+}
+
+#[test]
+fn a_hit_on_its_way_does_not_have_what_was_just_given() {
+    let (tables, hit) = with_skill("cryo");
+    let check = |t: i64, summon: bool, damage: f64| {
+        let mut hit = hit(t, damage);
+        hit["summon"] = json!(summon);
+        let events = vec![buff(0, "c1", "damage", 0.1), hit];
+        let check = formula_with(&fight(events), &tables);
+        (check.confirmed, check.inferred)
+    };
+    assert_eq!(
+        (check(60, true, 227.7), check(60, true, 207.0)),
+        ((1, 0), (0, 1))
+    );
+    assert_eq!(
+        (check(150, true, 207.0), check(60, false, 207.0)),
+        ((0, 0), (0, 0))
+    );
+}
+
+#[test]
+fn a_buff_can_be_off_for_an_instant() {
+    let (tables, hit) = with_skill("cryo");
+    let given = |t: i64, to: &str, ability: &str| {
+        let mut buff = buff(t, to, "atk", 23.0);
+        buff["ability"] = json!(ability);
+        buff["origin"] = json!("burst");
+        buff
+    };
+    let without = |more: Vec<Value>, t: i64| {
+        let mut events = more;
+        events.push(hit(t, 207.0));
+        events.sort_by_key(|event| event["t"].as_i64());
+        formula_with(&fight(events), &tables).inferred
+    };
+    // Given back to a teammate 0.2 s after the hit, or too long after it.
+    let again = |t: i64| vec![given(-5000, "c1", "Gift"), given(t, "c2", "Gift")];
+    assert_eq!(
+        (without(again(3200), 3000), without(again(3400), 3000)),
+        (1, 0)
+    );
+    // The burst of its giver replaces it.
+    let burst = json!({ "t": 2000, "type": "press", "by": "c2", "action": "burst" });
+    let cast = || vec![given(-5000, "c1", "Gift"), burst.clone()];
+    assert_eq!((without(cast(), 3000), without(cast(), 4500)), (1, 0));
+    // Three seconds after the last skill of its giver, and a little before the next one.
+    let tenacity = "Relic_ShieldCostUpWhenElementalArtHit";
+    let skills = |next: i64| {
+        let first = given(-5000, "c1", tenacity);
+        vec![first, furina(0), furina(next)]
+    };
+    assert_eq!(
+        (without(skills(3300), 3100), without(skills(2900), 3100)),
+        (1, 0)
+    );
+    assert_eq!(without(skills(3500), 3100), 0);
 }
 
 #[test]
@@ -863,12 +942,50 @@ fn a_bonus_can_end_a_while_after_coming_back() {
     // 230 x 1.25 / 2 x 0.9, then without the bonus.
     let check = formula(&fight(vec![
         swap(0, "c2"),
-        told,
+        told.clone(),
         swap(1000, "c1"),
         normal(1500, "physical", 1, false, 129.375),
         normal(3500, "physical", 1, false, 103.5),
     ]));
     assert_eq!((check.confirmed, check.unchecked), (2, 0));
+    // It can go a little later than that.
+    let late = |t: i64| {
+        let hit = normal(t, "physical", 1, false, 129.375);
+        formula(&fight(vec![
+            swap(0, "c2"),
+            told.clone(),
+            swap(1000, "c1"),
+            hit,
+        ]))
+        .inferred
+    };
+    assert_eq!((late(3150), late(3250)), (1, 0));
+}
+
+#[test]
+fn a_hit_can_be_told_with_a_swap() {
+    let (tables, hit) = with_skill("cryo");
+    let check = |from: &str, swapped: &str, damage: f64| {
+        let mut gift = buff(-5000, "c1", "atk", 23.0);
+        gift["from"] = json!(from);
+        gift["on_field"] = json!(true);
+        let first = if swapped == "c1" { "c2" } else { "c1" };
+        let events = vec![
+            swap(-6000, first),
+            gift,
+            hit(100, damage),
+            swap(102, swapped),
+        ];
+        let check = formula_with(&fight(events), &tables);
+        (check.confirmed, check.inferred)
+    };
+    // Who leaves the field has nothing of it left.
+    assert_eq!(check("c2", "c2", 227.7), (1, 0));
+    assert_eq!(check("c2", "c2", 207.0), (0, 1));
+    // Who comes on it has their own effects already, not those of the others.
+    assert_eq!(check("c1", "c1", 207.0), (1, 0));
+    assert_eq!(check("c1", "c1", 227.7), (0, 1));
+    assert_eq!(check("c2", "c1", 227.7), (0, 0));
 }
 
 #[test]
@@ -952,6 +1069,10 @@ fn a_boss_can_change_its_resistances() {
     let all = hits(0, 1.0).chain(hits(2000, weak)).collect();
     assert_eq!(check(all, 25_135_207), (0, 20));
     assert_eq!(check(hits(0, weak).collect(), 25_135_207), (0, 0));
+    // One is not enough to change by itself, but is when the raised ones are over.
+    let short = |first: f64| hits(0, first).chain(hits(2000, weak).take(1)).collect();
+    assert_eq!(check(short(1.0), 25_135_207), (0, 10));
+    assert_eq!(check(short(phase), 25_135_207), (0, 11));
     // A few hits before it fights, and one between its defence and its weakness.
     let few = hits(0, phase).take(4);
     let all = few.chain(hits(2000, 1.0)).collect();
@@ -1008,6 +1129,40 @@ fn a_reaction_deals_damage_by_itself() {
     assert_eq!(hit(25.0, false).unchecked, 1);
     // No CRIT Hit without Nahida.
     assert_eq!(hit(24.75, true).unchecked, 1);
+}
+
+#[test]
+fn a_reaction_can_be_the_one_of_a_teammate() {
+    let mut tables = tables();
+    tables["reaction_levels"] = json!([10.0]);
+    let check = |triggered: bool| {
+        let mut hit = normal(100, "pyro", 1, false, 222.75);
+        for key in ["ability", "action", "step"] {
+            hit.as_object_mut().expect("a hit").remove(key);
+        }
+        // 2.75 x 10 x (1 + 16 x 2000 / 4000) x 0.9.
+        let mut events = vec![buff(-5000, "c2", "em", 2000.0), hit];
+        events.extend(triggered.then(|| {
+            json!({ "t": 90, "type": "reaction", "from": "c2", "to": "e1", "reaction": "overloaded" })
+        }));
+        events.sort_by_key(|event| event["t"].as_i64());
+        let mut file = fight(events);
+        file["enemies"][0]["resistances"]["pyro"] = json!(0.1);
+        let mut second = file["build"]["characters"][0].clone();
+        second["key"] = json!("Furina");
+        let characters = file["build"]["characters"].as_array_mut();
+        characters.expect("characters").push(second);
+        for (list, slot) in [("weapons", 0), ("artifacts", 0)] {
+            let mut item = file["build"][list][slot].clone();
+            item["location"] = json!("Furina");
+            file["build"][list]
+                .as_array_mut()
+                .expect("a list")
+                .push(item);
+        }
+        formula_with(&file, &tables).unchecked
+    };
+    assert_eq!((check(true), check(false)), (0, 1));
 }
 
 #[test]
@@ -1308,8 +1463,13 @@ fn nightsoul_gives_base_atk() {
             *of = json!("Mavuika");
         }
     }
-    let check = |constellation: u32, damage: f64| {
-        let mut file = fight(vec![normal(100, "physical", 1, false, damage)]);
+    let check = |constellation: u32, told: bool, damage: f64| {
+        let mut base = buff(0, "c1", "base_atk", 200.0);
+        base["ability"] = json!("Avatar_Mavuika_Constellation_2");
+        let hit = normal(100, "physical", 1, false, damage);
+        let mut events = vec![hit];
+        events.splice(..0, told.then_some(base));
+        let mut file = fight(events);
         file["team"][0]["key"] = json!("Mavuika");
         file["build"]["characters"][0]["key"] = json!("Mavuika");
         file["build"]["characters"][0]["constellation"] = json!(constellation);
@@ -1319,11 +1479,14 @@ fn nightsoul_gives_base_atk() {
                 item["location"] = json!("Mavuika");
             }
         }
-        formula_with(&file, &tables).inferred
+        let check = formula_with(&file, &tables);
+        check.confirmed + check.inferred
     };
     // (150 + 200) x 1.2 + 50, by 0.45. The file does not tell when: both are right.
-    assert_eq!((check(2, 103.5), check(2, 211.5)), (1, 1));
-    assert_eq!(check(1, 211.5), 0);
+    assert_eq!((check(2, false, 103.5), check(2, false, 211.5)), (1, 1));
+    assert_eq!(check(1, false, 211.5), 0);
+    // It does: not twice.
+    assert_eq!((check(2, true, 211.5), check(2, true, 319.5)), (1, 0));
 }
 
 #[test]
@@ -1502,8 +1665,18 @@ fn what_is_launched_can_be_so_after_the_press() {
     short["until"] = json!(900);
     let press = json!({ "t": 100, "type": "press", "by": "c1", "action": "skill" });
     // Twice the ATK, for 0.3 s only, long before the hit.
-    let check = formula_with(&fight(vec![press, short, hit(5000, 414.0)]), &tables);
-    assert_eq!(check.inferred, 1);
+    let before = || vec![press.clone(), short.clone()];
+    let check = |mut events: Vec<Value>| {
+        events.push(hit(5000, 414.0));
+        formula_with(&fight(events), &tables).inferred
+    };
+    assert_eq!(check(before()), 1);
+    // The skill pressed again just before has launched nothing yet.
+    let again = |t: i64| {
+        let press = json!({ "t": t, "type": "press", "by": "c1", "action": "skill" });
+        before().into_iter().chain([press]).collect()
+    };
+    assert_eq!((check(again(4900)), check(again(4000))), (1, 0));
 }
 
 #[test]
@@ -2262,4 +2435,59 @@ fn a_burst_waits_for_its_cooldown() {
         file["mode"] = mode;
         assert_eq!(check(&file, &tables), (0, 1, 0));
     }
+}
+
+#[test]
+fn a_skill_waits_for_its_cooldown() {
+    let mut tables = tables();
+    tables["cooldowns"] = json!({
+        "talents": {
+            "8": { "kind": "skill", "seconds": 10.0 },
+            "9": { "kind": "skill", "seconds": 10.0 },
+            "10": { "kind": "skill", "seconds": 10.0, "charges": 2 },
+        },
+        "anyone": {},
+        "gear": ["SacrificialSword"],
+    });
+    let start = |t: i64, skill: u64| json!({ "t": t, "type": "cooldown", "of": "c1", "action": "skill", "skill": skill, "start": true });
+    let change = |t: i64, what: &str, value: Value| {
+        let mut event = json!({ "t": t, "type": "cooldown", "of": "c1", "action": "skill" });
+        event[what] = value;
+        event
+    };
+    let weapon = |key: &str| json!([{ "key": key, "level": 90, "ascension": 6, "refinement": 1, "location": "Skirk" }]);
+    let check = |events: Vec<Value>, key: &str| {
+        let mut file = fight(events);
+        file["mode"] = json!({ "type": "stygian" });
+        file["build"]["weapons"] = weapon(key);
+        let file = fight_engine::read(&file.to_string()).expect("a valid file");
+        let tables = Tables::read(&tables.to_string()).expect("valid tables");
+        let report = fight_engine::check_with(&file, &tables);
+        let check = report.topic(Topic::Cooldowns).expect("a check");
+        (check.confirmed, check.unchecked, check.findings.len())
+    };
+    let usual = "Other";
+    assert_eq!(check(vec![start(0, 8), start(9_800, 8)], usual), (1, 0, 0));
+    assert_eq!(check(vec![start(0, 8), start(7_000, 8)], usual), (0, 0, 1));
+    assert_eq!(
+        check(vec![start(0, 8), start(7_000, 8)], "SacrificialSword"),
+        (0, 1, 0)
+    );
+    // Two at once are a single use.
+    let both = [0, 7_000].map(|t| [start(t, 8), start(t, 9)]).concat();
+    assert_eq!(check(both, usual), (0, 0, 1));
+    for (what, value, expected) in [
+        ("reset", json!(true), (1, 0, 0)),
+        ("seconds", json!(-3.0), (1, 0, 0)),
+        ("seconds", json!(-2.0), (0, 0, 1)),
+        ("share", json!(-0.3), (1, 0, 0)),
+        // By how much is not known.
+        ("ability", json!("Talent"), (0, 1, 0)),
+    ] {
+        let events = vec![start(0, 8), change(500, what, value), start(7_000, 8)];
+        assert_eq!(check(events, usual), expected, "{what}");
+    }
+    let charges = |third| vec![start(0, 10), start(2_000, 10), start(third, 10)];
+    assert_eq!(check(charges(10_000), usual), (2, 0, 0));
+    assert_eq!(check(charges(8_000), usual), (1, 0, 1));
 }

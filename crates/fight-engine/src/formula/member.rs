@@ -17,6 +17,8 @@ use crate::tables::{Attack, Character, Raised, Tables, Token};
 const KEPT: i64 = 1500;
 /// The same for an attack of the character itself.
 const ON_ITS_WAY: i64 = 200;
+/// How long a skill or a burst takes to launch something, at least.
+const STARTING: i64 = 300;
 /// How long before a hit the one that it follows can be.
 const APART: i64 = 250;
 const FAR: i64 = 1200;
@@ -371,8 +373,10 @@ impl<'a> Member<'a> {
         moments.extend(self.pressed(t));
         let likely = moments.len();
         moments.extend(self.scene.turns(self.name, t).then_some(t + 1));
+        let replaced = self.replaced(t);
+        moments.extend(replaced.iter().copied());
         // What is launched can be so a while after the press.
-        for press in self.pressed(t) {
+        for press in self.pressed(t).into_iter().chain(replaced) {
             let slow = RULES.slow.iter().find(|rule| {
                 rule.of == self.key
                     && self.scene.pressed(self.name, &rule.press, t) == Some(press - 1)
@@ -469,7 +473,7 @@ impl<'a> Member<'a> {
                                 bonus: bonus + own.damage,
                                 crit_damage: crit_damage + own.crit_damage,
                                 ignored_def: own.ignored_def,
-                                at,
+                                at: if attack.cached { at.max(strike.t) } else { at },
                                 usual: index == 0,
                                 unlikely: index >= sooner,
                                 kept,
@@ -1077,6 +1081,16 @@ impl<'a> Member<'a> {
     fn pressed(&self, t: i64) -> Vec<i64> {
         let last = |wanted| Some(self.scene.pressed(self.name, wanted, t)? + 1);
         ["skill", "burst"].into_iter().filter_map(last).collect()
+    }
+
+    /// The skill and the burst before those pressed just now, which have launched nothing yet.
+    fn replaced(&self, t: i64) -> Vec<i64> {
+        let before = |wanted| {
+            let last = self.scene.pressed(self.name, wanted, t)?;
+            let before = self.scene.pressed(self.name, wanted, last - AGAIN)?;
+            (t - last < STARTING).then_some(before + 1)
+        };
+        ["skill", "burst"].into_iter().filter_map(before).collect()
     }
 
     /// When the stats of a hit were read, for those that keep them.

@@ -7,7 +7,7 @@ use std::iter::repeat;
 use super::expression::work_out;
 use super::given::{self, ALWAYS, element_of};
 use super::member::Member;
-use super::rules::{Consumed, Follows, Healthy, Named, RULES, counted_down};
+use super::rules::{Blessed, Consumed, Follows, Healthy, Named, RULES, counted_down};
 use super::stats::Sheet;
 use super::{Raise, alone, phases, thundercloud, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
@@ -18,6 +18,14 @@ use crate::tables::{Attack, Formula, Limit, Tables, Token};
 const TOGETHER: i64 = 200;
 /// A hit sent just before the end of a buff can come after it.
 const LATE: i64 = 60;
+/// Aaru tells nothing of a buff that is put back sooner than this.
+const BLINK: i64 = 300;
+/// How long after the press a burst can replace what the one before gives.
+const REPLACES: i64 = 2000;
+/// How much later than its time an effect for those off the field can go: seen up to 147 ms.
+const LINGER: i64 = 200;
+/// How long before the file tells it someone can already be on the field, or off it.
+const EARLY: i64 = 50;
 /// How long the damage of a reaction can take to come.
 const JUST_BEFORE: i64 = 200;
 /// Between a hit and the effect that it brings.
@@ -51,6 +59,25 @@ pub(super) struct Scene<'a> {
     shifts: HashMap<usize, f64>,
     /// Whether what Nightsoul's Blessing gives counts: both are tried.
     pub blessed: Cell<bool>,
+    /// What is supposed of the buffs.
+    pub doubt: Cell<Doubt>,
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum Doubt {
+    Nothing,
+    /// Those that may have been off for an instant do not count.
+    Blinking,
+    /// Nor do those given from then on.
+    Since(i64),
+    /// Nor do those that ended just before.
+    Ended,
+    /// Those that are kept for a while on the field are still there.
+    Lingering,
+    /// Who takes the field just after already has their own effects of the field.
+    Arriving,
+    /// Who leaves it just after has nothing of the field left.
+    Leaving,
 }
 
 pub(super) struct Strike<'a> {
@@ -153,6 +180,7 @@ impl<'a> Scene<'a> {
             swaps: Vec::new(),
             shifts: HashMap::new(),
             blessed: Cell::new(false),
+            doubt: Cell::new(Doubt::Nothing),
         };
         if let Some(build) = &file.build {
             let sheets = file.team.iter().filter_map(|member| {
@@ -324,6 +352,98 @@ impl<'a> Scene<'a> {
         buffs.any(|(_, buff)| buff.blessed && buff.to == name)
     }
 
+    /// Whether the file tells something that only it gives.
+    pub fn is_blessed(&self, name: &str, t: i64) -> bool {
+        self.buffs.iter().any(|(start, buff)| {
+            let holds = *start <= t && buff.until.is_none_or(|until| until > t);
+            let only_there = |rule: &Blessed| {
+                let ability = rule.ability.as_ref();
+                ability.is_some_and(|ability| ability.is(&buff.ability))
+            };
+            holds && !buff.blessed && buff.to == name && RULES.blessed.iter().any(only_there)
+        })
+    }
+
+    fn leaves_out(&self, at: i64, buff: &Buff, t: i64) -> bool {
+        match self.doubt.get() {
+            Doubt::Ended => buff.until.is_some_and(|until| until < t),
+            Doubt::Nothing | Doubt::Lingering | Doubt::Arriving | Doubt::Leaving => false,
+            Doubt::Blinking => self.may_blink(at, buff, t),
+            Doubt::Since(start) => (start..t).contains(&at),
+        }
+    }
+
+    /// Whether a buff can have been off for an instant that the file does not tell. Something else
+    /// has to show it.
+    fn may_blink(&self, at: i64, buff: &Buff, t: i64) -> bool {
+        let goes_on = |back| at < t && buff.until.is_none_or(|until| until > back);
+        // Its giver put it back on a teammate just after.
+        let given_back = self.buffs.iter().any(|(back, other)| {
+            let same = other.ability.hash() == buff.ability.hash() && other.from == buff.from;
+            (t..=t + BLINK).contains(back) && same && other.to != buff.to && goes_on(*back)
+        });
+        given_back || goes_on(t) && (self.is_cast_again(at, buff, t) || self.ran_out(buff, t))
+    }
+
+    /// Whether the burst that gives a buff started again just before: the new one replaces it.
+    fn is_cast_again(&self, at: i64, buff: &Buff, t: i64) -> bool {
+        let giver = buff.from.as_deref();
+        let giver = giver.filter(|_| buff.origin.as_deref() == Some("burst"));
+        let press = giver.and_then(|giver| self.pressed(giver, "burst", t));
+        press.is_some_and(|press| press > at && t - press <= REPLACES)
+    }
+
+    /// Whether the skill of who gives a buff had not hit for as long as it lasts, and hit again
+    /// just after.
+    fn ran_out(&self, buff: &Buff, t: i64) -> bool {
+        let mut rules = RULES.renewed.iter();
+        let Some(rule) = rules.find(|rule| rule.ability.is(&buff.ability)) else {
+            return false;
+        };
+        let hits = self.strikes.iter().filter(|strike| {
+            let blow = strike.blow;
+            blow.from == buff.from
+                && blow.origin.as_deref() == Some("skill")
+                && strike.action.is_none()
+        });
+        let hits = hits.map(|strike| strike.t);
+        let before = hits.clone().filter(|hit| *hit <= t).max();
+        let mut after = hits.filter(|hit| *hit > t);
+        before.is_none_or(|before| t - before > rule.lasts) && after.any(|hit| hit <= t + BLINK)
+    }
+
+    /// What can be supposed for a hit that nothing explains.
+    pub fn doubts(&self, name: &str, strike: &Strike) -> Vec<Doubt> {
+        let t = strike.t;
+        let own = || self.buffs.iter().filter(|(_, buff)| buff.to == name);
+        let blinks = own().any(|(at, buff)| self.may_blink(*at, buff, t));
+        // An attack already on its way does not have what was just given.
+        let just = (t - UNSETTLED..t).rev();
+        let just = just.filter(|start| strike.blow.summon && own().any(|(at, _)| at == start));
+        let just = just.map(Doubt::Since);
+        let time = self.time_on_field(name, t);
+        let lingers = own().any(|(_, buff)| {
+            let untold = RULES.untold.iter().find(|r| r.ability.is(&buff.ability));
+            let kept = untold.and_then(|rule| rule.off_field).unwrap_or(buff.kept);
+            let over = |time| (kept + 1..=kept + LINGER).contains(&time);
+            kept > 0 && time.is_some_and(over)
+        });
+        let next = self.time_on_field(name, t + EARLY);
+        let ended = own().any(|(_, buff)| {
+            buff.until
+                .is_some_and(|until| (until..=until + late(buff)).contains(&t) && until < t)
+        });
+        let doubts = [
+            (blinks, Doubt::Blinking),
+            (ended, Doubt::Ended),
+            (lingers, Doubt::Lingering),
+            (time.is_none() && next.is_some(), Doubt::Arriving),
+            (time.is_some() && next.is_none(), Doubt::Leaving),
+        ];
+        let doubts = doubts.into_iter().filter(|(can, _)| *can);
+        doubts.map(|(_, doubt)| doubt).chain(just).collect()
+    }
+
     /// How long someone has been on the field.
     fn time_on_field(&self, name: &str, t: i64) -> Option<i64> {
         let mut since = None;
@@ -333,16 +453,31 @@ impl<'a> Scene<'a> {
         since.map(|since| t - since)
     }
 
+    /// Whether an effect for those off the field still is on someone who came on it, when it is
+    /// kept for a while.
+    fn stays(&self, kept: i64, time: i64) -> bool {
+        let lingers = kept > 0 && matches!(self.doubt.get(), Doubt::Lingering);
+        time <= kept + if lingers { LINGER } else { 0 }
+    }
+
     /// The buffs on someone, and when they were given.
     pub fn on(&self, name: &str, t: i64) -> impl Iterator<Item = (i64, &Buff)> {
         let active = |(at, buff): &(i64, &Buff)| {
             buff.to == name
                 && (!buff.blessed || self.blessed.get())
                 && *at < t
+                && !self.leaves_out(*at, buff, t)
                 && buff.until.is_none_or(|until| t <= until + late(buff))
                 && buff.on_field.is_none_or(|on| {
-                    let time = self.time_on_field(name, t);
-                    on == time.is_some() || !on && time.is_some_and(|time| time <= buff.kept)
+                    let own = on && buff.from.as_deref().is_none_or(|from| from == name);
+                    let early = match self.doubt.get() {
+                        Doubt::Arriving => own,
+                        Doubt::Leaving => true,
+                        _ => false,
+                    };
+                    let time = self.time_on_field(name, if early { t + EARLY } else { t });
+                    on == time.is_some()
+                        || !on && time.is_some_and(|time| self.stays(buff.kept, time))
                 })
         };
         let all = self.buffs.iter().map(|(at, buff)| (*at, buff));
@@ -491,7 +626,7 @@ impl<'a> Scene<'a> {
         let infused = RULES.infused.iter().filter(|rule| {
             rule.element == element && variant.is_some_and(|variant| rule.of.contains(&variant))
         });
-        let usual = usual + infused.map(|rule| rule.more).sum::<f64>();
+        let usual = infused.fold(usual, |usual, rule| usual.max(rule.least));
         let own = format!("{element}_resist");
         Some(usual + self.plain(&own, enemy, t)? + self.brought(strike, &own)?)
     }
@@ -787,7 +922,7 @@ impl<'a> Scene<'a> {
         let mut untold = RULES.untold.iter();
         if let Some(rule) = untold.find(|r| r.ability.is(&buff.ability)) {
             let back = rule.off_field.zip(self.time_on_field(from, hit));
-            let gone = back.is_some_and(|(kept, time)| time > kept);
+            let gone = back.is_some_and(|(kept, time)| !self.stays(kept, time));
             let usual = if gone { 0.0 } else { rule.value };
             return Some((change.value.unwrap_or(usual), None));
         }
@@ -857,9 +992,9 @@ impl<'a> Scene<'a> {
     fn is_outdone(&self, buff: &Buff, name: &str, t: i64) -> bool {
         let value = |buff: &Buff| buff.stats.first().and_then(|change| change.value);
         RULES.highest.iter().any(|r| r.ability.is(&buff.ability))
-            && self
-                .on(name, t)
-                .any(|(_, other)| other.ability == buff.ability && value(other) > value(buff))
+            && self.on(name, t).any(|(_, other)| {
+                other.ability.hash() == buff.ability.hash() && value(other) > value(buff)
+            })
     }
 
     /// The last time that someone started their skill or burst.
@@ -1150,7 +1285,7 @@ impl<'a> Scene<'a> {
     /// Hits added to a buff that goes on: the file then tells all those since its start.
     fn first_given(&self, mut at: i64, buff: &Buff, mut hits: usize) -> i64 {
         for (earlier, other) in self.buffs.iter().rev() {
-            let same = other.ability == buff.ability && other.to == buff.to;
+            let same = other.ability.hash() == buff.ability.hash() && other.to == buff.to;
             if same && other.from == buff.from && other.until == Some(at) && *earlier < at {
                 match other.hits {
                     Some(fewer) if fewer < hits => (at, hits) = (*earlier, fewer),

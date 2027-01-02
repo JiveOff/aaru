@@ -12,7 +12,7 @@ import json
 import sys
 
 import build_buffs as buffs
-from cooldowns import cooldowns
+from cooldowns import cooldowns, shortens
 from formulas import FOLDERS, WORN, Formulas, dicts, name_hash, names
 from source import DATA, source, text_files, write
 
@@ -248,6 +248,13 @@ def attacks(formulas, animated, own):
                 made["changes"] = changes
             elif formulas.is_zero(name, param):
                 made["start"] = 0
+    for ability in found.values():
+        for hit in ability["attacks"]:
+            known = (ability["params"].get(p, {}).get("values", []) for p in names(hit["formula"]))
+            stats = [v[1] for values in known for v in values if v and len(v[1]) == 1]
+            # A reaction's damage with a stat that the attack reads as it starts.
+            if hit.get("direct") and any(str(stat).startswith("@") for [stat] in stats):
+                hit["cached"] = True
     return found
 
 
@@ -341,7 +348,7 @@ def build(commit, t, text, formulas):
         return rows and formulas.always(rows[0].get("openConfig"), [a["paramList"] for a in rows])
 
     ascensions = steps(t["WeaponPromote"], "weaponPromoteId", "promoteLevel")
-    weapons = {}
+    weapons, quicker = {}, set()
     for w in t["Weapon"]:
         levels = next((affixes[i] for i in w["skillAffix"] if i in affixes), [])
         passive = [given(a["addProps"]) for a in levels]
@@ -360,6 +367,8 @@ def build(commit, t, text, formulas):
             if effect := always(levels):
                 weapons[named(w)]["always"] = effect
             config = levels and levels[0].get("openConfig")
+            if config and shortens(formulas, config):
+                quicker.add(named(w))
             if struck := formulas.struck(config, [a["paramList"] for a in levels]):
                 weapons[named(w)]["attacks"] = struck
     sets, effects = {}, {}
@@ -369,6 +378,8 @@ def build(commit, t, text, formulas):
         if rows and s["setNeedNum"][0] == 2:
             sets[named(rows[0])] = given(rows[0]["addProps"])
             for pieces, row in zip(s["setNeedNum"], rows):
+                if shortens(formulas, row.get("openConfig")):
+                    quicker.add(named(rows[0]))
                 if effect := always([row]):
                     effects.setdefault(named(rows[0]), {})[pieces] = effect
     artifacts = {}
@@ -411,7 +422,8 @@ def build(commit, t, text, formulas):
             {s["id"]: s for s in t["AvatarSkill"]},
             t["AvatarTalent"],
             named,
-        ),
+        )
+        | {"gear": sorted(quicker)},
     }
     print({k: len(v) for k, v in table.items() if k != "commit"})
     return table

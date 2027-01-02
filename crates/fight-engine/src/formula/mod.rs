@@ -22,7 +22,7 @@ use crate::tables::Tables;
 pub(crate) use explain::explain;
 use member::{Member, Recipe};
 use rules::RULES;
-use scene::{Given, Scene, Strike};
+use scene::{Doubt, Given, Scene, Strike};
 
 /// Real hits are within 0.01% of their amount, once the substats are those of their rolls.
 const TOLERANCE: f64 = 0.0005;
@@ -176,12 +176,17 @@ struct Amounts {
     unlikely: Vec<f64>,
     /// Once the buffs that end with the hit are gone.
     ended: Vec<f64>,
+    /// Those of the very moment of the hit, before and after the buffs that start or end with it.
+    moment: Vec<f64>,
 }
 
 impl Amounts {
     fn add(&mut self, recipe: &Recipe, t: i64, sure: bool, amount: f64) {
         if recipe.at > t {
             self.ended.push(amount);
+        }
+        if sure || is_then(recipe, t) {
+            add(&mut self.moment, amount);
         }
         let amounts = if sure {
             &mut self.known
@@ -196,9 +201,12 @@ impl Amounts {
     }
 
     /// The same, for the bonuses of the hit itself.
-    fn after(&mut self, amounts: Vec<f64>) {
+    fn after(&mut self, recipe: &Recipe, t: i64, amounts: Vec<f64>) {
         for amount in amounts {
             self.ended.push(amount);
+            if is_then(recipe, t) {
+                add(&mut self.moment, amount);
+            }
             add(&mut self.unlikely, amount);
         }
     }
@@ -208,6 +216,11 @@ impl Amounts {
         let same = |a: f64| self.known.iter().any(|&b| is_near(a, b, GUESSED));
         !self.ended.iter().all(|&amount| same(amount))
     }
+}
+
+/// Whether the stats are those of the hit itself.
+fn is_then(recipe: &Recipe, t: i64) -> bool {
+    recipe.usual || recipe.at == t + 1
 }
 
 /// Damage read on the screen has nothing after the point: it is cut, not rounded.
@@ -238,21 +251,50 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     (verdict, tried)
 }
 
+/// A hit that nothing explains is tried again with what the file can tell a little wrong about the buffs.
 fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let Some(strike) = scene.strikes.get(place) else {
         return (Verdict::Unknown(Reason::Attack), Tried::default());
     };
-    let damage = strike.blow.damage;
-    let gap = |expected: f64| (damage / expected - 1.0).abs();
+    let explains =
+        |verdict: &Verdict| matches!(verdict, Verdict::Right | Verdict::Among | Verdict::Inferred);
+    let first = compare_with(scene, member, place, strike);
+    if explains(&first.0) {
+        return first;
+    }
+    let from = strike.blow.from.as_deref().unwrap_or_default();
+    let again = scene.doubts(from, strike).into_iter().find_map(|doubt| {
+        scene.doubt.set(doubt);
+        let (verdict, tried) = compare_with(scene, member, place, strike);
+        explains(&verdict).then_some((Verdict::Inferred, tried))
+    });
+    scene.doubt.set(Doubt::Nothing);
+    again.unwrap_or(first)
+}
+
+/// What the recipes of a hit give.
+struct Cooked {
+    found: Amounts,
+    missing: Option<Reason>,
+    /// Nothing else is possible.
+    whole: bool,
+    is_empty: bool,
+}
+
+fn cook(scene: &Scene, member: &Member, place: usize, strike: &Strike) -> Cooked {
     let mut missing = None;
     let told = strike.blow.reaction.as_deref();
     // Older files only tell that there was one.
     let near = told.is_none().then(|| scene.raised_by(strike)).flatten();
     let mut found = Amounts::default();
     let from = strike.blow.from.as_deref().unwrap_or_default();
-    let can_be_blessed = scene.can_be_blessed(from);
-    let (mut whole, mut is_empty) = (!can_be_blessed, true);
-    for &blessed in &[false, true][..1 + usize::from(can_be_blessed)] {
+    let blessings = match (scene.can_be_blessed(from), scene.is_blessed(from, strike.t)) {
+        (false, _) => &[false][..],
+        (true, true) => &[true],
+        (true, false) => &[false, true],
+    };
+    let (mut whole, mut is_empty) = (!scene.can_be_blessed(from), true);
+    for &blessed in blessings {
         scene.blessed.set(blessed);
         let (recipes, all) = member.recipes(place);
         whole &= all;
@@ -275,16 +317,39 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
                 whole &= sure || !recipe.usual;
                 found.add(recipe, strike.t, sure, expected);
             }
-            found.after(after(scene, member, place, recipe, reaction));
+            found.after(
+                recipe,
+                strike.t,
+                after(scene, member, place, recipe, reaction),
+            );
         }
     }
     scene.blessed.set(false);
+    Cooked {
+        found,
+        missing,
+        whole,
+        is_empty,
+    }
+}
+
+fn compare_with(scene: &Scene, member: &Member, place: usize, strike: &Strike) -> (Verdict, Tried) {
+    let damage = strike.blow.damage;
+    let gap = |expected: f64| (damage / expected - 1.0).abs();
+    let from = strike.blow.from.as_deref().unwrap_or_default();
+    let Cooked {
+        found,
+        mut missing,
+        mut whole,
+        is_empty,
+    } = cook(scene, member, place, strike);
     let is_ending = found.is_ending();
     let Amounts {
         mut known,
         mut guesses,
         mut others,
         mut unlikely,
+        moment,
         ..
     } = found;
     // The amounts of the attack itself, when a reaction has many more.
@@ -323,6 +388,10 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         return (verdict, tried);
     }
     // The likely ones first: the limit is for those that had to be looked at.
+    if missing.is_none() && fits(&moment, GUESSED) && moment.len() <= MOST_GUESSES {
+        tried.guessed = moment.len();
+        return (Verdict::Inferred, tried);
+    }
     for more in [&mut Vec::new(), &mut others, &mut unlikely] {
         guesses.append(more);
         if fits(&guesses, GUESSED) && guesses.len() <= MOST_GUESSES {

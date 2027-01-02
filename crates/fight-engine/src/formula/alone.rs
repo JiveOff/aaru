@@ -78,6 +78,34 @@ pub(super) fn amounts(
     if reactions.is_empty() {
         return Ok(Vec::new());
     }
+    let level = member.reaction_level().ok_or(Reason::Reaction)?;
+    let mut amounts = dealt(scene, strike, place, &reactions, (from, level))?;
+    // Nothing tells who dealt it: Aaru takes the last one who triggered it, before or after it.
+    if blow.ability.hash().is_none() {
+        for other in scene.file.team.iter().filter(|other| other.name != from) {
+            let started = |reaction: &&&(&str, &str, f64)| {
+                scene.triggered(&other.name, reaction.1, strike.t).is_some()
+            };
+            let theirs: Vec<_> = reactions.iter().filter(started).copied().collect();
+            let level = Member::new(scene, tables, other).and_then(|other| other.reaction_level());
+            if let Some(level) = level.filter(|_| !theirs.is_empty()) {
+                amounts.extend(dealt(scene, strike, place, &theirs, (&other.name, level))?);
+            }
+        }
+    }
+    Ok(amounts)
+}
+
+/// What these reactions deal, triggered by someone of this name and level.
+fn dealt(
+    scene: &Scene,
+    strike: &Strike,
+    place: usize,
+    reactions: &[&(&str, &str, f64)],
+    (from, level): (&str, f64),
+) -> Result<Vec<f64>, Reason> {
+    let blow = strike.blow;
+    let element = blow.element.as_deref().ok_or(Reason::Attack)?;
     let critical = |reaction: &str| {
         let sheets = scene.file.team.iter().filter_map(|m| scene.sheet(&m.name));
         let mut team = sheets.map(|sheet| sheet.character);
@@ -92,7 +120,6 @@ pub(super) fn amounts(
                 })
         })
     };
-    let level = member.reaction_level().ok_or(Reason::Reaction)?;
     let resistance = scene.resistance(strike, element);
     let left = resisted(resistance.ok_or(Reason::Enemy)? + scene.shift(place));
     let mut amounts = Vec::new();

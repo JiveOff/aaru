@@ -47,6 +47,7 @@ pub(super) struct Rules {
     pub highest: Vec<Highest>,
     pub slow: Vec<Slow>,
     pub paced: Vec<Paced>,
+    pub renewed: Vec<Renewed>,
     pub allies: Vec<Allies>,
     pub healthy: Vec<Healthy>,
     pub spent: Vec<Spent>,
@@ -451,6 +452,14 @@ pub(super) struct Paced {
     pub every: i64,
 }
 
+/// An effect that each hit of its giver's skill gives again, for a time.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Renewed {
+    pub ability: Named,
+    pub lasts: i64,
+}
+
 /// An effect whose amounts do not add up: a hit only has the highest one.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -740,7 +749,7 @@ pub(super) struct Infused {
     /// The game's IDs, without the last two digits: the variant.
     pub of: Vec<u64>,
     pub element: String,
-    pub more: f64,
+    pub least: f64,
 }
 
 /// The changes of resistance of a boss, seen in real fights.
