@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use super::{Combat, End, Entity, EntityId, Hit, KEPT_SWAPS, Kind, Made, Place, Source, running};
 use crate::account::gear;
-use crate::combat::buffs::OwnEffects;
+use crate::combat::buffs::{self, OwnEffects};
 use crate::combat::endgame::Endgame;
 use crate::combat::moves::point;
 use crate::combat::origins;
@@ -360,7 +360,11 @@ impl Entity {
                 PROP_MAX_HP => self.max_hp = Some(value),
                 id => {
                     if let Some(i) = PROP_RESISTS.iter().position(|known| *known == id) {
-                        self.resists.get_or_insert_default()[i] = value;
+                        let added = match self.kind {
+                            Kind::Monster(monster) => buffs::lasting_resist(monster, i),
+                            _ => 0.0,
+                        };
+                        self.resists.get_or_insert_default()[i] = value + added;
                     }
                 }
             }

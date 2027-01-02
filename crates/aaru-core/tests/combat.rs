@@ -2688,6 +2688,26 @@ fn an_armoured_enemy_resists_more() {
     }
 }
 
+/// The game tells 10% for each element: the rest is in its data. Checked on a Cryo Primo
+/// Geovishap in a shared fight.
+#[test]
+fn some_enemies_always_resist_their_element_more() {
+    for (kind, place, resist) in [(26050301, 5, 0.3), (26050101, 2, 0.3), (20040101, 4, 0.1)] {
+        let mut combat = combat();
+        let kind = [int(p().entity.monster_id, kind)];
+        let mut body = vec![int(p().entity.id, OTHER), group(p().entity.monster, &kind)];
+        body.extend(PROP_RESISTS.iter().map(|id| {
+            let prop = [int(p().prop.id, *id), float(p().prop.value, 0.1)];
+            group(p().entity.prop, &prop)
+        }));
+        combat.command(0, p().appear.command, &group(p().appear.entity, &body));
+        combat.command(1000, p().combat.command, &hit(ODETTE, OTHER, 2.0, 1, &[]));
+        let mut expected = [0.1; 8];
+        expected[place] = resist;
+        assert_eq!(combat.fights[0].resists(OTHER, 1000), Some(expected));
+    }
+}
+
 /// A Cryo Regisvine appears protected: told apart from the rest, before any hit.
 #[test]
 fn an_enemy_can_appear_protected() {

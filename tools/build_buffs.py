@@ -534,6 +534,20 @@ def configs(place):
         yield json.loads(path.read_text("utf-8"))
 
 
+def lasting_resists(ability):
+    """What an effect adds to the resistances of its owner as soon as it is there, without an end."""
+    found = {}
+    for action in ability.get("onAdded") or []:
+        plain = action.get("$type") == "ApplyModifier" and not (action.get("predicates") or action.get("target"))
+        modifier = (ability.get("modifiers") or {}).get(action.get("modifierName")) if plain else None
+        if modifier and not modifier.get("duration"):
+            for prop, value in (modifier.get("properties") or {}).items():
+                name = stat(prop) or ""
+                if name.endswith("_resist") and isinstance(value, (int, float)) and value:
+                    found[name.removesuffix("_resist")] = value
+    return found
+
+
 def own_resists(tables, abilities, configs):
     """The effects that change the resistances of the enemy itself: armour, stages...
 
@@ -541,7 +555,7 @@ def own_resists(tables, abilities, configs):
     its `preAdd` affixes come first, then those of `configs`, in order. `counts` is the
     number of steps of each one, to notice an enemy that does not match."""
     affixes = {a["id"]: len(a.get("abilityName") or []) for a in tables["MonsterAffix"] if a.get("preAdd")}
-    effects, counts, unsure = {}, {}, set()
+    effects, counts, unsure, lasting = {}, {}, set(), {}
     for config in abilities:
         for entry in config if isinstance(config, list) else []:
             for ability in entry.values():
@@ -559,8 +573,14 @@ def own_resists(tables, abilities, configs):
                 effect = {"params": params, "steps": steps}
                 if counts.setdefault(name, len(modifiers)) != len(modifiers) or effects.setdefault(name, effect) != effect:
                     unsure.add(name)
-    monsters, kept, places = {}, {}, {}
+                lasting[name] = lasting_resists(ability)
+    given = {a["id"]: [lasting.get(n, {}) for n in a.get("abilityName") or []] for a in tables["MonsterAffix"]}
+    monsters, kept, places, always = {}, {}, {}, {}
     for monster in tables["Monster"]:
+        for resists in (r for affix in monster.get("affix") or [] for r in given.get(affix, [])):
+            own = always.setdefault(monster["id"], {}) if resists else {}
+            for element, value in resists.items():
+                own[element] = own.get(element, 0) + value
         short = (monster.get("monsterName") or "").removeprefix("Monster_")
         # The game's data gives no better link between the two.
         name = next((n for n in (short, f"{short}_01") if n in configs), None)
@@ -576,7 +596,7 @@ def own_resists(tables, abilities, configs):
             kept[place] = {"steps": steps, "resists": own}
             monsters[monster["id"]] = place
     used = {name for config in kept.values() for name in config["resists"].values()}
-    enemies = {"affixes": affixes, "monsters": monsters, "configs": list(kept.values())}
+    enemies = {"affixes": affixes, "always": always, "monsters": monsters, "configs": list(kept.values())}
     return enemies, {name: effects[name] for name in sorted(used)}
 
 

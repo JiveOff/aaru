@@ -7,6 +7,7 @@ use serde::Deserialize;
 
 use super::stat::{Attack, Bonus, Scope, Stat, element_bit, element_key, reaction_bit};
 use super::{Lasts, Limits, Only, Stacks, Stats};
+use crate::account::gear;
 use crate::combat::origins::hash;
 use crate::combat::{Hit, Kind};
 use crate::ids::by_id;
@@ -141,10 +142,23 @@ pub(super) struct Enemies {
     /// How many effects come first for each affix.
     #[serde(deserialize_with = "by_id")]
     affixes: HashMap<u64, u64>,
+    /// What a monster always adds to the resistances that the game tells.
+    #[serde(deserialize_with = "by_id")]
+    always: HashMap<u64, HashMap<String, f32>>,
     /// Place in `configs`.
     #[serde(deserialize_with = "by_id")]
     monsters: HashMap<u64, usize>,
     configs: Vec<Config>,
+}
+
+/// In `gear::RESISTS` order.
+pub(crate) fn lasting_resist(monster: u64, place: usize) -> f32 {
+    let added = TABLE.enemies.always.get(&monster);
+    let element = gear::RESISTS.get(place).map(|e| element_key(*e));
+    added
+        .zip(element)
+        .and_then(|(added, element)| added.get(element).copied())
+        .unwrap_or_default()
 }
 
 #[derive(Debug, Deserialize)]
