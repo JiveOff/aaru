@@ -59,6 +59,9 @@ pub struct Fight {
     pub energy: &'static str,
     pub auras: &'static str,
     pub health: &'static str,
+    pub recharges: &'static str,
+    pub ready: &'static str,
+    pub reset: &'static str,
     pub rotation: &'static str,
     pub walk_cancels: &'static str,
     pub copy_gcsim: &'static str,
@@ -121,6 +124,9 @@ pub(super) static ENGLISH: Fight = Fight {
     energy: "Energy",
     auras: "Elements on the enemy",
     health: "HP",
+    recharges: "Skill cooldowns",
+    ready: "ready",
+    reset: "Reset",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
     copy_gcsim: "Copy for gcsim",
@@ -183,6 +189,9 @@ pub(super) static FRENCH: Fight = Fight {
     energy: "Énergie",
     auras: "Éléments sur l'ennemi",
     health: "PV",
+    recharges: "Recharge des compétences",
+    ready: "prête",
+    reset: "Remise à zéro",
     rotation: "Rotation",
     walk_cancels: "Walk cancels",
     copy_gcsim: "Copier pour gcsim",
@@ -253,6 +262,72 @@ impl Text {
         match self.lang {
             Lang::English => format!("{seconds} s left"),
             Lang::French => format!("encore {seconds} s"),
+        }
+    }
+
+    pub fn burst_cooling(&self, seconds: f32) -> String {
+        let left = self.still(seconds);
+        match self.lang {
+            Lang::English => format!("Burst cooldown: {left}"),
+            Lang::French => format!("Recharge du déchaînement : {left}"),
+        }
+    }
+
+    pub fn burst_back(&self, seconds: f32) -> String {
+        let seconds = self.one_decimal(seconds);
+        match self.lang {
+            Lang::English => format!("Burst off cooldown for {seconds} s"),
+            Lang::French => format!("Déchaînement rechargé depuis {seconds} s"),
+        }
+    }
+
+    /// For a burst stronger with more: `full` is how long it stayed full, unused.
+    pub fn burst_at(&self, amount: f32, max: f32, full: Option<f32>) -> String {
+        let [amount, max] = [amount, max].map(|v| self.number(f64::from((v + 0.01).floor())));
+        let mut words = match self.lang {
+            Lang::English => format!("Burst used at {amount} / {max}"),
+            Lang::French => format!("Déchaînement lancé à {amount} / {max}"),
+        };
+        if let Some(full) = full {
+            let full = self.one_decimal(full);
+            words += &match self.lang {
+                Lang::English => format!(", ready and full for {full} s"),
+                Lang::French => format!(", prêt et plein depuis {full} s"),
+            };
+        }
+        words
+    }
+
+    /// `without`: the part of it that was spent without the energy.
+    pub fn burst_late(&self, seconds: f32, without: f32) -> String {
+        let late = self.one_decimal(seconds);
+        let mut words = match self.lang {
+            Lang::English => format!("Burst used {late} s after its cooldown"),
+            Lang::French => format!("Déchaînement lancé {late} s après sa recharge"),
+        };
+        if without >= 0.05 {
+            let without = self.one_decimal(without);
+            words += &match self.lang {
+                Lang::English => format!(", {without} s of it without the energy"),
+                Lang::French => format!(", dont {without} s sans l'énergie"),
+            };
+        }
+        words
+    }
+
+    /// When the start is worked out.
+    pub fn still_about(&self, seconds: f32) -> String {
+        let seconds = self.one_decimal(seconds);
+        match self.lang {
+            Lang::English => format!("about {seconds} s left"),
+            Lang::French => format!("encore {seconds} s environ"),
+        }
+    }
+
+    pub fn reset_by(&self, weapon: &str) -> String {
+        match self.lang {
+            Lang::English => format!("Reset: {weapon}"),
+            Lang::French => format!("Remise à zéro : {weapon}"),
         }
     }
 

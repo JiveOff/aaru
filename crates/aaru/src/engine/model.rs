@@ -28,6 +28,7 @@ use aaru_core::map::ticks::Ticks;
 use aaru_core::map::tracker::{Shown, Tracker};
 use aaru_core::map::trail::Trail;
 use aaru_core::map::unfinished::Shelf;
+use aaru_core::map::wanderer::Wanderer;
 use aaru_core::map::world::{Enemy, Gather, World};
 use aaru_core::map::zones::Zones;
 use aaru_core::names::Names;
@@ -72,6 +73,7 @@ pub struct Unsaved {
     pub chests: bool,
     pub harvest: bool,
     pub camps: bool,
+    pub wanderer: bool,
     pub unfinished: bool,
     pub passed: bool,
     pub fights: Vec<Fight>,
@@ -87,6 +89,8 @@ pub struct Model {
     pub harvest: Harvest,
     /// The enemies they beat, until they come back.
     pub camps: Camps,
+    /// The Unusual Hilichurl.
+    pub wanderer: Wanderer,
     /// Where the player went, unless `trails` is off.
     pub trail: Trail,
     /// `Settings::trails`.
@@ -175,6 +179,7 @@ impl Model {
             world: World::default(),
             harvest: Harvest::default(),
             camps: Camps::default(),
+            wanderer: Wanderer::default(),
             trail: Trail::default(),
             trails: settings.trails,
             sessions: Sessions::default(),
@@ -277,6 +282,10 @@ impl Model {
             if let Some(player) = self.world.settled() {
                 let floor = self.world.floor.unwrap_or_default();
                 self.unsaved.passed |= self.passed.add(player.scene, floor, player.at);
+                if floor == 0 && self.wanderer.pass(at, player, self.world.enemies()) {
+                    self.unsaved.wanderer = true;
+                    self.touch();
+                }
             }
         }
         if self.combat.command(at, id, message) {
@@ -395,17 +404,20 @@ impl Model {
         let Some(scene) = self.world.world() else {
             return;
         };
-        let mut changed = false;
+        let (mut changed, mut moved) = (false, false);
         for enemy in &risen {
             changed |= self.camps.appeared(scene, enemy);
+            moved |= self.wanderer.appeared(now, scene, enemy);
         }
         let clock = self.clock(now);
         for enemy in beaten {
             let around = self.world.enemies();
             changed |= self.camps.beat(clock, scene, *enemy, around);
+            moved |= self.wanderer.beat(now, scene, enemy);
         }
-        if changed {
-            self.unsaved.camps = true;
+        self.unsaved.camps |= changed;
+        self.unsaved.wanderer |= moved;
+        if changed || moved {
             self.touch();
         }
     }
@@ -494,6 +506,9 @@ impl Model {
         }
         if unsaved.camps {
             add(accounts::CAMPS, serde_json::to_vec(&self.camps));
+        }
+        if unsaved.wanderer {
+            add(accounts::WANDERER, serde_json::to_vec(&self.wanderer));
         }
         if unsaved.unfinished {
             add(accounts::UNFINISHED, serde_json::to_vec(&self.unfinished));

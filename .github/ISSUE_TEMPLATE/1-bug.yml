@@ -32,6 +32,14 @@ body:
       description: Drag your pictures here. The whole Aaru window is best, or the game and the overlay together if it is about the overlay.
     validations:
       required: true
+  - type: upload
+    id: fight
+    attributes:
+      label: Fight file
+      description: If it is about a fight, open its page in Aaru, export it and add the file here (`.fight.json`). It never holds your UID or nickname, and you can leave out the gear.
+    validations:
+      required: false
+      accept: ".json,.zip,.gz"
   - type: textarea
     id: diagnostics
     attributes:

@@ -35,6 +35,9 @@ pub(super) fn about(fight: &Fight, start: i64) -> Vec<(&'static str, Value)> {
     if let Some(timer) = fight.timer.and_then(|timer| timer_field(timer, start)) {
         head.push(("timer", timer));
     }
+    if fight.cooldowns.is_some() {
+        head.push(("records", json!(["cooldown"])));
+    }
     head
 }
 

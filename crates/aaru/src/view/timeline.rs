@@ -8,6 +8,7 @@ use super::buffs::{self, Axis, HitKey};
 use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
 use super::reactions::lanes;
+use super::recharges::Line;
 use super::strikes::Strike;
 use super::*;
 
@@ -64,6 +65,17 @@ const STILL: f32 = 4.;
 /// Labels of the axis, at most.
 const TICKS: i64 = 9;
 
+/// The tallest thing of the chart.
+fn highest(each_hit: bool, strikes: &[Strike], drawn: &[Drawn]) -> f64 {
+    if each_hit {
+        let hits = strikes.iter().map(|s| f64::from(s.hit.damage));
+        hits.fold(0.0, f64::max)
+    } else {
+        let values = drawn.iter().flat_map(|curve| &curve.dps);
+        values.copied().fold(0.0, f64::max)
+    }
+}
+
 impl Stats {
     pub(super) fn timeline(
         &self,
@@ -81,6 +93,7 @@ impl Stats {
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
+            let recharges = recharges::lines(fight, &curves);
             let (enemies, tracks) = self.tracks(fight);
             let lanes = lanes(fight);
             let buffs = self.buffs(fight, model, axis, cx);
@@ -101,16 +114,7 @@ impl Stats {
                 .map(|group| group.iter().map(|s| buffs::key(s.hit)));
             let keys: Rc<[Rc<[HitKey]>]> = keys.map(Iterator::collect).collect();
             let under = self.fight_view.under_mouse.filter(|i| *i < stops.len());
-            let highest = if each_hit {
-                strikes
-                    .iter()
-                    .map(|s| f64::from(s.hit.damage))
-                    .fold(0.0, f64::max)
-            } else {
-                let values = drawn.iter().flat_map(|curve| &curve.dps);
-                values.copied().fold(0.0, f64::max)
-            };
-            let (top, levels) = scale(highest);
+            let (top, levels) = scale(highest(each_hit, &strikes, &drawn));
             let swaps: Vec<f32> = stays.iter().skip(1).map(|s| axis.place(s.from)).collect();
             let chart = if each_hit {
                 let under = under.map(|i| &*groups[i]);
@@ -141,6 +145,7 @@ impl Stats {
                 .children(self.auras(&enemies, &tracks, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
+                .children(self.recharges(&recharges, axis, cx))
                 .child(across().child(self.follow_mouse(stops.clone(), keys, axis, cx)))
                 .children(under.map(|i| {
                     let values = if each_hit {
@@ -153,12 +158,12 @@ impl Stats {
                     let values = v_flex().gap(px(5.)).child(values).children(news);
                     let gauges = [&energy[..], &health];
                     across().child(self.at_mouse(
-                        stops[i],
-                        axis,
+                        (stops[i], axis),
                         &stays,
                         values.into_any_element(),
                         gauges,
                         (&enemies, &tracks),
+                        &recharges,
                     ))
                 }))
         });
@@ -333,12 +338,12 @@ impl Stats {
     /// What was going on there: beside it, on the side that has room.
     fn at_mouse(
         &self,
-        stop: Stop,
-        axis: Axis,
+        (stop, axis): (Stop, Axis),
         stays: &[Stay],
         values: AnyElement,
         [energy, health]: [&[Row]; 2],
         (enemies, tracks): (&[Choice], &[Track]),
+        recharges: &[Line],
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let Stop { from, to, place } = stop;
@@ -386,6 +391,7 @@ impl Stats {
             .children(self.gauge_news(Section::Energy, energy, from, to))
             .children(self.aura_news(enemies, tracks, from, to))
             .children(self.gauge_news(Section::Health, health, from, to))
+            .children(self.recharge_news(recharges, from, to))
     }
 }
 
