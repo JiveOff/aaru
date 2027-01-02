@@ -344,6 +344,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   or an object whose owner leads to them. Checked on 2026-12-30 on 12 recordings: 332 of 332
   have the amount of the `[change]` that comes within 1 ms, and none comes twice. It also
   comes at full HP, and for the characters off the field.
+- Which effect heals (`Heal::ability`, `combat/heals.rs`): the tag of the packet was empty for
+  all 125 heals of one recording, and only six effects of the characters have one in the game's
+  data: never seen in a packet yet. But the player's game reports the effect 15 to 63 ms before, among `[reaction]`, in an
+  action without a `kind`: `head` has its number, and who is healed as its `caster`, or the
+  healer for the whole team at once. Only effects that heal in the game's data count
+  (`heals` in `data/buffs.json`). Two that fit: none is told. Some are not reported, such as
+  most of Escoffier's.
 - Food is known by its tag. It counts as healing, as `Heal::food`, but is nobody's.
 - Clorinde can be healed without gaining HP, because of her Bond of Life, and Arlecchino too,
   with her burst among others. The packet does not tell it from a heal at full HP:
