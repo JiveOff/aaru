@@ -113,6 +113,7 @@ fn walks_can_be_left_out() {
         at: 0,
         until: 0,
         held: false,
+        by_attack: false,
         walk,
     };
     let actions = [
@@ -238,6 +239,24 @@ fn counts_each_charge_of_a_skill() {
     // Two for Xiao.
     let xiao = [0, 400, 800].map(|at| (at, 10262));
     assert_eq!(skills(10000026, &xiao, &[]), "2E");
+}
+
+#[test]
+fn tells_which_button_ends_durins_skill() {
+    let durin = |presses: &[(i64, u64)]| skills(10000123, presses, &[]);
+    // Each followed by one hit of `Avatar_Durin_ElementalArt_White` in game.
+    assert_eq!(durin(&[(0, 11232), (141, 11233), (312, 11233)]), "2E");
+    assert_eq!(durin(&[(0, 11232), (218, 11233)]), "2E");
+    assert_eq!(durin(&[(0, 11232), (202, 11233), (358, 11233)]), "2E");
+    // The attack button, mashed, then later.
+    assert_eq!(durin(&[(0, 11232), (180, 11234), (350, 11234)]), "EN");
+    assert_eq!(durin(&[(0, 11232), (1500, 11234)]), "EN");
+    // Both buttons: only one skill comes.
+    assert_eq!(
+        durin(&[(0, 11232), (31, 11234), (187, 11233), (249, 11234)]),
+        "EN"
+    );
+    assert_eq!(durin(&[(0, 11232), (150, 11232)]), "E");
 }
 
 #[test]

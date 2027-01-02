@@ -41,6 +41,10 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
   charges given by a constellation, and a second press whose number has no cooldown, such
   as Keqing's: Kazuha's plunge looks the same.
+  Durin's second skill has no cooldown either, and the same shape as Kazuha's plunge: his two
+  numbers are in `rotation.rs`. 11233 is the skill button (`2E`), 11234 the attack button
+  (`EN`). The first is seen on fights, 141 to 235 ms after the skill; the second was only seen
+  mashed with the first, and which one the game then keeps is not known.
 - `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
   character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
   `crates/aaru-core/src/export/gcsim.rs`), right after an attack or a dash and right before the next action. A run
