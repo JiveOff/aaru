@@ -100,7 +100,10 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   - A limit on an amount is written as two bonuses with opposite tests: Alyosha's 200% recharge.
   - `reactions`: only for their damage (Lauma's burst, Anastasya's constellation 2). The packets
     do not tell it from the other hits, so a bonus of this kind shows on each hit of the right
-    element, and its hits are not counted.
+    element, and its hits are not counted. Illuga's burst also has an amount for attacks, from the
+    same count: those attacks are counted, Zibai's Lunar ones among them, not the damage of the
+    reaction itself (the Moondrifts). Checked on a shared fight with constellation 2, which
+    answers every 7th: 12 of 12.
   - A plunge has hits on the way down and one at the end, and the packets give the same effect to
     both: a bonus for the end only, such as Xianyun's, is `some_attacks` and shows on no hit.
 - "Elevated" damage is a property of its own (`...EffectFactor`), which the packets tell like
