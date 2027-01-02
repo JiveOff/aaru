@@ -220,12 +220,18 @@ fn claims_hits_received_before_the_team() {
     let appear = group(p().appear.entity, &avatar(ODETTE, 10000150));
     combat.command(0, p().appear.command, &appear);
     combat.command(10, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let shield = changes("Avatar_Noel_Skill_S", &[]);
+    let shield = buff(WORLD, 1, ODETTE, 3, 6, &shield);
+    combat.command(10, p().reaction.command, &shield);
     let member = group(p().team.entity, &avatar(ODETTE, 10000150));
     combat.command(20, p().team.command, &group(p().team.member, &[member]));
     combat.command(30, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
     let shares = combat.fights[0].shares();
     assert_eq!(shares.len(), 1);
     assert_eq!(shares[0].source, odette());
+    combat.command(500, p().reaction.command, &buff_end(WORLD, 1));
+    let shield = combat.fights[0].shields[0];
+    assert_eq!((shield.source, shield.end), (odette(), Some(500)));
 }
 
 #[test]
@@ -794,6 +800,28 @@ fn knows_who_is_on_the_field() {
     assert_eq!(combat.team_avatars(), [10000147, 10000150]);
 }
 
+/// As seen in the open world: the new character only appears when it comes back later.
+#[test]
+fn a_team_changed_from_the_menu_is_known_by_who_moves() {
+    let mut combat = combat();
+    enter_field(&mut combat, 0, ODETTE, 10000150);
+    combat.command(500, p().combat.command, &motion(DANICA, 1.0, 1));
+    assert_eq!(combat.on_field, Some(10000150));
+    let member = |id, kind| {
+        group(
+            p().team.member,
+            &[group(p().team.entity, &avatar(id, kind))],
+        )
+    };
+    let team = [member(DANICA, 10000147), member(OTHER, 10000007)];
+    combat.command(1000, p().team.command, &team.concat());
+    combat.command(1800, p().combat.command, &motion(OTHER, 1.0, 1));
+    combat.command(1900, p().combat.command, &motion(DANICA, 2.0, 1));
+    assert_eq!(combat.on_field, Some(10000007));
+    combat.command(2000, p().combat.command, &hit(OTHER, SLIME, 100.0, 1, &[]));
+    assert_eq!(combat.fights[0].field, [(0, ODETTE), (1800, OTHER)]);
+}
+
 #[test]
 fn the_wonderland_lobby_has_no_team() {
     let mut combat = combat();
@@ -1058,17 +1086,41 @@ fn keeps_what_was_cast_around_a_fight() {
 }
 
 #[test]
+fn exports_who_acts_after_the_last_hit() {
+    let mut combat = combat();
+    let depot = aaru_core::account::gear::depot(14701).unwrap();
+    let skill = int(p().cast.skill, u64::from(depot.skills[1]));
+    enter_field(&mut combat, 0, ODETTE, 10000150);
+    let strike = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &strike);
+    enter_field(&mut combat, 2000, DANICA, 10000147);
+    combat.command(3000, p().cast.command, &skill);
+    enter_field(&mut combat, 4000, ODETTE, 10000150);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let events = file["events"].as_array().unwrap().iter();
+    let swaps: Vec<_> = events
+        .filter(|e| e["type"] == "swap")
+        .map(|e| (e["t"].as_i64().unwrap(), e["to"].as_str().unwrap()))
+        .collect();
+    assert_eq!(swaps, [(-1000, "c2"), (1000, "c1")]);
+}
+
+fn motion(entity: u64, x: f32, state: u64) -> Vec<u8> {
+    let position = group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+    let info = group(p().motion.info, &[position, int(p().motion.state, state)]);
+    let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
+    group(
+        p().combat.entry,
+        &[data, int(p().combat.kind, p().combat.motion)],
+    )
+}
+
+#[test]
 fn follows_attacks_and_moves() {
     let mut combat = combat();
-    let motion = |entity, x, state| {
-        let position = group(p().motion.position, &[float(1, x), float(3, 1.0)]);
-        let info = group(p().motion.info, &[position, int(p().motion.state, state)]);
-        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
-        group(
-            p().combat.entry,
-            &[data, int(p().combat.kind, p().combat.motion)],
-        )
-    };
     let attack = |stamp, damage, event: &str| {
         let event = [int(p().hit.event, hash(event))];
         hit(ODETTE, SLIME, damage, stamp, &event)
@@ -1115,6 +1167,86 @@ fn follows_attacks_and_moves() {
         .map(|e| (e["t"].as_i64().unwrap(), e["state"].as_str().unwrap()))
         .collect();
     assert_eq!(states, [(-400, "run"), (1_000, "dash"), (3_500, "sprint")]);
+}
+
+/// Each hit says where it landed. The positions come beside it, when the game wants.
+#[test]
+fn keeps_where_everyone_was() {
+    let mut combat = combat();
+    let position = |x| group(p().motion.position, &[float(1, x), float(3, 1.0)]);
+    let motion = |entity, x| {
+        let info = group(p().motion.info, &[position(x), int(p().motion.state, 5)]);
+        let data = group(p().combat.data, &[int(p().motion.entity, entity), info]);
+        group(
+            p().combat.entry,
+            &[data, int(p().combat.kind, p().combat.motion)],
+        )
+    };
+    let blow = |target, stamp| {
+        let point = group(p().hit.point, &[float(1, 2.504), float(2, 1.5)]);
+        let extra = [group(p().hit.collision, &[point])];
+        hit(ODETTE, target, 100.0, stamp, &extra)
+    };
+    // This one never moves: it is only known from when it appeared.
+    let still = [
+        int(p().entity.id, OTHER),
+        group(p().entity.monster, &[int(p().entity.monster_id, 20011001)]),
+        group(p().entity.motion, &[position(7.0)]),
+    ];
+    let appear = group(p().appear.entity, &still);
+    combat.command(100, p().appear.command, &appear);
+    let all = [
+        (200, motion(SLIME, 1.0)),
+        (600, motion(ODETTE, 3.0)),
+        (1_000, blow(SLIME, 1)),
+        (1_100, blow(OTHER, 2)),
+        (1_500, motion(ODETTE, 4.0)),
+        (2_000, blow(SLIME, 3)),
+        (2_300, motion(ODETTE, 5.0)),
+        (2_800, motion(ODETTE, 6.0)),
+        // Neither in the team nor hit.
+        (2_900, motion(WORLD, 6.0)),
+    ];
+    for (at, message) in all {
+        combat.command(at, p().combat.command, &message);
+    }
+    let fight = &combat.fights[0];
+    assert_eq!(fight.hits[0].impact, Some([2.504, 1.5, 0.0]));
+    let positions: Vec<_> = fight
+        .positions
+        .iter()
+        .map(|p| (p.at, p.entity, p.here[0]))
+        .collect();
+    let expected = [
+        (600, ODETTE, 3.0),
+        (200, SLIME, 1.0),
+        (100, OTHER, 7.0),
+        (1_500, ODETTE, 4.0),
+        (2_300, ODETTE, 5.0),
+        (2_800, ODETTE, 6.0),
+    ];
+    assert_eq!(positions, expected);
+
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+    let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+    let events = file["events"].as_array().unwrap();
+    let told: Vec<_> = events
+        .iter()
+        .filter(|e| e["type"] == "position")
+        .map(|e| (e["t"].as_i64().unwrap(), e["of"].as_str().unwrap()))
+        .collect();
+    // Only the first one after the last hit.
+    let expected = [
+        (-900, "e2"),
+        (-800, "e1"),
+        (-400, "c2"),
+        (500, "c2"),
+        (1_300, "c2"),
+    ];
+    assert_eq!(told, expected);
+    let first = events.iter().find(|e| e["type"] == "hit").unwrap();
+    assert_eq!(first["impact"], serde_json::json!([2.5, 1.5, 0.0]));
 }
 
 /// After some skills, normal attacks come from an effect of the character.
@@ -1462,6 +1594,29 @@ fn a_fight_ends_soon_after_the_last_enemy_dies() {
     assert_eq!(soon.fights.len(), 1);
     hit_another(&mut combat, 7000, ODETTE);
     assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
+fn a_domain_ends_its_fight_sooner() {
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.command(600, p().domain_end.command, &[]);
+    kill(&mut combat, 650);
+    let hp = combat.fights[0].vitals.last().unwrap();
+    assert_eq!((hp.at, hp.value), (650, 0.0));
+    combat.command(1500, p().engaged.command, &engaged(&[]));
+    assert!(!over(&combat, 1600));
+    assert!(over(&combat, 1601));
+    hit_another(&mut combat, 1700, ODETTE);
+    assert_eq!(combat.fights.len(), 2);
+
+    // A last hit just after it, then the enemy is still there.
+    let mut more = after_a_hit(&[(500, true)]);
+    more.command(600, p().domain_end.command, &[]);
+    hit_another(&mut more, 900, ODETTE);
+    assert!(over(&more, 1601));
+    hit_another(&mut more, 3000, ODETTE);
+    assert!(!over(&more, 5000));
+    assert_eq!(more.fights.len(), 1);
 }
 
 #[test]
@@ -2312,6 +2467,70 @@ fn shows_a_second_part_that_comes_later() {
     );
     assert_eq!(amounts(&combat, 25_000).len(), 2);
     assert!(amounts(&combat, 25_000).iter().all(|(_, ms)| *ms == 5000));
+}
+
+/// Every half second, her weapon gives the half meant for those off the field and takes it off
+/// at once.
+#[test]
+fn nicoles_weapon_does_not_blink() {
+    const WEAPON: &str = "Weapon_Catalyst_Nicole";
+    let mut combat = combat();
+    enter_field(&mut combat, 100, DANICA, 10000147);
+    let mut added = ability(WEAPON, 3).concat();
+    for (name, value) in [
+        ("BuffDura", 20.0),
+        ("BuffRatio", 0.26),
+        ("BuffRatio_Hexenzirkel", 0.13),
+    ] {
+        added.extend(param(name, value));
+    }
+    let entry = [
+        int(p().abilities.entity, DANICA),
+        group(p().abilities.data, &[group(p().abilities.added, &[added])]),
+    ];
+    let entry = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &entry);
+    let reports = p().reaction.command;
+    let start = |combat: &mut Combat, at, instance, step| {
+        let start = buff(DANICA, instance, DANICA, 3, step, &changes(WEAPON, &[]));
+        combat.command(at, reports, &start);
+    };
+    let shown = |combat: &Combat, now| -> Vec<_> {
+        let active = combat.active_buffs(now);
+        let left = |a: &aaru_core::combat::Active| a.left.and_then(|left| left.ms);
+        active.iter().map(|a| (a.stats[0].1, left(a))).collect()
+    };
+    start(&mut combat, 1000, 7, 3);
+    start(&mut combat, 1000, 8, 9);
+    for (instance, at) in (9..).zip((1500..20_900).step_by(500)) {
+        start(&mut combat, at, instance, 5);
+        combat.command(at, reports, &buff_end(DANICA, instance));
+        for now in [at, at + 100, at + 400] {
+            assert_eq!(shown(&combat, now), [(Some(0.26), Some(21_000 - now))]);
+        }
+    }
+    // The game tells this one in seconds: the ring stays that of 20 s, also for what follows.
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 1.0));
+    let share = |combat: &Combat| combat.active_buffs(16_000)[0].left.map(|l| l.share);
+    assert_eq!(share(&combat), Some(0.25));
+    start(&mut combat, 16_000, 61, 9);
+    assert_eq!(share(&combat), Some(0.25));
+    // Hits slow it down, then it goes on: also for what comes meanwhile.
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 0.01));
+    assert_eq!(share(&combat), Some(0.25));
+    start(&mut combat, 16_000, 62, 9);
+    assert_eq!(share(&combat), Some(0.25));
+    combat.command(16_000, reports, &timer(DANICA, 7, 5.0, 1.0));
+    assert_eq!(share(&combat), Some(0.25));
+    // The last one stays a little, until both end.
+    start(&mut combat, 20_900, 60, 5);
+    assert_eq!(shown(&combat, 20_950), [(Some(0.26), Some(50))]);
+    combat.command(21_000, reports, &buff_end(DANICA, 60));
+    combat.command(21_000, reports, &buff_end(DANICA, 8));
+    combat.command(21_000, reports, &buff_end(DANICA, 61));
+    combat.command(21_000, reports, &buff_end(DANICA, 62));
+    assert_eq!(shown(&combat, 21_100), [(Some(0.26), None)]);
+    assert_eq!(shown(&combat, 21_300), []);
 }
 
 #[test]
@@ -3428,6 +3647,132 @@ fn tells_who_heals() {
     assert_eq!(totals, expected);
     assert_eq!(healing[0].source, Source::Unattributed);
     assert_eq!(healing[2].source, odette());
+
+    let heals: Vec<_> = events(&combat, "heal").collect();
+    let expected = serde_json::json!([
+        { "t": 100, "type": "heal", "from": "c2", "to": "c1", "amount": 300.0, "gained": 200.0 },
+        { "t": 200, "type": "heal", "from": "c2", "to": "c2", "amount": 300.0, "gained": 0.0 },
+        { "t": 300, "type": "heal", "from": "c1", "to": "c1", "amount": 250.0, "gained": 250.0 },
+        { "t": 510, "type": "heal", "from": null, "to": "c1", "amount": 20.0, "gained": 20.0 },
+        { "t": 600, "type": "heal", "from": null, "to": "c1", "amount": 700.0, "gained": 600.0,
+          "food": true },
+    ]);
+    assert_eq!(serde_json::Value::from(heals), expected);
+}
+
+fn events(combat: &Combat, kind: &str) -> impl Iterator<Item = serde_json::Value> {
+    let names = Names::load(Lang::English).unwrap();
+    let text = fight_file::export(&combat.fights[0], &names, false);
+    let mut file: serde_json::Value = serde_json::from_str(&text.unwrap().unwrap()).unwrap();
+    let serde_json::Value::Array(events) = file["events"].take() else {
+        panic!("no events");
+    };
+    events.into_iter().filter(move |e| e["type"] == kind)
+}
+
+/// As seen on 7.3: the player's game says who makes energy and where, the objects appear
+/// there, then each one gives a message to each character before it goes away.
+#[test]
+fn tells_who_makes_particles() {
+    const SUMMON: u64 = 2687501584;
+    const HYDRO: u64 = 2018;
+    const CLEAR: u64 = 2024;
+    let c = &p().change;
+    let place = |field, x: f32| group(field, &[float(1, x), float(3, 14.0)]);
+    let mut combat = combat();
+    let added = [
+        int(p().abilities.entity, ODETTE),
+        group(
+            p().abilities.data,
+            &[group(
+                p().abilities.added,
+                &ability("Avatar_Odette_ElementalBurst", 264),
+            )],
+        ),
+    ];
+    let added = group(p().abilities.entry, &added);
+    combat.command(0, p().abilities.command, &added);
+    let bullet = [
+        int(p().local_gadget.owner, DANICA),
+        int(p().local_gadget.id, SUMMON),
+        int(p().local_gadget.kind, 42114003),
+    ];
+    combat.command(0, p().local_gadget.command, &bullet.concat());
+    let made = |by, x| {
+        let entry = [
+            int(p().reaction.target, by),
+            int(p().reaction.kind, p().particle.made),
+            group(p().effect.head, &[int(p().effect.number, 264)]),
+            group(p().reaction.data, &[place(p().particle.position, x)]),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let there = |id, item, x, owner: &[u64]| {
+        let info = group(p().particle.info, &[int(p().particle.item, item)]);
+        let mut gadget = vec![group(p().particle.ball, &[info])];
+        gadget.extend(owner.iter().map(|o| int(p().entity.gadget_owner, *o)));
+        let entity = [
+            int(p().entity.id, id),
+            group(p().entity.motion, &[place(p().motion.position, x)]),
+            group(p().entity.gadget, &gadget),
+        ];
+        group(p().appear.entity, &entity)
+    };
+    let gone = |id, reason| {
+        let d = &p().disappear;
+        [int(d.entities, id), int(d.reason, reason)].concat()
+    };
+    let energy = |entity, item| {
+        let reason = [int(c.energy_reason, c.picked), int(c.items, item)].concat();
+        [int(c.prop, 1002), int(c.entity, entity), reason].concat()
+    };
+    for entity in [DANICA, ODETTE] {
+        let mut full = props(p().props.prop, &[(72, 60.0), (1002, 60.0)]);
+        full.push(int(p().props.entity, entity));
+        combat.command(0, p().props.command, &full.concat());
+    }
+    let (reports, appear) = (p().reaction.command, p().appear.command);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    // Two makers at the same place, and a third one elsewhere at the same time.
+    let all = [made(ODETTE, 5.0), made(SUMMON, 5.0), made(DANICA, 9.0)];
+    combat.command(1100, reports, &all.concat());
+    let two = [there(501, HYDRO, 5.0, &[]), there(502, HYDRO, 5.0, &[])];
+    combat.command(1140, appear, &two.concat());
+    combat.command(1140, appear, &there(503, CLEAR, 5.0, &[]));
+    combat.command(1150, appear, &there(504, 2002, 7.0, &[SLIME]));
+    combat.command(1160, appear, &there(505, HYDRO, 8.0, &[]));
+    // Both particles at the same moment, then one that goes away by itself.
+    for (item, id) in [(HYDRO, 501), (CLEAR, 503)] {
+        for entity in [DANICA, ODETTE] {
+            combat.command(2000, c.command, &energy(entity, item));
+        }
+        let command = p().disappear.command;
+        combat.command(2016, command, &gone(id, p().disappear.taken));
+    }
+    combat.command(3000, p().disappear.command, &gone(502, 1));
+
+    let particles: Vec<_> = events(&combat, "particle").collect();
+    let burst = "Avatar_Odette_ElementalBurst";
+    let expected = serde_json::json!([
+        { "t": 140, "type": "particle", "until": 1016, "from": "c2", "element": "hydro",
+          "ability": burst },
+        { "t": 140, "type": "particle", "from": "c2", "element": "hydro", "ability": burst },
+        { "t": 140, "type": "particle", "until": 1016, "from": "c1", "element": "clear" },
+        { "t": 150, "type": "particle", "from": "e1", "element": "hydro", "orb": true },
+        { "t": 160, "type": "particle", "from": null, "element": "hydro" },
+    ]);
+    assert_eq!(serde_json::Value::from(particles), expected);
+    let given: Vec<_> = events(&combat, "energy")
+        .filter(|e| !e["cause"].is_null())
+        .map(|e| serde_json::json!([e["of"], e["element"], e["from"]]))
+        .collect();
+    let expected = serde_json::json!([
+        ["c1", "hydro", "c2"],
+        ["c2", "hydro", "c2"],
+        ["c1", "clear", "c1"],
+        ["c2", "clear", "c1"],
+    ]);
+    assert_eq!(serde_json::Value::from(given), expected);
 }
 
 #[test]
@@ -3607,4 +3952,57 @@ fn follows_the_bond_of_life() {
             .iter()
             .all(|v| v.gauge != Gauge::Bond)
     );
+}
+
+#[test]
+fn tells_who_shields_and_what_it_stops() {
+    const NOELLE: &str = "Avatar_Noel_Skill_S";
+    const BEIDOU: &str = "Avatar_Beidou_ThunderCounter_Handler";
+    let effect = |name| changes(name, &[]);
+    let reports = p().reaction.command;
+    let mut combat = combat();
+    let taken = |damage, sent, stamp| {
+        let sent = float(p().hit.sent_damage, sent);
+        hit(SLIME, ODETTE, damage, stamp, &[sent])
+    };
+    // On the world: for whoever is on the field. Put twice at once.
+    let team = buff(WORLD, 1, DANICA, 3, 6, &effect(NOELLE));
+    combat.command(500, reports, &team);
+    combat.command(500, reports, &buff_end(WORLD, 1));
+    combat.command(500, reports, &team);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, p().combat.command, &taken(0.0, 900.0, 2));
+    // The server's copy does not count twice.
+    combat.command(1120, p().combat.command, &taken(0.0, 900.0, 2));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, reports, &buff_end(WORLD, 1));
+    combat.command(1300, p().combat.command, &taken(0.0, 800.0, 4));
+    // Only for Danica: it does nothing for Odette.
+    let own = buff(DANICA, 2, DANICA, 4, 14, &effect(BEIDOU));
+    combat.command(1400, reports, &own);
+    combat.command(1500, p().combat.command, &taken(0.0, 700.0, 5));
+    // Another step of the same effect.
+    combat.command(
+        1600,
+        reports,
+        &buff(WORLD, 3, DANICA, 3, 7, &effect(NOELLE)),
+    );
+    // Put again and taken off at once.
+    combat.command(1700, reports, &team);
+    combat.command(1701, reports, &buff_end(WORLD, 1));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 6, &[]));
+
+    let shields: Vec<_> = events(&combat, "shield").collect();
+    let expected = serde_json::json!([
+        { "t": -500, "type": "shield", "until": 200, "from": "c1", "ability": NOELLE },
+        { "t": 400, "type": "shield", "from": "c1", "to": "c1", "ability": BEIDOU },
+    ]);
+    assert_eq!(serde_json::Value::from(shields), expected);
+    let blocked: Vec<_> = events(&combat, "blocked")
+        .map(|e| serde_json::json!([e["t"], e["from"], e["to"], e["damage"]]))
+        .collect();
+    let expected = serde_json::json!([[100, "e1", "c2", 900.0], [200, "e1", "c2", 700.0]]);
+    assert_eq!(serde_json::Value::from(blocked), expected);
+    assert_eq!(combat.fights[0].total_taken(), 300.0);
 }

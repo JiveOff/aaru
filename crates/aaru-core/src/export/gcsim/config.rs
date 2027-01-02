@@ -145,7 +145,7 @@ pub fn config(fight: &Fight, roster: &Roster, names: &Names) -> Result<String, P
 
 fn setup(out: &mut String, c: &Character, roster: &Roster, names: &Names) -> Option<()> {
     let name = character_key(c, names);
-    let [auto, skill, burst] = c.base_talents;
+    let [auto, skill, burst] = c.exported_talents();
     let weapon = roster.weapon(c)?;
     let _ = writeln!(
         out,

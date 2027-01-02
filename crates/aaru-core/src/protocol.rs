@@ -78,6 +78,7 @@ pub enum Command {
     Union,
     Combat,
     Engaged,
+    DomainEnd,
     Appear,
     ObjectState,
     Challenge,
@@ -136,6 +137,7 @@ pub struct Protocol {
     pub union: Union,
     pub combat: Combat,
     pub engaged: Engaged,
+    pub domain_end: DomainEnd,
     pub motion: Motion,
     pub talk: Talk,
     pub menu: Menu,
@@ -150,6 +152,7 @@ pub struct Protocol {
     pub seelie: Seelie,
     pub rocks: Rocks,
     pub disappear: Disappear,
+    pub particle: Particle,
     pub chest_opened: ChestOpened,
     pub ability: Ability,
     pub first_effects: FirstEffects,
@@ -220,7 +223,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 51] {
+    fn commands(&self) -> [(u16, Command); 52] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -232,6 +235,7 @@ impl Protocol {
             (self.union.command, Command::Union),
             (self.combat.command, Command::Combat),
             (self.engaged.command, Command::Engaged),
+            (self.domain_end.command, Command::DomainEnd),
             (self.appear.command, Command::Appear),
             (self.object_state.command, Command::ObjectState),
             (self.challenge.command, Command::Challenge),
@@ -293,7 +297,8 @@ pub struct Area {
 pub struct Scene {
     pub command: u16,
     pub id: u32,
-    pub place: u32,
+    pub player: u32,
+    pub host: u32,
     pub world: Vec<u64>,
 }
 
@@ -379,6 +384,12 @@ pub struct Union {
 pub struct Engaged {
     pub command: u16,
     pub monster: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DomainEnd {
+    pub command: u16,
 }
 
 #[derive(Debug, Deserialize)]
@@ -470,6 +481,8 @@ pub struct Hit {
     pub ability_caster: u32,
     pub ability_number: u32,
     pub ability_place: u32,
+    pub collision: u32,
+    pub point: u32,
     pub amplified: u32,
     pub added: u32,
 }
@@ -577,6 +590,16 @@ pub struct Disappear {
     pub entities: u32,
     pub reason: u32,
     pub taken: u64,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Particle {
+    pub made: u64,
+    pub position: u32,
+    pub ball: u32,
+    pub info: u32,
+    pub item: u32,
 }
 
 #[derive(Debug, Deserialize)]
@@ -846,6 +869,7 @@ pub struct Wish {
     pub entry: u32,
     pub item: u32,
     pub id: u32,
+    pub radiance: u32,
 }
 
 #[derive(Debug, Deserialize)]

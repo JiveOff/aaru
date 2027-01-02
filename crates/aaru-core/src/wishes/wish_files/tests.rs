@@ -62,6 +62,7 @@ fn a_csv_has_what_other_tools_can_count() {
         name: String::new(),
         pity: None,
         live: false,
+        radiance: None,
     };
     let mut wishes = vec![
         wish(1, 301, 11301),

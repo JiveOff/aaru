@@ -19,8 +19,10 @@ id = 3
 [scene]
 command = 9390
 id = 8
-# The player's place in this world: 1 in their own. Guess, never seen in co-op.
-place = 13
+# The player's number in this world, and its host's: the same at home. They differed in the
+# Wonderland's lobby. Never seen in co-op.
+player = 2
+host = 13
 # Open-world scenes, where the zone is reliable.
 world = [3, 4, 5, 6, 7, 9, 10, 11, 100, 101, 102, 103]
 
@@ -152,7 +154,8 @@ command = 7921
 fps = 15
 
 # Received every second, in a batch or not: player = { UID (12), ping in milliseconds }, one
-# for each player around. Never log it whole.
+# for each player around. Never log it whole. More than one
+# player means co-op.
 [pings]
 command = 9350
 player = 7
@@ -185,6 +188,9 @@ ability = 10
 ability_caster = 5
 ability_number = 9
 ability_place = 15
+# Where it landed: collision = { point }, with its direction beside. In both copies.
+collision = 4
+point = 7
 # The reaction that raised the damage, numbered as in `[reaction] id`: `amplified` for
 # Vaporize and Melt, `added` for Aggravate and Spread.
 amplified = 393
@@ -195,6 +201,11 @@ added = 50
 [engaged]
 command = 20522
 monster = 11
+
+# The end of a domain's fight, once, just after the last hit. Its content describes the
+# player: never log it.
+[domain_end]
+command = 28080
 
 # Entities appearing within range.
 [appear]
@@ -263,6 +274,17 @@ command = 21033
 entities = 11
 reason = 5
 taken = 6
+
+# Energy to pick up. In the same reports as `[reaction]`, with this `kind`: the player's game
+# says that `target` makes some, by which of its effects (`head`, as in `[effect]`) and where:
+# data = { position }. The objects then appear there: gadget = { ball = { info = { item } } },
+# numbered as `items` in `[change]`. Those that an enemy drops name it as their owner instead.
+[particle]
+made = 57
+position = 6
+ball = 67
+info = 1
+item = 1
 
 # Something in the world changes: a chest whose guards are dead, or that is opened.
 [object_state]
@@ -590,6 +612,9 @@ text = 11
 # `screen`: sent, empty, when the wish screen opens and each time another banner is chosen, so
 # the game never says which one is on display. Seen on 2026-12-27 and 2026-12-30.
 # `list`: its answer, the banners on offer. The history's key is in there: never write it down.
+# `radiance`: 1 for the whole result when Capturing Radiance plays. Seen on 2027-01-01 on a 5-star
+# won after three losses, absent from seven results without a 5-star. Left to see: a 5-star
+# without it.
 [wish]
 command = 24736
 screen = 27996
@@ -598,6 +623,7 @@ banner = 15
 entry = 13
 item = 15
 id = 1
+radiance = 400
 
 # What the game calls its web pages when it asks for the key of one. The answer is recognized by
 # its shape. The name of Feedback comes from other tools: not seen in a capture yet.

@@ -86,6 +86,7 @@ the game was paused, when it is sure of it.
 | `on_cryo` | no | `true` if the enemy already had Cryo on it, or was Frozen, before this hit |
 | `action` | no | For an attack of the player's characters: `normal`, `charged` or `plunge`. The attacks of a skill's stance have it too: `normal` can come with `origin` `skill` or `other`. Missing if it is something else, or not identified |
 | `step` | no | Which hit of the string, from 1, for `normal` |
+| `impact` | no | Where it landed, as `at` of `position` |
 
 A hit whose `from` and `to` are the same enemy is damage it does to itself, such as
 a broken shield. It is not the team's damage.
@@ -99,6 +100,13 @@ The same fields as `hit`, where `damage` is what the shield took. The enemy lost
 nothing by it: do not add it to the damage or the DPS. A hit that also took HP has a
 `hit` event beside this one. A file without any may come from a writer that does not
 record them.
+
+### `blocked`: damage that a shield of the team stopped
+
+The same fields as `hit`, where `to` is a character and `damage` is what the shield stopped.
+A hit that broke the shield can have a `hit` event beside this one, for the rest. Hits stopped
+before the first one on an enemy are left out. A file without any may come from a writer that
+does not record them.
 
 ### `reaction`: an elemental reaction was triggered
 
@@ -152,6 +160,7 @@ an aura from before the writer saw the enemy can be missing.
 | `change` | no | What was gained, or lost if negative. Missing if the game does not say |
 | `cause` | no | Why, see below |
 | `element` | no | For a particle or an orb: an element of `hit`, or `clear` for those without one |
+| `from` | no | For a particle or an orb: `ref` of the character who made it, or of the enemy that dropped it. Missing if it is not known |
 
 One event with the amount at the start of the fight, or at the first hit on an enemy, then
 one for each change. An enemy at 0 is dead. These are the server's amounts: they come a
@@ -185,6 +194,48 @@ particle was worth when it filled the gauge. That is how to find energy that was
 
 HP that changes without a `change` comes with a new maximum, or from a cause that the game
 did not tell. The damage of a hit is in its `hit`.
+
+### `heal`: a character was healed
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who heals, also through something they placed, `"ally"`, or `null` if it is nobody's or if the game does not say |
+| `to` | yes | `ref` of the character |
+| `amount` | yes | HP given, whether or not there was room for them |
+| `gained` | yes | HP really gained, 0 at full HP |
+| `food` | no | `true` for food |
+
+The same HP are also in an `hp` event with `healing` as its `cause`, at about the same `t`: do
+not add both. `amount` minus `gained` is what was lost, or what the character makes something
+else of, such as Arlecchino. A file without any may come from a writer that does not record
+them.
+
+### `shield`: a shield was put on the team
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character whose shield it is, `"ally"`, or `null` if the game does not say |
+| `to` | no | `ref` of the only character it protects. Missing if it is whoever is on the field |
+| `until` | no | When it ended, broken or not, counted like `t`. Missing if it did not before the end of the fight |
+| `ability`, `ability_hash` | no | The effect that puts it, as in `hit` |
+
+One event each time it is put, also when it replaces itself. The shields already there at the
+first hit have a negative `t`. Several can be there at once. The game does not tell how much a
+shield can take: what it stopped is in the `blocked` events. A file without any may come from a
+writer that does not record them.
+
+### `particle`: energy to pick up appeared
+
+| Field | Required | Content |
+|---|---|---|
+| `from` | yes | `ref` of the character who made it, also through something they placed, or of the enemy that dropped it, `"ally"`, or `null` if the game does not say |
+| `element` | yes | An element of `hit`, or `clear` |
+| `orb` | no | `true` for an orb, worth three particles |
+| `until` | no | When it was picked up, counted like `t`. Missing if it was not, or not before the end of the fight |
+| `ability`, `ability_hash` | no | The effect that made it, as in `hit`: a talent, or a weapon such as those of the Favonius series |
+
+One event for each particle or orb. What it gave is in the `energy` events, which have the same
+`from`. A file without any may come from a writer that does not record them.
 
 ### `buff`: an effect changed stats
 
@@ -253,6 +304,26 @@ fight.
 
 `by`, and `meters`, height ignored. It holds until the next `distance` event.
 
+### `position`: where someone was
+
+`of`, the `ref` of a character or of an enemy, and `at`, three numbers in metres in the
+game's world: the height is the second one. Two places are only worth comparing within a file.
+
+The game does not tell them at each hit: about twice a second for the character who is played,
+and for an enemy when it moves, sometimes seconds apart. Each event is what was told, at the time
+when it was told, and writers do not guess the rest:
+
+- to place someone at a hit, take the events before and after it, and go from one to the other
+  in a straight line. The first event of someone can be long before the fight: they had not
+  moved since. One event of each can follow the last hit, for that reason;
+- the result is often within 30 cm, but metres away during a dash or a jump of the enemy. A rule
+  such as "within 8 m" is not settled near its limit;
+- `impact` is exact, at the time of the hit, but it is on the enemy's body, and not at its
+  centre;
+- a character off the field has no position: the game counts from the one who is played.
+
+A file without any may come from a writer that does not record them.
+
 ### `motion`: how a character moves
 
 `by`, and `state`: `still`, `walk`, `run`, `sprint`, `dash`, `jump`, `busy` or `other`. It
@@ -296,11 +367,6 @@ A file is made to be shared. Writers:
 - let the user leave out `build`. Exact artifact substats could be matched with a
   public profile, which identifies the player even without a UID;
 - only export when the user asks.
-
-## Not covered yet
-
-Who healed whom, who made a particle, and the shields of the team. These can be added
-without changing `version`.
 
 ## License
 

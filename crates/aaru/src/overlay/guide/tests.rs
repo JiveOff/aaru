@@ -149,7 +149,7 @@ fn what_was_already_gathered_stays_in_gray() {
 fn in_teyvat() -> aaru_core::map::world::World {
     let mut world = aaru_core::map::world::World::default();
     let received = aaru_core::capture::decoder::Direction::Received;
-    world.command(0, received, 9390, &[8 << 3, 3]);
+    world.command(0, received, 9390, &[8 << 3, 3, 2 << 3, 1, 13 << 3, 1]);
     world
 }
 

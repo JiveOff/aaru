@@ -228,6 +228,7 @@ mod tests {
             on_cryo: false,
             event: None,
             step: None,
+            impact: None,
         }
     }
 
@@ -275,6 +276,7 @@ mod tests {
             max: Some(max),
             change: None,
             cause: None,
+            maker: None,
         }
     }
 

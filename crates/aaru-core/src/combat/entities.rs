@@ -2,9 +2,10 @@
 
 use std::collections::BTreeMap;
 
-use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Source, running};
+use super::{Combat, End, Entity, EntityId, KEPT_SWAPS, Kind, Made, Place, Source, running};
 use crate::account::gear;
 use crate::combat::buffs::OwnEffects;
+use crate::combat::moves::point;
 use crate::combat::origins;
 use crate::combat::steps;
 use crate::map::tracker;
@@ -17,21 +18,50 @@ impl Combat {
             let Some(id) = self.entity(at, entity) else {
                 continue;
             };
+            self.appear_at(at, id, entity);
             // Only the active character appears; in co-op, other
             // players' characters do too.
             if !self.lobby
                 && let Some(Kind::Avatar(avatar)) = self.kind(id)
                 && (self.team.is_empty() || self.team_avatars().contains(&avatar))
             {
-                self.on_field = Some(avatar);
-                self.played.push_back((at, id));
-                if self.played.len() > KEPT_SWAPS {
-                    self.played.pop_front();
-                }
-                if let Some(fight) = running(&mut self.fights, self.end) {
-                    fight.field.push((at, id));
-                }
+                self.take_field(at, id, avatar);
             }
+        }
+    }
+
+    /// A team changed from the menu does not appear: whoever moves first is played. All the
+    /// others stay still.
+    pub(super) fn moved(&mut self, at: i64, id: EntityId) {
+        let Some(Kind::Avatar(avatar)) = self.kind(id).filter(|_| !self.lobby) else {
+            return;
+        };
+        let team = self.team_avatars();
+        if self.on_field.is_none_or(|played| !team.contains(&played)) {
+            self.take_field(at, id, avatar);
+        }
+    }
+
+    fn take_field(&mut self, at: i64, id: EntityId, avatar: u64) {
+        self.on_field = Some(avatar);
+        self.played.push_back((at, id));
+        if self.played.len() > KEPT_SWAPS {
+            self.played.pop_front();
+        }
+        if let Some(fight) = running(&mut self.fights, self.end) {
+            fight.field.push((at, id));
+        }
+    }
+
+    fn appear_at(&mut self, at: i64, id: EntityId, entity: Message) {
+        let p = protocol::current();
+        let motion = entity.message(p.entity.motion);
+        let here = motion.and_then(|m| m.message(p.motion.position));
+        if let Some(here) = here.and_then(point)
+            && !matches!(self.kind(id), Some(Kind::Gadget { .. }))
+        {
+            let state = None;
+            self.place(id, Place { at, here, state });
         }
     }
 
@@ -188,6 +218,7 @@ impl Combat {
             Kind::Monster(kind)
         } else {
             let gadget = message.message(p.entity.gadget)?;
+            self.energy_appears(at, id, message, gadget);
             Kind::Gadget {
                 owner: gadget.int(p.entity.gadget_owner),
             }
@@ -227,7 +258,12 @@ impl Combat {
             let reactions = fight.reactions.iter_mut().map(|r| &mut r.source);
             let applications = fight.applications.iter_mut().map(|a| &mut a.source);
             let buffs = fight.buffs.iter_mut().map(|b| &mut b.source);
-            for source in hits.chain(reactions).chain(applications).chain(buffs) {
+            let heals = fight.heals.iter_mut().map(|h| &mut h.source);
+            let particles = fight.particles.iter_mut().map(|p| &mut p.source);
+            let shields = fight.shields.iter_mut().chain(self.shields.values_mut());
+            let shields = shields.map(|s| &mut s.source);
+            let given = buffs.chain(heals).chain(particles).chain(shields);
+            for source in hits.chain(reactions).chain(applications).chain(given) {
                 if let Source::Avatar { entity, team, .. } = source {
                     *team |= self.own.contains(entity);
                 }

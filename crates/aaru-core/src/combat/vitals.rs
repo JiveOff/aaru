@@ -170,6 +170,7 @@ impl Combat {
         let explained = Vital {
             change: Some(amount),
             cause,
+            maker: None,
             ..*last
         };
         if counted && last.change.is_none() && amount != 0.0 {
@@ -254,6 +255,7 @@ impl Fight {
                     max,
                     change: None,
                     cause: None,
+                    maker: None,
                 });
             }
         }
@@ -297,6 +299,7 @@ mod tests {
             on_cryo: false,
             event: None,
             step: None,
+            impact: None,
         }
     }
 

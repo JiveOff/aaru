@@ -47,7 +47,7 @@ impl Combat {
         let buffs = self.buffs.iter_mut().map(|b| &mut b.lasts);
         let givers = self.givers.iter_mut().map(|g| &mut g.lasts);
         let timers = self.started.values_mut().map(|s| &mut s.timer);
-        for Lasts { from, until } in buffs.chain(givers).chain(timers).flatten() {
+        for Lasts { from, until, .. } in buffs.chain(givers).chain(timers).flatten() {
             let missed = missed(*from);
             *from += missed;
             *until += missed;
@@ -81,10 +81,12 @@ impl Fight {
             &mut fight.taken,
             &mut fight.self_inflicted,
             &mut fight.absorbed,
+            &mut fight.blocked,
         ];
         hits.into_iter().flatten().for_each(|h| sooner(&mut h.at));
         fight.casts.iter_mut().for_each(|c| sooner(&mut c.at));
         fight.distances.iter_mut().for_each(|d| sooner(&mut d.at));
+        fight.positions.iter_mut().for_each(|p| sooner(&mut p.at));
         fight.motions.iter_mut().for_each(|m| sooner(&mut m.at));
         fight.reactions.iter_mut().for_each(|r| sooner(&mut r.at));
         fight
@@ -98,6 +100,14 @@ impl Fight {
         let told = fight.fps.iter_mut().chain(&mut fight.pings);
         told.for_each(|(at, _)| sooner(at));
         fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
+        for particle in &mut fight.particles {
+            sooner(&mut particle.at);
+            particle.taken.iter_mut().for_each(sooner);
+        }
+        for shield in &mut fight.shields {
+            sooner(&mut shield.at);
+            shield.end.iter_mut().for_each(sooner);
+        }
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);
             buff.end.iter_mut().for_each(sooner);

@@ -179,11 +179,15 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
 - Some effects are taken off and put back every second: gaps under 300 ms are ignored.
   An amount replaced within 5 ms by another of the same effect is left out: when a shared effect
   changes, each share moves in turn.
+- Nicole's weapon gives the character on the field the half meant for the others every half
+  second, and takes it off at once. The overlay leaves out what had no duration, and only adds
+  to an amount what stays for 300 ms.
 - What is left of a buff (`Buff::time_left`, for the overlay only, never saved): the start of
   a buff does not tell, but the game's data gives a duration (`lasts` in `data/buffs.json`),
   sometimes with a parameter of the ability.
   - One given again while it lasts has no new start. Another report does tell: `timer` in
-    `[effect]`, with what is left in percent and how fast it goes (`Combat::timer`). It also
+    `[effect]`, with what is left in percent and how fast it goes (`Combat::timer`). Some, as Nicole's weapon,
+    count seconds instead, one a second: the whole is then the duration of the data. It also
     comes when hits slow the effect down. Until the first one, the duration of the data
     counts. On a fight recorded on 2026-12-30 (Nefer, Lauma, Columbina, Nahida), 23 of the 24
     buffs with a duration were given again, and their rings ended up to 22 s too early; the
@@ -193,6 +197,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     Nicole's +600 ATK, then +300 more after 3 s on the field. The step that gives them has the
     real one: `driver`, found by following who gives what in the game's data. `Combat::started`
     remembers when that step was put on. Deduced from the data: compare it with the game.
+  - `driver` also goes through what a step gives to whoever is on the field
+    (`CurLocalAvatarMixinV2`).
   - Under 3 s (`ZONE_MS`), it is a zone that gives it again: nothing is shown, except when the
     zone itself is the `driver`.
   - A step given again without a packet is not known: once its time is over, it is shown

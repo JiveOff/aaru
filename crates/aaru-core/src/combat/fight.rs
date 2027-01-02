@@ -12,10 +12,10 @@ use serde::{Deserialize, Serialize};
 
 pub use self::aura::{Aura, AuraLevel};
 pub use self::hit::{Applied, Cast, Element, Hit, Move, Source, Triggered};
-pub use self::motion::{Count, Distance, Gait, Motion, Stop, Timer};
+pub use self::motion::{Count, Distance, Gait, Motion, Position, Stop, Timer};
 use self::tally::shares;
 pub use self::tally::{Share, Tally};
-pub use self::vital::{Cause, Gauge, Special, Vital};
+pub use self::vital::{Cause, Gauge, Particle, Shield, Special, Vital};
 use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
 use crate::combat::buffs::Buff;
@@ -96,6 +96,10 @@ pub struct Fight {
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
     pub distances: Vec<Distance>,
+    /// Where the character played and the enemies were, each time the game told it. The last
+    /// one from before the fight comes with its own time. Empty for the fights saved before
+    /// this was kept.
+    pub positions: Vec<Position>,
     /// How the characters move, each time it changes, including just before the first hit.
     /// Empty for the fights saved before this was kept.
     pub motions: Vec<Motion>,
@@ -114,6 +118,12 @@ pub struct Fight {
     pub bonds: Vec<Vital>,
     /// Empty for the fights saved before this was kept.
     pub heals: Vec<Heal>,
+    /// Empty for the fights saved before this was kept.
+    pub particles: Vec<Particle>,
+    /// Those of the team, in order of start. Empty for the fights saved before this was kept.
+    pub shields: Vec<Shield>,
+    /// What they stopped of the enemies' hits. Empty for the fights saved before this was kept.
+    pub blocked: Vec<Hit>,
     pub own: BTreeMap<EntityId, u64>,
     /// The team's gear when the fight started: it may change later.
     pub gear: Option<Roster>,
@@ -174,6 +184,7 @@ impl Fight {
             team: self.team.clone(),
             casts: self.casts.clone(),
             distances: self.distances.clone(),
+            positions: self.positions.clone(),
             motions: self.motions.clone(),
             reactions: self.reactions.clone(),
             applications: self.applications.clone(),
@@ -183,6 +194,9 @@ impl Fight {
             vitals: self.vitals.clone(),
             bonds: self.bonds.clone(),
             heals: self.heals.clone(),
+            particles: self.particles.clone(),
+            shields: self.shields.clone(),
+            blocked: from(&mut self.blocked),
             own: self.own.clone(),
             gear: self.gear.clone(),
             timer: None,
@@ -197,6 +211,10 @@ impl Fight {
         // The last distance before still holds.
         let known = next.distances.partition_point(|d| d.at <= at);
         next.distances.drain(..known.saturating_sub(1));
+        // Not in order: the first one of each can be older.
+        let (before, after): (Vec<_>, Vec<_>) = next.positions.drain(..).partition(|p| p.at <= at);
+        let before: BTreeMap<_, _> = before.into_iter().map(|p| (p.entity, p)).collect();
+        next.positions.extend(before.into_values().chain(after));
         next.reactions.retain(|r| r.at >= at);
         next.applications.retain(|a| a.at >= at);
         next.buffs.retain(|b| b.end.is_none_or(|end| end > at));
@@ -219,6 +237,9 @@ impl Fight {
         }
         next.vitals
             .retain(|v| hit.contains(&v.entity) || next.own.contains_key(&v.entity));
+        next.positions
+            .retain(|p| hit.contains(&p.entity) || next.own.contains_key(&p.entity));
+        self.positions.retain(|p| p.at < at);
         next.bonds.retain(|v| next.own.contains_key(&v.entity));
         self.vitals.retain(|v| v.at < at);
         let after = next
@@ -235,6 +256,10 @@ impl Fight {
         self.bonds.retain(|v| v.at < at);
         next.heals.retain(|h| h.at >= at);
         self.heals.retain(|h| h.at < at);
+        next.particles.retain(|p| p.at >= at);
+        self.particles.retain(|p| p.at < at);
+        next.shields.retain(|s| s.end.is_none_or(|end| end > at));
+        self.shields.retain(|s| s.at < at);
         self.casts.retain(|c| c.at < at);
         self.motions.retain(|m| m.at < at);
         self.distances.retain(|d| d.at < at);

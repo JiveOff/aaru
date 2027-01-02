@@ -1132,11 +1132,16 @@
               "energy",
               "special_energy",
               "bond",
+              "heal",
+              "shield",
+              "blocked",
+              "particle",
               "buff",
               "press",
               "move",
               "swap",
               "distance",
+              "position",
               "motion",
               "fps",
               "ping"
@@ -1286,6 +1291,20 @@
           "only": {
             "type": "string"
           },
+          "amount": {
+            "type": "number",
+            "description": "HP given by a `heal`."
+          },
+          "gained": {
+            "type": "number",
+            "description": "HP really gained."
+          },
+          "food": {
+            "type": "boolean"
+          },
+          "orb": {
+            "type": "boolean"
+          },
           "value": {
             "type": "number"
           },
@@ -1300,6 +1319,20 @@
           },
           "meters": {
             "type": "number"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where `of` was, in metres: the height is the second number."
+          },
+          "impact": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "description": "Where a hit landed, as `at`."
           },
           "state": {
             "type": "string"

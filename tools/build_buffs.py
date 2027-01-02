@@ -164,6 +164,9 @@ FIXED_VALUES = {"_ABILITY_Alyosha_PermanentSkill2_ChargeZero": 0.0, "_ABILITY_Pl
 OTHERS_VALUES = {"_ABILITY_Danica_C2_SelfDamageExtraActive"}
 # Only set on a character, and looked for on the enemy: always 0.
 NEVER_ON_ENEMIES = {"_ABILITY_Danica_IsCombatMaid"}
+# A shield on the whole team, or on one character. Each character also has a part of the first
+# while on the field: it says nothing more.
+SHIELDS = {"GlobalMainShieldMixin": "team", "EliteShieldMixin": "own"}
 COMPARISONS = {
     None: "is",
     "NoneOrEqual": "is",
@@ -469,7 +472,8 @@ def field_tables(config):
 def given(actions):
     """The other steps of its effect that a step puts on someone."""
     if isinstance(actions, dict):
-        if actions.get("$type") in ("AttachModifier", "ApplyModifier"):
+        # The last one is for whoever is on the field.
+        if actions.get("$type") in ("AttachModifier", "ApplyModifier", "CurLocalAvatarMixinV2"):
             yield actions.get("modifierName")
         # One after the other, as the effect grows.
         yield from actions.get("modifierNameSteps") or []
@@ -733,7 +737,7 @@ def main():
                         setters.setdefault((name, None), []).append(group)
 
     out, names, made, missed = {}, {}, {}, []
-    places = {}
+    places, shields = {}, {}
     for config, avatar in effects:
         config = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
         hits = {a.get("abilityName"): list(hits_of(a)) for a in config}
@@ -751,6 +755,9 @@ def main():
                     continue
                 properties = modifier.get("properties") or {}
                 props = {prop: formula(value) for prop, value in properties.items() if stat(prop)}
+                for mixin in modifier.get("modifierMixins") or []:
+                    if (reach := SHIELDS.get(mixin.get("$type"))) and not re.match(OTHERS, name):
+                        shields.setdefault(name, {}).setdefault(reach, []).append(step)
                 own = set(ability.get("abilitySpecials") or {})
                 left_out = []
                 extra = bonuses(modifier, own, hits, avatar, left_out)
@@ -821,11 +828,11 @@ def main():
     enemies, own = own_resists(tables, abilities, monsters)
     # Those already there have more: the ones put on characters.
     out = own | out
-    write(out, enemies, made, thrown, names, texts, commit)
+    write(out, enemies, shields, made, thrown, names, texts, commit)
     print(f"{len(missed)} bonuses left out, for what they need:", *missed, sep="\n  ")
 
 
-def write(out, enemies, made, thrown, names, texts, commit):
+def write(out, enemies, shields, made, thrown, names, texts, commit):
     def dump(path, value):
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         path.write_text(text.replace("}},\"", "}},\n\"") + "\n", "utf-8")
@@ -834,6 +841,7 @@ def write(out, enemies, made, thrown, names, texts, commit):
     stats = {prop: stat(prop) for prop in sorted(props)}
     game = {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))}
     game["enemies"] = enemies
+    game["shields"] = dict(sorted(shields.items()))
     game |= {"attacks": dict(sorted(made.items())), "gadgets": thrown}
     dump(DATA / "buffs.json", game)
     for language, text in texts.items():
