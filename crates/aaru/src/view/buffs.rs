@@ -1,6 +1,6 @@
 //! Effects that change stats during a fight: when, by whom, and those behind a hit.
 
-use aaru_core::combat::buffs::{Figures, Line, Only, sum};
+use aaru_core::combat::buffs::{Buff, Figures, Line, Only, sum};
 use aaru_core::combat::{EntityId, Hit};
 
 use super::*;
@@ -10,6 +10,9 @@ const SHOWN_ENEMIES: usize = 8;
 
 /// Part of the width that is enough for a name in a bar.
 const NAMED: f32 = 0.3;
+
+/// Width of the details under the mouse.
+const HINT: f32 = 280.;
 
 /// Time on the chart, from its first point to its last.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -331,17 +334,7 @@ impl Stats {
     }
 
     fn buff_track(&self, line: &Line) -> Stateful<Div> {
-        let source = match line.buff.source {
-            Source::Unattributed => None,
-            source => Some(self.source(source)),
-        };
-        let name = self.buff_title(line);
-        let source = source.filter(|source| *source != name);
-        let parts: Vec<String> = source
-            .into_iter()
-            .chain([name, self.amounts(line)])
-            .collect();
-        let hint: SharedString = parts.join(" · ").into();
+        let hint = self.buff_hint(line);
         let id = (
             line.buff.at,
             line.buff.effect,
@@ -354,7 +347,31 @@ impl Stats {
             .relative()
             .flex_shrink_0()
             .w_full()
-            .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+            .tooltip(move |window, cx| {
+                let hint = hint.clone();
+                Tooltip::element(move |_, _| hint.draw()).build(window, cx)
+            })
+    }
+
+    fn buff_hint(&self, line: &Line) -> Hint {
+        let name = self.buff_title(line);
+        let giver = match line.buff.source {
+            Source::Unattributed => None,
+            source => Some(self.source(source)).filter(|giver| *giver != name),
+        };
+        let origin = self.buff_origin(line);
+        let origin = origin.filter(|origin| Some(origin) != giver.as_ref());
+        Hint {
+            buff: line.buff.clone(),
+            name: name.into(),
+            from: [giver, origin]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(" · ")
+                .into(),
+            effects: self.amounts(line).into(),
+        }
     }
 
     fn thin_line(&self, line: &Line, spans: Vec<(f32, f32)>, color: Hsla) -> AnyElement {
@@ -554,6 +571,69 @@ impl Stats {
             .child(h_flex().flex_wrap().gap_x_6().gap_y_2().children(cells))
             .when(figures.untold, |this| {
                 this.child(small_text(text.fight.untold_stats.into()))
+            })
+    }
+}
+
+/// A line in full, under the mouse: what it comes from, who gives it, one effect per line.
+#[derive(Clone)]
+struct Hint {
+    buff: Buff,
+    name: SharedString,
+    from: SharedString,
+    effects: SharedString,
+}
+
+impl Hint {
+    fn draw(&self) -> Div {
+        // Only asked for once shown.
+        let image = of_buff(&self.buff).map(|(folder, name)| {
+            h_flex()
+                .size(px(44.))
+                .flex_shrink_0()
+                .justify_center()
+                .rounded(px(7.))
+                .bg(theme::selected())
+                .child(picture(folder, name).size(px(36.)))
+        });
+        let face = match self.buff.source {
+            Source::Avatar { avatar, .. } => Some(portrait(avatar, 18.)),
+            _ => None,
+        };
+        let from = h_flex()
+            .gap(px(6.))
+            .text_size(px(12.))
+            .text_color(theme::muted())
+            .children(face)
+            .child(self.from.clone());
+        let effects = self.effects.split(" · ").filter(|part| !part.is_empty());
+        let effects: Vec<_> = effects.map(|part| div().child(part.to_owned())).collect();
+        v_flex()
+            .w(px(HINT))
+            .py(px(6.))
+            .gap(px(8.))
+            .child(
+                h_flex().gap(px(10.)).children(image).child(
+                    v_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .gap(px(2.))
+                        .child(
+                            div()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(self.name.clone()),
+                        )
+                        .when(!self.from.is_empty(), |this| this.child(from)),
+                ),
+            )
+            .when(!effects.is_empty(), |this| {
+                this.child(
+                    v_flex()
+                        .gap(px(2.))
+                        .text_size(px(12.))
+                        .text_color(theme::secondary())
+                        .children(effects),
+                )
             })
     }
 }
