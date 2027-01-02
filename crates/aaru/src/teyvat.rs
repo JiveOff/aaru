@@ -24,7 +24,7 @@ use serde::{Deserialize, Serialize};
 
 use self::points::Points;
 use crate::engine::{Model, Status, lock};
-use crate::settings;
+use crate::folders;
 use crate::view::ENGLISH_NAMES;
 
 const LOOK_EVERY: Duration = Duration::from_secs(1);
@@ -141,7 +141,7 @@ pub fn apply(model: &Mutex<Model>, sending: &Sending) {
     let sender = &mut model.teyvat;
     let before = std::mem::replace(&mut sender.chosen, sending.clone());
     if sending.on && sender.key.is_none() {
-        let kept = settings::file("").and_then(|folder| secret::read(KEY, &folder));
+        let kept = folders::data("").and_then(|folder| secret::read(KEY, &folder));
         sender.key = kept.as_deref().and_then(Key::new);
     }
     sender.points.follow(sending.follow);
@@ -163,7 +163,7 @@ pub fn hide(model: &Mutex<Model>, hidden: &HiddenRarities) {
 
 /// Keeps the key, or forgets it, then asks the site whether it knows it.
 pub fn set_key(model: &Arc<Mutex<Model>>, key: Option<Key>) -> Result<()> {
-    let folder = settings::file("").context("user folder not found")?;
+    let folder = folders::data("").context("user folder not found")?;
     match &key {
         Some(key) => secret::write(KEY, &folder, key.reveal())?,
         None => secret::delete(KEY, &folder)?,

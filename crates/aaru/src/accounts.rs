@@ -1,8 +1,8 @@
 //! One folder per account, named after its UID, and which one is on display.
 //!
-//! `Aaru\` itself holds what all accounts share: settings and packet numbers.
-//! It also holds the data saved before accounts were told apart, until the
-//! account it belongs to logs in.
+//! Beside them is the data saved before accounts were told apart, until the
+//! account it belongs to logs in. `folders` says where all this is, and what
+//! the accounts share.
 
 mod files;
 #[cfg(test)]
@@ -40,6 +40,7 @@ use self::files::{
 };
 use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
+use crate::folders;
 use crate::ledger::Outcome;
 use crate::wishes::Outcome as WishOutcome;
 
@@ -95,7 +96,7 @@ pub const SESSIONS: &str = "sessions.json";
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 21] = [
+pub(crate) const ALL: [&str; 21] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
     FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED, GIFTS, CAMPS, WANDERER,
 ];
@@ -341,6 +342,7 @@ impl Model {
             if let Some(folder) = folder() {
                 adopt(&folder, uid, nickname, &self.roster);
             }
+            folders::links::add(uid);
             self.roster.complete(read(file(Some(uid), ROSTER)));
             self.account.complete(read(file(Some(uid), ACCOUNT)));
             let saved = |name| file(Some(uid), name);
@@ -538,6 +540,7 @@ impl Model {
             self.restore(if aside.is_ok() { next } else { uid });
         }
         let aside = aside?;
+        folders::links::refresh_used();
         // There may be thousands of fights.
         thread::spawn(move || fs::remove_dir_all(aside));
         Ok(())

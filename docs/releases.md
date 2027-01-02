@@ -170,7 +170,8 @@ Done. The executable is lighter, and Aaru does not distribute HoYoverse's artwor
 This gives no right to the images: it remains tolerated use.
 
 - Each image is downloaded from gi.yatta.moe the first time it is shown, then kept in
-  the folder where Aaru is installed, or in `%APPDATA%\Aaru\images`. The maintainer's choice: nobody downloads the 310 MB of the full set,
+  `%LOCALAPPDATA%\Aaru\cache\images` (`~/.cache/Aaru/images` on Linux), installed or not. The
+  maintainer's choice: nobody downloads the 310 MB of the full set,
   and the site sees about the same as for a visit.
 - The requests carry no identifier. The site sees an IP address and which images are
   asked for, which often means the player's characters: `guide/data.md` says so, and a
@@ -195,7 +196,7 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
 - On Linux, the same window copies Aaru to `~/.local/share/Aaru`, from the usual archive. The
   differences are in [dev/linux.md](dev/linux.md).
 - **Open without installing** is remembered for that very file, in
-  `%APPDATA%\Aaru\not-installed.txt`.
+  `%LOCALAPPDATA%\Aaru\state\not-installed.txt` (`~/.local/state/Aaru/not-installed.txt` on Linux).
 - Installing adds a shortcut to the Start menu, one to the desktop when asked, and a line in
   Windows' installed apps, which starts `aaru.exe --uninstall`, as does the button at the end
   of the General settings. The `licenses.txt` beside the program comes from `AARU_LICENSES`, given by the workflow when building.
@@ -203,10 +204,11 @@ program: `aaru-<version>-setup.exe` is `aaru.exe` itself, as in the archive.
   With the same version, another button replaces it, for our trial builds.
 - **Updates** did not change: Aaru runs as administrator, so it can replace itself there too.
   It still takes them from the archive, so its name must not change.
-- **Data** stays in `%APPDATA%\Aaru`, installed or not. Uninstalling only deletes it when the
-  box is ticked, after a second question. The game's images are not data: they are in the
-  folder of the program (`setup::images`), which takes those of an Aaru used before without
-  being installed, and they go with it.
+- **Data** stays in `%LOCALAPPDATA%\Aaru\data`, and the settings in `%APPDATA%\Aaru`, installed or
+  not. Uninstalling only deletes them when the box is ticked, after a second question. The game's
+  images are not data: they are in the user's cache (`setup::images`), and uninstalling always
+  deletes them. An installed Aaru that kept them beside its program moves them there
+  (`setup::follow_images`).
 - **Uninstalling closes Aaru**: it is asked to quit as with its own button, through
   `crates/aaru/src/instance.rs`, then stopped if it is still there after 10 s. Installing or
   replacing only says that Aaru is open: closing it could lose a session of the game.
@@ -350,12 +352,36 @@ Constraints:
   the maintainer, never in GitHub's secrets, and signs the draft before it is published.
 - **Never while Genshin is open.** The capture must start before the game logs in,
   so restarting Aaru mid-session loses the session.
-- **Never a downgrade**, and keep `%APPDATA%\Aaru` readable: a new version that
-  changes the files must be able to read the old ones.
+- **Never a downgrade**, and keep `%APPDATA%\Aaru` and `%LOCALAPPDATA%\Aaru` readable: a new
+  version that changes the files must be able to read the old ones, also those of the older
+  layout, where everything was in `%APPDATA%\Aaru`.
 
 After a game update, `config/protocol.toml` is sometimes the only change. Aaru already
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
 signed file alone, without replacing the program or waiting for a full release.
+
+## Links for older versions
+
+After the move of January 2027, an older Aaru would find no account. So each launch of the new one
+puts links in the old folder (`%APPDATA%\Aaru`, `~/.config/Aaru`), in
+`crates/aaru/src/folders/links.rs`:
+
+- `<UID>` leads to `accounts/<UID>`, with a junction on Windows: unlike a symbolic link, it needs no
+  right. An account first played in the older Aaru is moved to the others at the next launch.
+- On Linux, `aaru.sock` leads to the socket in use while Aaru is open: two that are open would
+  write the same accounts. On Windows, both versions already use the same name. It is the `Link` of
+  `crates/aaru/src/instance.rs`, which goes at the same time.
+- An account deleted in the older Aaru only loses its link, and comes back. The older one downloads
+  the images again, and on Linux it does not find the keys for Teyvat.me.
+
+**They go in the first version published after the next update of the game, the one that follows
+7.3.** In that version:
+
+1. Nothing makes the links any more, and a launch deletes those that `is_ours` recognises. An older
+   Aaru then shows no account, and saves new ones apart.
+2. `#![cfg_attr(windows, feature(junction_point))]` goes from `main.rs`: it is there for them only.
+3. `is_ours` stays as long as the migration, which must not take the links of someone who skipped
+   that version for data. The migration itself stays: anyone can update from 0.1.6 at any time.
 
 ## What is left
 

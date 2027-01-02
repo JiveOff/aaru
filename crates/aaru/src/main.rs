@@ -6,6 +6,8 @@
 //! `aaru --install`                offers to install this Aaru;
 //! `aaru --uninstall`              offers to remove it, once installed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// For `folders::links`, and goes with it.
+#![cfg_attr(windows, feature(junction_point))]
 
 mod accounts;
 mod alerts;
@@ -14,6 +16,7 @@ mod assets;
 #[cfg(target_os = "linux")]
 mod desktop;
 mod engine;
+mod folders;
 mod glide;
 mod goals;
 mod home;
@@ -73,7 +76,7 @@ fn main() -> Result<()> {
     let asked_hidden = args.contains(&HIDDEN);
     args.retain(|arg| *arg != HIDDEN);
     restart::prepare();
-    settings::adopt_old_folder()?;
+    folders::choose()?;
     if let Some(task) = setup::task(&args).filter(|_| !asked_hidden) {
         view::setup::run(task, &Settings::load());
         return Ok(());
@@ -81,7 +84,10 @@ fn main() -> Result<()> {
     // Already installed, or not to be.
     args.retain(|arg| *arg != INSTALL);
     // Before anything is written. A recording changes nothing: several can be open.
-    if args.is_empty() && !instance::claim() {
+    if args.is_empty()
+        && !(instance::claim()
+            && folders::take_over(instance::is_claimed(), setup::another_stays_open)?)
+    {
         return Ok(());
     }
     // Before any image is looked for.

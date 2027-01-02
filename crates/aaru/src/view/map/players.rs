@@ -10,7 +10,7 @@ use aaru_core::map::routes::is_gathered;
 
 use super::routes::{Answer, ROW, label_picture, missing, note, two_lines};
 use super::*;
-use crate::settings;
+use crate::folders;
 use crate::view::settings::choices;
 
 /// The player is still typing until this much time without a letter.
@@ -66,7 +66,7 @@ pub(super) struct Players {
 
 impl Players {
     fn site(&mut self) -> Arc<Notebook> {
-        let new = || Arc::new(Notebook::new(settings::file("notebook")));
+        let new = || Arc::new(Notebook::new(folders::cache("notebook")));
         self.site.get_or_insert_with(new).clone()
     }
 

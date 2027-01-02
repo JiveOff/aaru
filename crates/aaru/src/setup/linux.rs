@@ -9,7 +9,7 @@ use aaru_core::online::updates;
 use anyhow::{Context as _, Result};
 
 use super::{FOLDER, Installed, PROGRAM, same};
-use crate::{desktop, startup};
+use crate::{desktop, folders, startup};
 
 pub fn installed() -> Option<Installed> {
     let in_menu = desktop::installed().map(|(program, version)| Installed { program, version });
@@ -69,8 +69,9 @@ pub fn stop(id: u32) {
     }
 }
 
+/// The data may come there too.
 pub fn create_folder(folder: &Path) -> Result<()> {
-    Ok(fs::create_dir_all(folder)?)
+    folders::create(folder)
 }
 
 /// The entry of the menu, and the opening with the computer if another Aaru had it.

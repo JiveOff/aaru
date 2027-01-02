@@ -159,8 +159,23 @@ In both cases:
   either. Left before the end, the questions come back at the next launch.
 - A button in the Help settings plays it again, with `--replay` too. Accounts
   stay, and the answers replace the settings. The system keeps the one about the computer.
-- To see it as a new player does, start Aaru with `APPDATA` (`HOME`
-  outside Windows) set to an empty folder. It does not come by itself with `--replay`.
+- To see it as a new player does, start Aaru with `APPDATA` and `LOCALAPPDATA` set to empty
+  folders. Outside Windows, set `HOME` to an empty folder, with `APPDATA`, `XDG_CONFIG_HOME`,
+  `XDG_DATA_HOME`, `XDG_STATE_HOME` and `XDG_CACHE_HOME` unset. It does not come by itself with
+  `--replay`.
+- **Set or unset all of these variables, never only some**: an ordinary launch moves the data of
+  older versions, and deletes the originals. Before deleting the folder of a check, look for
+  `accounts` in its data folder: it can be the only copy of the real accounts. Aaru closed, repair:
+  - The new folders were temporary, not the old one (`XDG_DATA_HOME` alone, or `LOCALAPPDATA`
+    without `APPDATA`): the real accounts are in the temporary folder. Move back what is there, each
+    to its real place: `accounts`, `stages.json` and `*.secret`, then `unknown.log` and
+    `not-installed.txt` from the state folder, and the settings if `XDG_CONFIG_HOME` was set. Never
+    over one that is there: put aside first an `accounts` that a launch created since.
+  - The old folder was temporary, not the new ones (`APPDATA` alone, or `HOME` with a real
+    `XDG_DATA_HOME`): the real data folder got an `accounts` that hides what was not moved yet. Only
+    if it lacks the accounts expected, and the old folder has them: move that `accounts` out, start
+    Aaru as usual, and it moves the old data. Keep what was moved out until everything was seen in
+    Aaru. A key entered meanwhile has to be entered again, and `stages.json` may be replaced.
 - What the questions show is made up. The overlay is the real one's drawing (`Preview`): a fight
   over a drawn screen, the pity over a character's wish art, downloaded like the other images, larger than it is in the game to be readable, the chests over a
   screenshot of the game by the maintainer (`crates/aaru/assets/onboarding/game.webp`), cut to what they show,
@@ -245,8 +260,14 @@ opens there with the computer, and it notifies before a loss.
     one, and removed when the setting is turned off or Aaru uninstalled.
   - Linux: by D-Bus, `org.freedesktop.Notifications`.
 - One Aaru at a time (`crates/aaru/src/instance.rs`): opened again, it calls the first one, which shows
-  its window. One per data folder, and never with `--replay`. It is given up first when
-  quitting, or the Aaru started by an update would call the one that leaves.
+  its window. There is one per settings folder on Windows, which names the event, and one per data
+  folder on Linux. There, a lock (`flock`) on the data folder tells who is the first, and a socket
+  only carries the calls: two that look for the socket in different folders still cannot share the
+  data. The second one then closes without showing the first, and says so in the terminal. On a
+  disk that refuses locks, the socket decides alone, and two opened at the same instant could both
+  stay. An older Aaru has no lock: its `aaru.sock`, in the old folder, is looked for too. Never with
+  `--replay`. It is given up first when quitting, or the Aaru started by an update would call the
+  one that leaves.
 - With the computer (`crates/aaru/src/startup.rs`): `--hidden`, from a file in
   `~/.config/autostart` on Linux, or a task of Windows' scheduler, since the registry and the
   Startup folder do not open a program that asks for administrator rights. The system is asked

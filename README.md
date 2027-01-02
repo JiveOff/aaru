@@ -212,8 +212,9 @@ you are not willing to take that risk, do not use Aaru.
 
 ## Your data
 
-Aaru has no server, no account and no telemetry. What it knows about you is stored in
-`%APPDATA%\Aaru`, on your PC. Only this goes out:
+Aaru has no server, no account and no telemetry. What it knows about you is stored on
+your PC: your settings in `%APPDATA%\Aaru`, the rest in `%LOCALAPPDATA%\Aaru`. Only this
+goes out:
 
 - **To Discord**, on your PC: the activity you chose to show.
 - **To HoYoverse**: requests for your wishes and the history of your primogems, crystals and

@@ -49,13 +49,13 @@ impl Points {
             return;
         }
         if on {
-            let kept = settings::file("").and_then(|folder| secret::read(TOKEN, &folder));
+            let kept = folders::data("").and_then(|folder| secret::read(TOKEN, &folder));
             let kept = kept.as_deref().and_then(Token::new);
             let token = self.token.take().or(kept);
             self.set(token, PointsState::Nothing);
         } else {
             self.set(None, PointsState::Nothing);
-            if let Some(folder) = settings::file("") {
+            if let Some(folder) = folders::data("") {
                 let _ = forget_token(&folder);
             }
         }
@@ -70,7 +70,7 @@ impl Points {
 
 /// Keeps the token, or forgets it. `read`: the points have just been read with it.
 pub fn set_token(model: &Mutex<Model>, token: Option<Token>, read: bool) -> Result<()> {
-    let folder = settings::file("").context("user folder not found")?;
+    let folder = folders::data("").context("user folder not found")?;
     match &token {
         Some(token) => secret::write(TOKEN, &folder, token.reveal())?,
         None => forget_token(&folder)?,
