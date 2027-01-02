@@ -47,6 +47,9 @@ pub struct Gather {
 pub struct Enemy {
     pub monster: u64,
     pub at: [f32; 3],
+    /// Its camp, and its number there. 0 when the game does not say.
+    pub group: u64,
+    pub config: u64,
 }
 
 struct Monster {
@@ -116,6 +119,8 @@ pub struct World {
     enemies: HashMap<u64, Enemy>,
     /// Dead since `take_beaten`, whoever did it.
     beaten: Vec<Enemy>,
+    /// Came into sight since `take_risen`.
+    risen: Vec<Enemy>,
     /// Picked up since `take_picked`, by someone in this world.
     picked: Vec<Gather>,
     /// Out of sight since `take_vanished`, or destroyed.
@@ -213,6 +218,10 @@ impl World {
 
     pub fn take_beaten(&mut self) -> Vec<Enemy> {
         std::mem::take(&mut self.beaten)
+    }
+
+    pub fn take_risen(&mut self) -> Vec<Enemy> {
+        std::mem::take(&mut self.risen)
     }
 
     pub fn take_picked(&mut self) -> Vec<Gather> {

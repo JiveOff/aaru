@@ -251,6 +251,8 @@ fn enemies_count_as_they_die_even_from_afar() {
     let enemy = |monster, north: f32| Enemy {
         monster,
         at: [1000. + north, 200., 1000.],
+        group: 0,
+        config: 0,
     };
     // Never within 10 m of the first stop.
     go(&mut guide, -20.);
@@ -288,6 +290,8 @@ fn a_place_to_go_through_is_over_once_beyond_it() {
     let enemy = |north: f32| Enemy {
         monster: 1,
         at: [1000. + north, 200., 1000.],
+        group: 0,
+        config: 0,
     };
     assert!(guide.fight(0, &[enemy(0.)], &[]));
     assert_eq!(next(&guide), Some(2));
