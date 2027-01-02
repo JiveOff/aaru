@@ -1747,6 +1747,40 @@ fn waves_of_an_abyss_chamber_are_one_fight() {
 }
 
 #[test]
+fn the_halves_of_an_abyss_chamber_are_two_fights() {
+    const MAVUIKA: u64 = 134226711;
+    let team = |e, id| {
+        let member = [group(p().team.entity, &avatar(e, id))];
+        group(p().team.member, &member)
+    };
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.endgame = Some(Endgame::Abyss {
+        floor: 12,
+        chamber: 1,
+    });
+    kill(&mut combat, 600);
+    // As seen in game: the second team comes at once, a last hit of the first after it, then the
+    // empty list, less than 5 s before the next hit.
+    let second = team(MAVUIKA, 10000106);
+    combat.command(603, p().team.command, &second);
+    let last = hit(ODETTE, SLIME, 50.0, 9, &[]);
+    combat.command(769, p().combat.command, &last);
+    combat.command(1400, p().engaged.command, &engaged(&[]));
+    assert!(over(&combat, 1700));
+    hit_another(&mut combat, 6397, MAVUIKA);
+    assert_eq!(combat.fights.len(), 2);
+    let [first, next] = [&combat.fights[0], &combat.fights[1]];
+    assert_eq!((first.hits.len(), first.team.len()), (2, 2));
+    assert_eq!(next.team, [10000106]);
+    assert!(next.hits.iter().all(|hit| hit.attacker == MAVUIKA));
+
+    // Told again during the half, it changes nothing.
+    combat.command(7000, p().team.command, &second);
+    hit_monster(&mut combat, 8000, MAVUIKA, 20011001);
+    assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
 fn a_fight_lasts_while_the_boss_cannot_be_hit() {
     let lists: Vec<_> = (0..70).map(|s| (s * 1000, true)).collect();
     assert_eq!(fights_with_a_hit_at(&after_a_hit(&lists[..40]), 40_000), 1);
