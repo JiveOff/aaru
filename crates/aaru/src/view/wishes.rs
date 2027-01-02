@@ -4,12 +4,13 @@ use std::rc::Rc;
 
 use aaru_core::wishes::banners::Luck;
 use aaru_core::wishes::wish_log::Problem;
-use aaru_core::wishes::{self, Banner, History, Pulls, Radiance};
+use aaru_core::wishes::{self, Banner, Pulls, Radiance};
 use gpui_kit::component::Disableable as _;
 use gpui_kit::component::menu::{DropdownMenu as _, PopupMenuItem};
 
 use crate::wishes::{Format, Outcome};
 
+use super::gifts::{GiftRow, Show};
 use super::sweep::{sweep, swept_line};
 use super::*;
 
@@ -21,6 +22,9 @@ const SOFT_PITY: f32 = 0.8;
 pub(super) struct WishView {
     pub(super) banner: Option<Banner>,
     pub(super) least_stars: u8,
+    /// The characters that no wish gave, in the place of the wishes.
+    pub(super) gifts: bool,
+    pub(super) gifts_shown: Show,
     /// The Wishes page as last worked out, and from what.
     pub(super) page: RefCell<Option<(WishKey, Rc<WishPage>)>>,
 }
@@ -30,6 +34,8 @@ impl Default for WishView {
         Self {
             banner: None,
             least_stars: 4,
+            gifts: false,
+            gifts_shown: Show::default(),
             page: RefCell::default(),
         }
     }
@@ -46,7 +52,9 @@ impl Stats {
             .size_full()
             .items_start()
             .child(self.banners(&page, cx))
-            .child(
+            .child(if self.wish_view.gifts {
+                self.gifts(&page.gifts, cx).flex_1().min_w_0().h_full()
+            } else {
                 v_flex()
                     .flex_1()
                     .min_w_0()
@@ -56,8 +64,8 @@ impl Stats {
                     .children(self.not_ready(&page))
                     .child(self.wishes_summary(&page))
                     .children(self.radiance_note(&page))
-                    .child(self.wishes_list(&page)),
-            )
+                    .child(self.wishes_list(&page))
+            })
             .into_any_element()
     }
 
@@ -69,20 +77,23 @@ impl Stats {
             language: self.settings.language,
             banner: self.wish_view.banner,
             least_stars: self.wish_view.least_stars,
+            gifts_shown: self.wish_view.gifts_shown,
             search: self.query(cx),
         };
         let mut kept = self.wish_view.page.borrow_mut();
         match &*kept {
             Some((known, page)) if *known == key => page.clone(),
             _ => {
-                let page = Rc::new(self.read_wish_page(&model.wishes, &key.search));
+                let page = Rc::new(self.read_wish_page(model, &key.search));
                 *kept = Some((key, page.clone()));
                 page
             }
         }
     }
 
-    fn read_wish_page(&self, history: &History, search: &str) -> WishPage {
+    fn read_wish_page(&self, model: &Model, search: &str) -> WishPage {
+        let history = &model.wishes;
+        let copies = model.gifts.copies(&model.roster, history);
         let banners = Banner::ALL.map(|banner| {
             let pulls = history.pulls(banner);
             (banner, pulls.all.len(), pulls.since_five)
@@ -110,6 +121,8 @@ impl Stats {
                 Some(_) => None,
             },
             rows: self.wish_rows(&pulls, search).into(),
+            gift_count: copies.len(),
+            gifts: self.gift_rows(&copies, model, search).into(),
         }
     }
 
@@ -160,10 +173,10 @@ impl Stats {
             all_row(
                 text.wishes.all_wishes,
                 count,
-                self.wish_view.banner.is_none(),
+                self.wish_view.banner.is_none() && !self.wish_view.gifts,
             )
             .on_click(cx.listener(|this, _, _, cx| {
-                this.wish_view.banner = None;
+                (this.wish_view.banner, this.wish_view.gifts) = (None, false);
                 this.filtered(cx);
             })),
         ];
@@ -184,6 +197,7 @@ impl Stats {
                     .when(active, |this| this.bg(theme::selected()))
                     .on_click(cx.listener(move |this, _, _, cx| {
                         this.wish_view.banner = (!active).then_some(banner);
+                        this.wish_view.gifts = false;
                         this.filtered(cx);
                     }))
                     .child(
@@ -204,6 +218,14 @@ impl Stats {
                         h_flex().child(bar(ratio, pity_color(ratio)))
                     })),
             );
+        }
+        if page.gift_count > 0 || self.wish_view.gifts {
+            let count = text.number(page.gift_count as f64);
+            let row = all_row(text.gifts.title, count, self.wish_view.gifts);
+            rows.push(row.mt(px(12.)).on_click(cx.listener(|this, _, _, cx| {
+                (this.wish_view.banner, this.wish_view.gifts) = (None, true);
+                this.filtered(cx);
+            })));
         }
         self.side_list(rows)
     }
@@ -587,6 +609,7 @@ pub(super) struct WishKey {
     language: Lang,
     banner: Option<Banner>,
     least_stars: u8,
+    gifts_shown: Show,
     search: String,
 }
 
@@ -606,6 +629,8 @@ pub(super) struct WishPage {
     /// Only where the character banner is shown.
     radiance: Option<Radiance>,
     rows: Rc<[Row]>,
+    gift_count: usize,
+    gifts: Rc<[GiftRow]>,
 }
 
 struct Row {

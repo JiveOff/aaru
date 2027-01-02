@@ -79,6 +79,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/account/roster.rs`, `crates/aaru-core/src/account/gear.rs`, `crates/aaru-core/src/export/good.rs` | Characters, gear, GOOD export. |
 | `crates/aaru-core/src/account/materials.rs` | Kinds of items in the bag, and the currencies. |
 | `crates/aaru-core/src/wishes.rs` | Wish history: storage, merging, pity. |
+| `crates/aaru-core/src/wishes/gifts.rs`, `crates/aaru/src/view/gifts.rs` | The characters that no wish gave, and where the player says they came from. |
 | `crates/aaru-core/src/wishes/banners.rs` | What event banners featured: 50/50 won or lost. |
 | `crates/aaru-core/src/wishes/wish_log.rs` | Reads it from the game's web service. |
 | `crates/aaru-core/src/wishes/web_key.rs` | The key of a web page that the player opens in game, read in the packets. |

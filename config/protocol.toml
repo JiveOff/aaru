@@ -625,6 +625,30 @@ item = 15
 id = 1
 radiance = 400
 
+# What the player has just received. `character`: a character that no wish gave, by its number, with
+# the reason; absent for one from a wish (Amber, Kaeya and Lisa against Noelle, 2026-12-29).
+# `items`: { id, count }, with the reason too, seen with a constellation from a wish. Not seen: a
+# character owned already, which should come as `converted` items, { converted_id, converted_count }.
+[gain]
+character = 3005
+character_reason = 1
+avatar = 9
+is_converted = 11
+converted = 5
+converted_id = 4
+converted_count = 14
+items = 23165
+items_reason = 7
+item = 2
+id = 1
+count = 2
+# The reasons, by what Aaru calls them. Seen: 1 and 2 for quests, 4 for the shop, 12 for the mail,
+# 30 for a wish (not here: the wishes tell it). Not seen: 1092, and all of those of the events, 96
+# being the choice of a character.
+quest = [1, 2, 12, 1021]
+shop = [4, 1092]
+event = [67, 96, 97, 101, 1084]
+
 # What the game calls its web pages when it asks for the key of one. The answer is recognized by
 # its shape. The name of Feedback comes from other tools: not seen in a capture yet.
 [web_key]
