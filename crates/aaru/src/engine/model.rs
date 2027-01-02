@@ -31,6 +31,7 @@ use aaru_core::map::unfinished::Shelf;
 use aaru_core::map::world::{Enemy, Gather, World};
 use aaru_core::map::zones::Zones;
 use aaru_core::names::Names;
+use aaru_core::wishes::gifts::Gifts;
 use aaru_core::wishes::ledger::Ledger;
 use aaru_core::wishes::web_key::Page;
 use aaru_core::wishes::{self, History};
@@ -121,6 +122,8 @@ pub struct Model {
     /// Saved on each change, even when replaying: it does not come from the
     /// capture.
     pub wishes: History,
+    /// What they said of the characters that no wish gave.
+    pub gifts: Gifts,
     pub wish_outcome: Outcome,
     pub ledger: Arc<Ledger>,
     pub ledger_outcome: ledger::Outcome,
@@ -188,6 +191,7 @@ impl Model {
             marks: Marks::default(),
             detailed: BTreeSet::new(),
             wishes: History::default(),
+            gifts: Gifts::default(),
             uid: None,
             saved: Vec::new(),
             login: Login::default(),

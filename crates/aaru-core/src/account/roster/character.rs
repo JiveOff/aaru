@@ -102,6 +102,10 @@ pub struct Character {
     pub base_talents: [u32; 3],
     pub stats: BTreeMap<u32, f32>,
     pub(super) equipped: Vec<u64>,
+    /// When the player obtained them, in Unix seconds. `None` in the files written before 0.1.7,
+    /// until the next login.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub born: Option<i64>,
     /// Lent by the game, not the player's. Only kept with a fight.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub lent: bool,
@@ -187,6 +191,7 @@ impl Character {
             base_talents,
             stats: info.fight_prop_map.iter().map(|(k, v)| (*k, *v)).collect(),
             equipped,
+            born: (info.born_time > 0).then(|| info.born_time.into()),
             lent: false,
         })
     }
@@ -260,6 +265,7 @@ impl Character {
             base_talents: [1; 3],
             stats: BTreeMap::new(),
             equipped: Vec::new(),
+            born: None,
             lent: false,
         }
     }

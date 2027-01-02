@@ -22,7 +22,9 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   `tools/build_holds.py` from their names in the game data. Seen on 2026-12-28 with one
   hold each: Skirk, Yelan, Nahida and Mavuika. The others in the table are guessed from
   names. Whoever is missing from it always shows as `E`. Yelan's release is sent as a
-  press of skill 10609, which is ignored.
+  press of skill 10609, which is ignored. Varesa is not in the table: her held skill goes on
+  as a sprint, whose motion is that of a dash. Seen once, 209 ms after the press, when a tap
+  cannot be followed by a dash before about 600 ms: under 400 ms, it is the skill (`onrushes`).
 - What a button does comes from its place in the character's talents, not from its icon: the
   icons of the skill and the burst are swapped for the Cryo and Dendro Travelers. Only the
   variants, which have no place there, are told by their icon (`casts` in
@@ -41,6 +43,10 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
   charges given by a constellation, and a second press whose number has no cooldown, such
   as Keqing's: Kazuha's plunge looks the same.
+  Durin's second skill has no cooldown either, and the same shape as Kazuha's plunge: his two
+  numbers are in `rotation.rs`. 11233 is the skill button (`2E`), 11234 the attack button
+  (`EN`). The first is seen on fights, 141 to 235 ms after the skill; the second was only seen
+  mashed with the first, and which one the game then keeps is not known.
 - `W`, a walk cancel, and `DW`, a dash walk: `run` in the game's own state of the
   character (`[motion]`, kept in `Fight::motions`) for less than 0.6 s (`WALK_MS` in
   `crates/aaru-core/src/export/gcsim.rs`), right after an attack or a dash and right before the next action. A run
