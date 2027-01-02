@@ -90,7 +90,8 @@ pub struct Buff {
     /// `None` while it lasts, and for good if the fight ended first.
     pub end: Option<i64>,
     pub target: EntityId,
-    /// The game's number for it on that target. Used again later for others.
+    /// The game's number for it on that target. Used again later for others. See
+    /// `effects::instance`.
     pub number: u64,
     /// Whose effect it is. `Unattributed` when the packets do not tell, as for a
     /// reaction.

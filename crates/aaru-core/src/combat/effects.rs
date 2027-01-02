@@ -132,7 +132,7 @@ impl Combat {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
         let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
-        let Some(number) = int(head, p.instance) else {
+        let Some(number) = instance(entry) else {
             return;
         };
         // Also when the end of the one before was missed.
@@ -253,8 +253,7 @@ impl Combat {
     /// The game tells what is left of an effect: it was given again, or hits slow it down.
     fn timer(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
-        let place = entry.message(p.head).and_then(|h| h.int(p.instance));
-        let place = place.map(|number| (target, number));
+        let place = instance(entry).map(|number| (target, number));
         let rate = data.and_then(|d| d.float(p.rate)).filter(|r| *r > 0.0);
         let (Some(data), Some(place), Some(rate)) = (data, place, rate) else {
             return;
@@ -581,6 +580,15 @@ impl Combat {
 }
 
 /// Whether a step of an effect comes from somebody else, or from a zone.
+/// The number of an effect on its target. The server counts its own apart, from 1 too.
+pub(super) fn instance(entry: Message) -> Option<u64> {
+    const SERVER: u64 = 1 << 32;
+    let p = &protocol::current().effect;
+    let head = entry.message(p.head)?;
+    let number = head.int(p.instance)?;
+    Some(head.int(p.server).map_or(number, |_| number | SERVER))
+}
+
 fn is_from_another(entry: Message, target: EntityId) -> bool {
     let p = &protocol::current().effect;
     let caster = entry.message(p.head).and_then(|head| head.int(p.caster));

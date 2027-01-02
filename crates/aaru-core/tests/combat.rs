@@ -2795,6 +2795,35 @@ fn a_benediction_comes_from_nobody() {
     assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
 }
 
+/// Both are number 2 on the character: the server counts its own apart.
+#[test]
+fn the_end_of_a_talent_leaves_a_benediction() {
+    let report = |server: Option<u64>, data: &[Vec<u8>]| {
+        let mut head = vec![int(p().effect.step, 11), int(p().effect.instance, 2)];
+        head.extend(server.map(|number| int(p().effect.server, number)));
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, ODETTE),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    let start = report(Some(38122), &[changes("Atk_Dungeon", &[])]);
+    combat.command(0, p().reaction.command, &start);
+    combat.command(10, p().reaction.command, &report(None, &ended));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+
+    let buff = &combat.fights[0].buffs[0];
+    assert_eq!(buff.origin(), Some(buffs::Origin::Benediction(701004)));
+    assert_eq!(buff.end, None);
+    combat.command(30, p().reaction.command, &report(Some(38122), &ended));
+    assert_eq!(combat.fights[0].buffs[0].end, Some(30));
+}
+
 /// On whoever is on the field, and nothing tells its amount.
 #[test]
 fn half_of_an_abyss_floor_raises_one_element() {

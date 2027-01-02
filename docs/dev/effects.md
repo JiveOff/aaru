@@ -167,6 +167,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   and `server` in its head. Benedictions come the same way, with their amount: seen in the Abyss on
   2027-01-02 (Elemental Mastery +80 on both teams and in the next chamber, ATK +20%), 60 to
   120 ms after command 5339.
+- The server numbers its effects on a character apart from the game's (`instance` of `[effect]`):
+  both start from 1. Mixed up, the end of a talent's effect took a benediction off.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the
