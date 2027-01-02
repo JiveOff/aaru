@@ -104,8 +104,14 @@ impl Reaction {
 
     /// The reactions that raise the damage of the hit that triggers them.
     pub fn boosting(id: u64) -> Option<Self> {
-        let raises = [Self::Vaporize, Self::Melt, Self::Aggravate, Self::Spread];
-        Self::new(id, (0, 0)).filter(|reaction| raises.contains(reaction))
+        Self::new(id, (0, 0)).filter(|reaction| reaction.raises())
+    }
+
+    pub(crate) fn raises(self) -> bool {
+        matches!(
+            self,
+            Self::Vaporize | Self::Melt | Self::Aggravate | Self::Spread
+        )
     }
 
     /// Whether this number only says that an element was applied.
@@ -149,6 +155,20 @@ impl Reaction {
             Self::StellarSwirl => "stellar_swirl",
             Self::Unknown(_) => return None,
         })
+    }
+
+    /// Whether its damage is of this element, and comes once, as soon as it is triggered.
+    pub(crate) fn deals_at_once(self, element: Element) -> bool {
+        match self {
+            Self::Overloaded => element == Element::Pyro,
+            Self::Superconduct => element == Element::Cryo,
+            Self::StellarSwirl => element == Element::Anemo,
+            Self::Swirl => matches!(
+                element,
+                Element::Pyro | Element::Hydro | Element::Electro | Element::Cryo
+            ),
+            _ => false,
+        }
     }
 
     /// Triggered on a Dendro core, not on an enemy.

@@ -5,7 +5,7 @@ use std::fs;
 
 use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::fight_store::{delete_if, load, save};
-use aaru_core::combat::origins::Origin;
+use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::{Element, Fight, Kind, Move, Source};
 
 const SAVED: &str = r#"{
@@ -117,6 +117,20 @@ fn old_fights_get_the_right_button() {
     let read = load(&folder, fight.started().unwrap()).unwrap();
     let casts: Vec<_> = read.casts.iter().map(|c| (c.kind, c.paid)).collect();
     assert_eq!(casts, [(Move::Skill, false), (Move::Burst, true)]);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
+/// Faruzan's skill used to be saved without its origin.
+#[test]
+fn old_fights_get_the_right_origin() {
+    let folder = std::env::temp_dir().join(format!("origins-{}", std::process::id()));
+    let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
+    fight.hits[0].origin = Origin::Other;
+    fight.hits[0].ability = Some(hash("Avatar_Faruzan_Elemental_Art"));
+    save(&folder, &fight).unwrap();
+    let read = load(&folder, fight.started().unwrap()).unwrap();
+    let origins: Vec<_> = read.hits.iter().map(|h| h.origin).collect();
+    assert_eq!(origins, [Origin::Skill, Origin::Other]);
     fs::remove_dir_all(&folder).unwrap();
 }
 

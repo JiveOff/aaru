@@ -177,6 +177,7 @@ impl Part {
             crits: self.crits,
             best: self.best,
             origins: self.origins.clone(),
+            reactions: Vec::new(),
         }
     }
 }

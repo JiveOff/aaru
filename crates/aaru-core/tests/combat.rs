@@ -8,7 +8,7 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Gauge, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Fight, Gait, Gauge, Move, Source};
 use aaru_core::export::fight_file;
 use aaru_core::export::gcsim;
 use aaru_core::lang::Lang;
@@ -350,6 +350,49 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
     let nobody = Source::Unattributed;
     let expected = [nobody, odette(), odette(), danica, nobody, odette(), danica];
     assert_eq!(sources, expected);
+}
+
+/// A Stellar Swirl as in a shared fight: the hit that triggers it, then its damage without an
+/// effect, then the seed that it leaves.
+#[test]
+fn tells_which_hits_are_the_damage_of_a_reaction() {
+    let mut combat = combat();
+    let anemo = |stamp| {
+        let element = int(p().hit.element, 7);
+        hit(ODETTE, SLIME, 100.0, stamp, &[element])
+    };
+    let swirl = reaction(ODETTE, SLIME, 90, 5, 7);
+    combat.command(950, p().combat.command, &anemo(1));
+    combat.command(950, p().reaction.command, &swirl);
+    combat.command(1050, p().combat.command, &anemo(2));
+    combat.command(1300, p().combat.command, &anemo(3));
+    let mut fight = combat.fights[0].clone();
+    let behind = |fight: &Fight| -> Vec<_> {
+        let hits = fight.hits.iter();
+        hits.map(|h| fight.reaction_behind(h)).collect()
+    };
+    let swirled = Some(Reaction::StellarSwirl);
+    // Nothing else tells the first one from the damage of the reaction here.
+    fight.hits[0].ability = Some(hash("Avatar_Faruzan_Elemental_Art"));
+    assert_eq!(behind(&fight), [None, swirled, None]);
+    fight.hits[2].ability = Some(hash("ElementAbility_StarSwirl_Ice"));
+    assert_eq!(behind(&fight), [None, swirled, swirled]);
+    let shares = fight.shares_of(fight.tally(Count::default()));
+    assert_eq!(shares[0].origins, [(Origin::Other, 100.0)]);
+    assert_eq!(shares[0].reactions, [(Reaction::StellarSwirl, 200.0)]);
+    let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
+    assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0]);
+    // Two hits at once: only one of them triggered it.
+    let same = fight.hits[0].clone();
+    fight.hits.insert(
+        1,
+        aaru_core::combat::Hit {
+            damage: 50.0,
+            ..same
+        },
+    );
+    let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
+    assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0, 0]);
 }
 
 /// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells

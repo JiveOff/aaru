@@ -48,6 +48,7 @@ fn survives_a_round_trip() {
         show_walks: true,
         show_energy: false,
         show_auras: false,
+        show_reactions: false,
         show_health: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,

@@ -19,8 +19,8 @@ GADGETS = "ExcelBinOutput/GadgetExcelConfigData.json"
 
 NAMES = [
     # Minazuki: Xingqiu's rain swords.
-    ("burst", r"ElementalBurst|Minazuki_Attack"),
-    ("skill", r"ElementalArt"),
+    ("burst", r"Element(?:al)?_?Burst|Minazuki_Attack"),
+    ("skill", r"Element(?:al)?_?Art"),
     ("passive", r"PermanentSkill|Constellation"),
     ("attack", r"NormalAttack|ExtraAttack|FallingAnthem|ShootArrow|PressShoot|_Attack_?\d|NyxState_Attack$"),
 ]

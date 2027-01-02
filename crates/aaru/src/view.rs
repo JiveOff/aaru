@@ -34,6 +34,7 @@ mod parts;
 mod placement;
 mod press;
 mod quests;
+mod reactions;
 mod releases;
 mod reminders;
 mod sessions;

@@ -178,39 +178,8 @@ impl Stats {
                     .text_color(theme::muted())
                     .child(clock(hit.at, "%H:%M:%S")),
             )
-            .child(
-                h_flex()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_2()
-                    .when_some(
-                        match hit.source {
-                            Source::Avatar { avatar, .. } => Some(avatar),
-                            _ => None,
-                        },
-                        |this, avatar| this.child(portrait(avatar, 20.)),
-                    )
-                    .child(div().truncate().child(self.source(hit.source)))
-                    .child(
-                        Icon::new(IconName::ArrowRight)
-                            .size(px(12.))
-                            .text_color(theme::muted()),
-                    )
-                    .child(
-                        div()
-                            .truncate()
-                            .text_color(theme::secondary())
-                            .child(target),
-                    ),
-            )
-            .child(
-                div()
-                    .w(px(96.))
-                    .text_color(theme::muted())
-                    .when(matches!(hit.source, Source::Avatar { .. }), |this| {
-                        this.child(text.origin(hit.origin))
-                    }),
-            )
+            .child(self.who_hit_whom(fight, hit, target))
+            .child(self.cause(fight, hit))
             .child(
                 h_flex()
                     .w(px(90.))
@@ -249,6 +218,55 @@ impl Stats {
                         text.number(f64::from(hit.damage))
                     )),
             )
+    }
+
+    /// Who hit whom, and the reactions that it triggered.
+    fn who_hit_whom(&self, fight: &Fight, hit: &Hit, target: String) -> impl IntoElement + use<> {
+        let triggered = fight.triggered_by(hit).into_iter().map(|reaction| {
+            div()
+                .flex_shrink_0()
+                .text_size(px(12.))
+                .text_color(theme::reaction(reaction))
+                .child(self.text().reaction(reaction))
+        });
+        h_flex()
+            .flex_1()
+            .min_w_0()
+            .gap_2()
+            .when_some(
+                match hit.source {
+                    Source::Avatar { avatar, .. } => Some(avatar),
+                    _ => None,
+                },
+                |this, avatar| this.child(portrait(avatar, 20.)),
+            )
+            .child(div().truncate().child(self.source(hit.source)))
+            .child(
+                Icon::new(IconName::ArrowRight)
+                    .size(px(12.))
+                    .text_color(theme::muted()),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_color(theme::secondary())
+                    .child(target),
+            )
+            .children(triggered)
+    }
+
+    /// The reaction or the kind of attack behind the damage.
+    fn cause(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
+        let text = self.text();
+        let column = div().w(px(96.)).text_color(theme::muted());
+        match (hit.source, fight.reaction_behind(hit)) {
+            (Source::Avatar { .. }, Some(reaction)) => column
+                .truncate()
+                .text_color(theme::reaction(reaction))
+                .child(text.reaction(reaction)),
+            (Source::Avatar { .. }, None) => column.child(text.origin(hit.origin)),
+            _ => column,
+        }
     }
 }
 
