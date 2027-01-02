@@ -1,6 +1,7 @@
 //! Wish history: what was drawn, kept on disk per account, and pity.
 
 pub mod banners;
+pub mod gifts;
 mod history;
 pub mod ledger;
 pub mod ledger_files;
@@ -137,7 +138,7 @@ pub fn timezone(uid: u64) -> i32 {
 }
 
 /// On the server's clock, from Unix milliseconds. To the second, as the game shows it.
-pub(crate) fn server_time(at: i64, timezone: i32) -> Option<NaiveDateTime> {
+pub fn server_time(at: i64, timezone: i32) -> Option<NaiveDateTime> {
     let time = DateTime::from_timestamp_millis(at)?.naive_utc();
     (time + TimeDelta::hours(timezone.into())).with_nanosecond(0)
 }

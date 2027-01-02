@@ -6,6 +6,7 @@ use aaru_core::account::{gear, roster};
 use aaru_core::combat::endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::Origin;
+use aaru_core::wishes::{server_time, timezone};
 
 use super::MARGIN;
 use super::list::affinity;
@@ -42,7 +43,7 @@ impl Stats {
         div().id((id, c.avatar)).size_full().child(
             v_flex()
                 .size_full()
-                .child(self.hero(c))
+                .child(self.hero(c, model.uid))
                 .child(rise(blocks.step(2), self.path(c)))
                 .child(rise(blocks.step(3), self.stats(c)))
                 // Nothing to raise on a character that goes back.
@@ -61,7 +62,7 @@ impl Stats {
         )
     }
 
-    fn hero(&self, c: &Character) -> impl IntoElement {
+    fn hero(&self, c: &Character, uid: Option<u64>) -> impl IntoElement {
         let text = self.text();
         let stars = gear::avatar_stars(c.avatar).unwrap_or_default();
         let cap = LEVEL_CAPS.get(c.ascension as usize).copied();
@@ -71,19 +72,24 @@ impl Stats {
         } else {
             format!("{} {}", text.full_level, c.level)
         };
+        let mut facts = vec![
+            level,
+            if c.lent {
+                text.characters.trial.to_owned()
+            } else {
+                format!("{} {}", text.characters.friendship, c.friendship)
+            },
+        ];
+        // The date of one that is lent may be made up.
+        let born = c.born.filter(|_| !c.lent).zip(uid);
+        let born = born.and_then(|(born, uid)| server_time(born * 1000, timezone(uid)));
+        facts.extend(born.map(|born| text.obtained(born.date())));
         self.banner(
             picture("splash", c.avatar),
             stars,
             self.names.avatar(c.avatar),
             affinity(c),
-            vec![
-                level,
-                if c.lent {
-                    text.characters.trial.to_owned()
-                } else {
-                    format!("{} {}", text.characters.friendship, c.friendship)
-                },
-            ],
+            facts,
         )
     }
 
