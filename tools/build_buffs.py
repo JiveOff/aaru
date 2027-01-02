@@ -167,6 +167,8 @@ NEVER_ON_ENEMIES = {"_ABILITY_Danica_IsCombatMaid"}
 # A shield on the whole team, or on one character. Each character also has a part of the first
 # while on the field: it says nothing more.
 SHIELDS = {"GlobalMainShieldMixin": "team", "EliteShieldMixin": "own"}
+# The tag that the action of a heal can have, expected in the packet as the one of food is.
+HEAL_TAG = "HMKEHIOCJNJ"
 COMPARISONS = {
     None: "is",
     "NoneOrEqual": "is",
@@ -737,13 +739,15 @@ def main():
                         setters.setdefault((name, None), []).append(group)
 
     out, names, made, missed = {}, {}, {}, []
-    places, shields = {}, {}
+    places, shields, heals = {}, {}, {}
     for config, avatar in effects:
         config = [entry.get("Default") or entry for entry in config] if isinstance(config, list) else []
         hits = {a.get("abilityName"): list(hits_of(a)) for a in config}
         for ability in config:
             name = ability.get("abilityName")
             places[name] = sorted(ability.get("modifiers") or {})
+            if (found := heals_of(ability)) and not re.match(OTHERS, name):
+                heals[name] = sorted(found - {""})
             if kinds := set(tags(ability)) - {None}:
                 if name not in disorders and not re.match(OTHERS, name):
                     made[name] = [kind for kind in ATTACKS if kind in kinds]
@@ -828,11 +832,21 @@ def main():
     enemies, own = own_resists(tables, abilities, monsters)
     # Those already there have more: the ones put on characters.
     out = own | out
-    write(out, enemies, shields, made, thrown, names, texts, commit)
+    write(out, enemies, shields, heals, made, thrown, names, texts, commit)
     print(f"{len(missed)} bonuses left out, for what they need:", *missed, sep="\n  ")
 
 
-def write(out, enemies, shields, made, thrown, names, texts, commit):
+def heals_of(node):
+    """The tags of the heals anywhere in an ability, empty for those without one."""
+    if isinstance(node, list):
+        return set().union(*map(heals_of, node))
+    if not isinstance(node, dict):
+        return set()
+    own = {node.get(HEAL_TAG) or ""} if node.get("$type") == "HealHP" else set()
+    return own.union(*map(heals_of, node.values()))
+
+
+def write(out, enemies, shields, heals, made, thrown, names, texts, commit):
     def dump(path, value):
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
         path.write_text(text.replace("}},\"", "}},\n\"") + "\n", "utf-8")
@@ -842,6 +856,7 @@ def write(out, enemies, shields, made, thrown, names, texts, commit):
     game = {"commit": commit, "stats": stats, "effects": dict(sorted(out.items()))}
     game["enemies"] = enemies
     game["shields"] = dict(sorted(shields.items()))
+    game["heals"] = dict(sorted(heals.items()))
     game |= {"attacks": dict(sorted(made.items())), "gadgets": thrown}
     dump(DATA / "buffs.json", game)
     for language, text in texts.items():

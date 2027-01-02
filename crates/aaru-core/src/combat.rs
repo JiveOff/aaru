@@ -9,6 +9,7 @@ pub mod endgame;
 mod entities;
 mod fight;
 pub mod fight_store;
+mod heals;
 pub mod history;
 mod hits;
 pub(crate) mod holds;
@@ -104,6 +105,8 @@ pub struct Combat {
     stats: HashMap<u64, HashMap<u64, f32>>,
     gauges: vitals::Gauges,
     energy: particles::Energy,
+    /// By the effects that heal, lately.
+    acted: Vec<heals::Acted>,
     /// Those there now, by who has the effect and its number on them.
     shields: HashMap<(EntityId, u64), Shield>,
     /// The entities played lately and since when: the last one still is.
@@ -244,6 +247,7 @@ impl Combat {
                 self.early_motions.clear();
                 self.places.clear();
                 self.energy.clear();
+                self.acted.clear();
                 self.shields.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
