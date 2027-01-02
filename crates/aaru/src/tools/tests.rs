@@ -33,6 +33,7 @@ fn hit(at: i64, source: Source, target: u64) -> Hit {
         ability: Some(4_294_967_295),
         gadget: Some(41_089_001),
         boost: Some(Reaction::Vaporize),
+        direct: None,
         on_cryo: true,
         event: None,
         step: Some(Move::Normal(2)),

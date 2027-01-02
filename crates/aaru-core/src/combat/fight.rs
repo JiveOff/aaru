@@ -18,10 +18,12 @@ pub use self::tally::{Share, Tally};
 pub use self::vital::{Cause, Gauge, Particle, Shield, Special, Vital};
 use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
-use crate::combat::buffs::Buff;
+use crate::combat::buffs::{self, Buff};
 use crate::combat::endgame::Endgame;
 use crate::combat::reactions::Reaction;
 
+/// The damage of a reaction came up to 143 ms after it, on 300 of them.
+const REACTION_MS: i64 = 200;
 /// Beyond this, in metres, the character is far from the enemy.
 const FAR: f32 = 8.0;
 
@@ -298,23 +300,26 @@ impl Fight {
         self.buffs.retain(|buff| stays(&buff.target));
     }
 
-    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action
-    /// or a change of character. Nothing is counted from there, neither time nor damage.
+    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action, or
+    /// a buff that they gave and that still counts for that hit. A change of character alone is
+    /// not enough. Nothing is counted from there, neither time nor damage.
     pub fn opening(&self) -> Option<i64> {
         let (first, _) = self.dealt()?;
         let during = |at: &i64| (first - OPENING_MS..first).contains(at);
         // Running to the enemy is not part of it.
         let moves = |c: &&Cast| matches!(c.kind, Move::Dash | Move::Jump);
         let casts = self.casts.iter().filter(|c| !moves(c)).map(|c| c.at);
-        let avatar = |id| self.own.get(&id);
-        let swaps = self.field.windows(2).filter_map(|pair| {
-            let [(_, before), (at, after)] = *pair else {
-                return None;
-            };
-            // Also sent for the same character, after a loading screen.
-            (avatar(before) != avatar(after)).then_some(at)
-        });
-        casts.chain(swaps).filter(during).min().or(Some(first))
+        let given = |b: &&Buff| {
+            use buffs::Origin::{Benediction, LeyLine, Moonsign, Reaction, Resonance};
+            let from = b.origin();
+            let nobody = matches!(
+                from,
+                None | Some(Benediction(_) | LeyLine | Moonsign | Reaction | Resonance)
+            );
+            !nobody && b.end.is_none_or(|end| end > first)
+        };
+        let buffs = self.buffs.iter().filter(given).map(|b| b.at);
+        casts.chain(buffs).filter(during).min().or(Some(first))
     }
 
     pub fn started(&self) -> Option<i64> {
@@ -323,6 +328,31 @@ impl Fight {
 
     pub fn shares(&self) -> Vec<Share> {
         self.tally(Count::default()).shares()
+    }
+
+    /// The shares of a tally of this fight, with the damage of the reactions told apart.
+    pub fn shares_of(&self, tally: Tally) -> Vec<Share> {
+        let mut shares = tally.shares();
+        for hit in tally.hits() {
+            let Some(reaction) = self.reaction_behind(hit) else {
+                continue;
+            };
+            let Some(share) = shares.iter_mut().find(|s| s.source == hit.source) else {
+                continue;
+            };
+            let damage = f64::from(hit.damage);
+            if let Some((_, left)) = share.origins.iter_mut().find(|(o, _)| *o == hit.origin) {
+                *left -= damage;
+            }
+            match share.reactions.iter_mut().find(|(r, _)| *r == reaction) {
+                Some((_, dealt)) => *dealt += damage,
+                None => share.reactions.push((reaction, damage)),
+            }
+        }
+        for share in &mut shares {
+            share.origins.retain(|(_, left)| *left >= 0.5);
+        }
+        shares
     }
 
     pub fn healing(&self) -> Vec<Healing> {
@@ -403,6 +433,64 @@ impl Fight {
             _ => usize::MAX,
         });
         counts
+    }
+
+    /// The reactions that this hit triggered. The packets only give the same time to both: when
+    /// several hits share it, the first one gets the reaction, or the one that it raised.
+    pub fn triggered_by(&self, hit: &Hit) -> Vec<Reaction> {
+        let place = |h: &Hit| (h.at, h.target, h.source);
+        let own = |r: &&Triggered| {
+            let hits = self.hits.iter().chain(&self.absorbed);
+            let mut hits = hits.filter(|h| {
+                place(h) == (r.at, r.target, r.source)
+                    && match r.reaction.raises() {
+                        true => h.boost == Some(r.reaction),
+                        false => self.reaction_behind(h).is_none(),
+                    }
+            });
+            hits.next() == Some(hit)
+        };
+        let here = |r: &&Triggered| (r.at, r.target, r.source) == place(hit);
+        let triggered = self.reactions.iter().filter(here).filter(own);
+        triggered.map(|r| r.reaction).collect()
+    }
+
+    /// The reaction whose damage this is. The packets do not tell: it has no effect of the
+    /// character, and comes just after the reaction, or again and again from the enemy itself.
+    /// Burgeon is under the name of the Pyro attack that made the core burst.
+    pub fn reaction_behind(&self, hit: &Hit) -> Option<Reaction> {
+        if let Some(reaction) = hit.ability.and_then(Reaction::of_effect) {
+            return Some(reaction);
+        }
+        if matches!(hit.source, Source::Monster(_) | Source::SelfInflicted) {
+            return None;
+        }
+        let named = hit.ability.is_some() || hit.gadget.is_some() || hit.step.is_some();
+        // Nobody owns the damage of Shatter, nor that of some Swirls.
+        let by = |r: &Triggered| match hit.source {
+            Source::Unattributed => r.target == hit.target,
+            source => r.source == source,
+        };
+        let end = self.reactions.partition_point(|r| r.at <= hit.at);
+        let before = self.reactions[..end].iter().rev();
+        let recent = before.take_while(|r| hit.at - r.at <= REACTION_MS);
+        let mut recent = recent.filter(|r| by(r));
+        let found = recent.find_map(|r| {
+            let fits = !named || r.reaction == Reaction::Burgeon;
+            (fits && r.reaction.deals_at_once(hit.element)).then_some(r.reaction)
+        });
+        if named {
+            return found;
+        }
+        // The enemy hurts itself, one tick after another.
+        let ticks = || Reaction::ticking(hit.element).filter(|_| hit.attacker == hit.target);
+        found.or_else(ticks)
+    }
+
+    /// The reaction that this damage counts as, dealt by the reaction itself or by an attack
+    /// such as Nefer's shadows.
+    pub fn counts_as(&self, hit: &Hit) -> Option<Reaction> {
+        self.reaction_behind(hit).or(hit.direct)
     }
 
     pub fn targets(&self) -> Vec<EntityId> {

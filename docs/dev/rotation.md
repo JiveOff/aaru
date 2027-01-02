@@ -16,6 +16,10 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   the public data. `STANCES` does the same for shots, by the effect that fires
   them, and `N` alone counts the shots that look the same (Clorinde).
 - Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- Some presses drawn as a skill only move the character: the sprints of Mizuki (in her drift),
+  Iansan, Sandrone and Vesna, those of Ayaka and Mona, the special jumps. `tools/build_gear.py`
+  leaves them out, by their cost in stamina or their name. Mizuki's were counted as more skills
+  up to 0.1.6; they are also left out of the saved fights when they are opened.
 - `hE`, a held skill: the press itself (`[cast]`) is the same as for a tap. What tells it
   comes 0.1 to 0.4 s later, in the reports of effects (`[effect]` in `protocol.toml`):
   some steps only follow a hold. `data/holds.toml` lists them, built by
@@ -39,6 +43,9 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   for each thing thrown that hurt (`threw`): a lunge in the void among mashed presses is
   not told. The game does send it (message 6247, effect 9 of Clorinde: steps 9, 11, 8 and
   10 at each lunge), but saved fights do not keep these steps.
+  A skill of which the game itself counts the taps (`taps`, only Linnea's, who feeds Lumi)
+  counts each press, however close: 190 then 110 ms apart in a tester's fight, 2027-01-02.
+  Her taps are not always sent: in their fight at 280 FPS, only the first skill was.
   Seen on fights: Yae Miko (as many as her totems), Nefer, Odette, Anastasya's three stages
   when the others thaw (skill 11498), Flins. Not told: several charges spent by mashing,
   charges given by a constellation, and a second press whose number has no cooldown, such

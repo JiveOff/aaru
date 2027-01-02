@@ -136,7 +136,7 @@ impl Stats {
                         ))
                         .child(self.timeline(fight, tally, model, cx))
                         .child(self.shares(
-                            tally.shares(),
+                            fight.shares_of(tally),
                             fight.reaction_counts(),
                             tally.total(),
                             tally.seconds(),

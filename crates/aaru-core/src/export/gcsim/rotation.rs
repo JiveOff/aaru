@@ -132,6 +132,9 @@ impl Presses<'_> {
         if cast.kind != Move::Skill {
             return false;
         }
+        if button.taps {
+            return true;
+        }
         let after = cast.at - self.used.at;
         if button.charges > 1 && before == skill {
             return self.uses < button.charges && cast.at - self.last >= PAUSE_MS;

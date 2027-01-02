@@ -28,8 +28,9 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 - **A timeline of the fight** under the DPS chart: who is on the field and what they play,
   the energy of each character, when their burst was ready, their HP, and the particles
-  wasted on a full gauge. Swaps and buffs from just before the first hit are there too. Zoom
-  in with Ctrl and the mouse wheel, or switch from the DPS to **each hit**, one by one.
+  wasted on a full gauge. The **reactions** of each character are marked there, and so is
+  what you prepared just before the first hit. Zoom in with Ctrl and the mouse wheel,
+  or switch from the DPS to **each hit**, one by one.
 - **Burst cooldowns**, under the energy of each character: gray while the burst cools down, yellow while
   it waits, faint if the energy is missing. Beside each Q, how long after its cooldown it was used.
   For Mavuika and Skirk, whose burst is stronger with a fuller gauge, only the time spent full counts.

@@ -3,8 +3,11 @@
 use serde::{Deserialize, Serialize};
 
 use super::EntityId;
-use crate::combat::origins::Origin;
+use crate::combat::origins::{self, Origin};
 use crate::combat::reactions::Reaction;
+
+/// The sword of her burst takes the place of her spear, and deals the damage of the burst.
+const RAIDEN: u64 = 10000052;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hit {
@@ -25,6 +28,9 @@ pub struct Hit {
     pub gadget: Option<u64>,
     #[serde(default)]
     pub boost: Option<Reaction>,
+    /// The reaction that this attack counts as, such as Lunar-Bloom for Nefer's shadows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub direct: Option<Reaction>,
     /// Cryo or Frozen was already on the target.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub on_cryo: bool,
@@ -45,6 +51,26 @@ impl Hit {
     /// the attacker all the same, as for Odette's partner.
     pub fn is_summon(&self) -> bool {
         self.indirect || self.gadget.is_some()
+    }
+
+    /// Looks for the origin once more: with all that the hit tells, and in the fights saved up
+    /// to 0.1.6, which have none for some skills and bursts, such as Faruzan's skill.
+    pub(in crate::combat) fn reread(&mut self) {
+        if self.origin != Origin::Other {
+            return;
+        }
+        let ability = self.ability.and_then(origins::ability);
+        let known = ability.or_else(|| origins::gadget(self.gadget?));
+        // Most attacks with the weapon have no effect to tell them.
+        self.origin = known.unwrap_or(match (self.step, self.source) {
+            (Some(_), Source::Avatar { avatar, .. })
+                if avatar == RAIDEN && self.element == Element::Electro =>
+            {
+                Origin::Burst
+            }
+            (Some(_), Source::Avatar { .. }) => Origin::Attack,
+            _ => origins::guess(self.ability, self.gadget).unwrap_or(Origin::Other),
+        });
     }
 }
 

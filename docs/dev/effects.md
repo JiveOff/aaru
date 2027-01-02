@@ -11,8 +11,33 @@ Who triggered a reaction, and who buffs whom.
 - Only triggers are counted, not the damage ticks that follow.
 - Elements merely applied to an enemy use the same message, with other numbers.
 - Lunar-Charged (40) and Lunar-Bloom (41) were checked the same way on 2026-12-28.
-- Never seen: Lunar-Crystallize and Stellar Swirl. Their numbers are unknown, so they
+- Never seen: Lunar-Crystallize. Its number is unknown, as for Stellar Swirl, so both
   are told by their two elements. Any other new number shows as "Unknown reaction".
+- `Fight::triggered_by` gives the hit that triggered a reaction: about 90% of them have
+  exactly the time of a hit of the same character on the same enemy.
+- `Fight::reaction_behind` names the damage of Swirl, Stellar Swirl, Overloaded, Superconduct and
+  Shatter, which the packets send without any effect, object or step: a hit like that,
+  of the right element, at most 200 ms after the reaction of the same character. It came
+  within 150 ms for 272 of the 279 that match in shared fights. In one of them, 5 Stellar
+  Swirls of 5 have their Anemo hit 29 to 140 ms later. Without a reaction just before, a hit
+  that the enemy deals to itself is a tick of Burning or Electro-Charged. Those dealt by an
+  object of the world have its effect (`Reaction::of_effect`): the seed of Stellar Swirl, the
+  cores of Bloom, Hyperbloom and Burgeon, the cloud of Lunar-Charged, and the crystals of
+  Lunar-Crystallize (`MoonCrystallize_Water_Totem`, 120 hits in two shared fights). Nobody owns
+  Shatter's damage, nor some Swirls: those go by the enemy, and stay without a character. Shatter's
+  was seen once: 5,729 Physical, 124 ms after it. Burgeon's is a Dendro hit under the name of the
+  Pyro attack that made the core burst: all of Xiangling's and Durin's in the
+  shared fights. In the game's data, Stellar-Conduct only puts down its field, and Lunar-Bloom only its cores: neither hurts by itself. Nor do Crystallize, Frozen and
+  Quicken; Vaporize, Melt, Aggravate and Spread raise the hit that triggers them.
+- `Hit::direct`: the reaction that an attack counts as, read for each hit, as one name often covers
+  hits that count and hits that do not. The `ability_place` of a hit is one action of its ability
+  (`place` in `tools/build_direct.py`), and the game's data has a tag on it: `MoonOvergrowDamage`,
+  `MoonShockDamage`, `MoonCrystallizeWaterDamage`, `StarSuperconductor...` or `StarSwirl...`. Proven
+  on recordings: all of Lauma's `ElementalArt_Hold` at 66075 (ordinary) are between 262 and 5,554,
+  those at 262683 (Lunar-Bloom) above 81,180. The amounts agree too for
+  Nefer, Columbina, Flins, Ineffa, Anastasya, Danica, Odette and Sandrone; the other characters are only known from the data. An object whose hits have no name goes by its
+  type. Saved fights do not have it. The export has it in `counts_as`, with the damage of the
+  reactions themselves.
 - Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
   not counted.
 - Electro-Charged and Burning tick with the enemy itself as the attacker and the world

@@ -1,8 +1,11 @@
 //! Elemental reactions, as the game reports them each time one is triggered.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
-use crate::combat::Element;
+use crate::combat::{Element, origins};
 
 /// Numbers above this one are newer than the public lists.
 const LAST_LISTED: u64 = 37;
@@ -104,8 +107,14 @@ impl Reaction {
 
     /// The reactions that raise the damage of the hit that triggers them.
     pub fn boosting(id: u64) -> Option<Self> {
-        let raises = [Self::Vaporize, Self::Melt, Self::Aggravate, Self::Spread];
-        Self::new(id, (0, 0)).filter(|reaction| raises.contains(reaction))
+        Self::new(id, (0, 0)).filter(|reaction| reaction.raises())
+    }
+
+    pub(crate) fn raises(self) -> bool {
+        matches!(
+            self,
+            Self::Vaporize | Self::Melt | Self::Aggravate | Self::Spread
+        )
     }
 
     /// Whether this number only says that an element was applied.
@@ -121,6 +130,32 @@ impl Reaction {
             Element::Pyro => Some(Self::Burning),
             _ => None,
         }
+    }
+
+    /// The reaction that this effect of the world is the damage of.
+    pub(crate) fn of_effect(hash: u64) -> Option<Self> {
+        static EFFECTS: LazyLock<HashMap<u64, Reaction>> = LazyLock::new(|| {
+            let named = [
+                ("StarSwirl_Ice", Reaction::StellarSwirl),
+                ("OverGrow_Mushroom_Seed", Reaction::Bloom),
+                // Nilou's cores, and those of Lunar-Bloom.
+                ("OverGrow_Alter_Mushroom_Seed", Reaction::Bloom),
+                ("OverGrow_Mushroom_Fire", Reaction::Burgeon),
+                ("OverGrow_Mushroom_Electric", Reaction::Hyperbloom),
+                ("Electric_Trigger", Reaction::LunarCharged),
+                ("MoonCrystallize_Water_Totem", Reaction::LunarCrystallize),
+                ("MoonCrystallize_Water_Bullet", Reaction::LunarCrystallize),
+                (
+                    "MoonCrystallize_Water_Bullet_MoonMode",
+                    Reaction::LunarCrystallize,
+                ),
+            ];
+            let hashed = |name| origins::hash(&format!("ElementAbility_{name}"));
+            named
+                .map(|(name, reaction)| (hashed(name), reaction))
+                .into()
+        });
+        EFFECTS.get(&hash).copied()
     }
 
     /// "electro_charged", as in the fight format. `None` if it has no known name.
@@ -149,6 +184,22 @@ impl Reaction {
             Self::StellarSwirl => "stellar_swirl",
             Self::Unknown(_) => return None,
         })
+    }
+
+    /// Whether its damage is of this element, and comes once, as soon as it is triggered.
+    pub(crate) fn deals_at_once(self, element: Element) -> bool {
+        match self {
+            Self::Overloaded => element == Element::Pyro,
+            Self::Superconduct => element == Element::Cryo,
+            Self::StellarSwirl => element == Element::Anemo,
+            Self::Shatter => element == Element::Physical,
+            Self::Burgeon => element == Element::Dendro,
+            Self::Swirl => matches!(
+                element,
+                Element::Pyro | Element::Hydro | Element::Electro | Element::Cryo
+            ),
+            _ => false,
+        }
     }
 
     /// Triggered on a Dendro core, not on an enemy.

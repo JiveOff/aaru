@@ -5,6 +5,7 @@ mod auras;
 pub mod buffs;
 mod client;
 pub(crate) mod cooldowns;
+mod direct;
 mod effects;
 pub mod endgame;
 mod entities;

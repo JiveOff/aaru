@@ -4,6 +4,7 @@ use super::{
     Combat, Element, End, EntityId, Fight, Hit, HitKey, Kind, Move, OPENING_MS, Seen, Source, Timer,
 };
 use crate::combat::buffs::{self, Buff};
+use crate::combat::direct;
 use crate::combat::moves::point;
 use crate::combat::origins::{self, Origin};
 use crate::combat::reactions::Reaction;
@@ -215,7 +216,11 @@ impl Combat {
             .get(&attacker)
             .or_else(|| self.made_by.get(&caster?));
         let ability = self.effect(strike);
-        Hit {
+        let gadget = made.and_then(|made| made.kind);
+        let place = result
+            .message(p.hit.ability)
+            .and_then(|a| a.int(p.hit.ability_place));
+        let mut hit = Hit {
             at,
             attacker,
             owner,
@@ -227,17 +232,20 @@ impl Combat {
             element,
             origin: self.hit_origin(attacker, caster, ability),
             ability: ability.or_else(|| made?.ability),
-            gadget: made.and_then(|made| made.kind),
+            gadget,
             boost: [p.hit.amplified, p.hit.added]
                 .into_iter()
                 .find_map(|field| Reaction::boosting(result.int(field)?)),
+            direct: place.and_then(|place| direct::reaction(ability, gadget, place)),
             on_cryo: self.cryo.contains_key(&target),
             event: result.int(p.hit.event).filter(|e| buffs::uses_event(*e)),
             step: step.or_else(|| made?.step),
             impact: result
                 .message(p.hit.collision)
                 .and_then(|collision| point(collision.message(p.hit.point)?)),
-        }
+        };
+        hit.reread();
+        hit
     }
 
     pub(super) fn count(&mut self, hit: Hit, absorbed: f32) {

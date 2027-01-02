@@ -352,6 +352,112 @@ fn credits_the_ticks_of_a_reaction_to_its_last_owner() {
     assert_eq!(sources, expected);
 }
 
+/// A Stellar Swirl as in a shared fight: the hit that triggers it, then its damage without an
+/// effect, then the seed that it leaves.
+#[test]
+fn tells_which_hits_are_the_damage_of_a_reaction() {
+    let mut combat = combat();
+    let anemo = |stamp| {
+        let element = int(p().hit.element, 7);
+        hit(ODETTE, SLIME, 100.0, stamp, &[element])
+    };
+    let swirl = reaction(ODETTE, SLIME, 90, 5, 7);
+    combat.command(950, p().combat.command, &anemo(1));
+    combat.command(950, p().reaction.command, &swirl);
+    combat.command(1050, p().combat.command, &anemo(2));
+    combat.command(1300, p().combat.command, &anemo(3));
+    let mut fight = combat.fights[0].clone();
+    let behind = |fight: &Fight| -> Vec<_> {
+        let hits = fight.hits.iter();
+        hits.map(|h| fight.reaction_behind(h)).collect()
+    };
+    let swirled = Some(Reaction::StellarSwirl);
+    // Nothing else tells the first one from the damage of the reaction here.
+    fight.hits[0].ability = Some(hash("Avatar_Faruzan_Elemental_Art"));
+    assert_eq!(behind(&fight), [None, swirled, None]);
+    fight.hits[2].ability = Some(hash("ElementAbility_StarSwirl_Ice"));
+    assert_eq!(behind(&fight), [None, swirled, swirled]);
+    let shares = fight.shares_of(fight.tally(Count::default()));
+    assert_eq!(shares[0].origins, [(Origin::Other, 100.0)]);
+    assert_eq!(shares[0].reactions, [(Reaction::StellarSwirl, 200.0)]);
+    let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
+    assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0]);
+    // A reaction can hurt after its own count: the cores of another fight, or one tick more.
+    fight.hits[2].ability = Some(hash("ElementAbility_OverGrow_Mushroom_Electric"));
+    assert_eq!(behind(&fight)[2], Some(Reaction::Hyperbloom));
+    fight.hits[2].ability = Some(hash("ElementAbility_MoonCrystallize_Water_Totem"));
+    assert_eq!(behind(&fight)[2], Some(Reaction::LunarCrystallize));
+    let mut burning = fight.hits[2].clone();
+    (burning.at, burning.ability, burning.element) = (9000, None, Element::Pyro);
+    assert_eq!(fight.reaction_behind(&burning), None);
+    burning.attacker = burning.target;
+    assert_eq!(fight.reaction_behind(&burning), Some(Reaction::Burning));
+    // Nobody owns the damage of Shatter: only the enemy tells.
+    let mut shatter = fight.hits[1].clone();
+    (shatter.source, shatter.element) = (Source::Unattributed, Element::Physical);
+    fight.reactions[0].reaction = Reaction::Shatter;
+    assert_eq!(fight.reaction_behind(&shatter), Some(Reaction::Shatter));
+    shatter.target += 1;
+    assert_eq!(fight.reaction_behind(&shatter), None);
+    // Burgeon keeps the name of the attack that made the core burst.
+    let mut burgeon = fight.hits[1].clone();
+    burgeon.ability = Some(hash("Avatar_Xiangling_FireCircle"));
+    fight.reactions[0].reaction = Reaction::Burgeon;
+    assert_eq!(fight.reaction_behind(&burgeon), None);
+    burgeon.element = Element::Dendro;
+    assert_eq!(fight.reaction_behind(&burgeon), Some(Reaction::Burgeon));
+    fight.reactions[0].reaction = Reaction::StellarSwirl;
+    // Two hits at once: only one of them triggered it.
+    let same = fight.hits[0].clone();
+    fight.hits.insert(
+        1,
+        aaru_core::combat::Hit {
+            damage: 50.0,
+            ..same
+        },
+    );
+    let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
+    assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0, 0]);
+}
+
+/// The same name covers both of Lauma's: only the place tells. Nefer's shadows have no name.
+#[test]
+fn tells_which_hits_count_as_a_reaction() {
+    let mut combat = combat();
+    let added = ability("Avatar_Lauma_ElementalArt_Hold", 7);
+    let entry = [
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &added)]),
+    ];
+    let named = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &named);
+    let shadow = 2_687_501_584;
+    let object = [
+        int(p().local_gadget.owner, ODETTE),
+        int(p().local_gadget.id, shadow),
+        int(p().local_gadget.kind, 41122004),
+    ];
+    combat.command(0, p().local_gadget.command, &object.concat());
+    let mut strike = |caster, place, stamp| {
+        let from = [
+            int(p().hit.ability_caster, caster),
+            int(p().hit.ability_number, 7),
+            int(p().hit.ability_place, place),
+        ];
+        let from = [group(p().hit.ability, &from)];
+        let hit = hit(caster, SLIME, 100.0, stamp, &from);
+        combat.command(1000 + stamp as i64, p().combat.command, &hit);
+    };
+    strike(ODETTE, 66075, 1);
+    strike(ODETTE, 262683, 2);
+    strike(shadow, 32779, 3);
+    strike(shadow, 66075, 4);
+    let fight = &combat.fights[0];
+    let counts_as: Vec<_> = fight.hits.iter().map(|h| fight.counts_as(h)).collect();
+    let bloom = Some(Reaction::LunarBloom);
+    assert_eq!(counts_as, [None, bloom, bloom, None]);
+}
+
 /// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells
 /// a Swirl from a tick of the same element.
 #[test]
@@ -709,6 +815,40 @@ fn summons_keep_the_origin_of_what_created_them() {
     let body = hit(2687501585, SLIME, 100.0, 1, &cast(2687501585, 1));
     combat.command(1000, p().combat.command, &body);
     assert_eq!(combat.fights[0].hits[0].origin, Origin::Skill);
+}
+
+/// A passive that touches an effect also adds to the talent behind it: the object wins.
+#[test]
+fn a_guessed_passive_gives_way_to_the_object() {
+    let origin = |kind, ability: &str, creator: &str| {
+        let mut combat = combat();
+        let object = |id, owner, kind, ability: &str| {
+            let name = [int(p().ability.name_hash, hash(ability))];
+            [
+                int(p().local_gadget.owner, owner),
+                int(p().local_gadget.id, id),
+                int(p().local_gadget.kind, kind),
+                group(p().local_gadget.ability, &name),
+            ]
+            .concat()
+        };
+        let [first, second] = [2687501584, 2687501585];
+        let command = p().local_gadget.command;
+        combat.command(0, command, &object(first, ODETTE, 1, creator));
+        combat.command(0, command, &object(second, first, kind, ability));
+        let body = hit(second, SLIME, 100.0, 1, &cast(second, 1));
+        combat.command(1000, p().combat.command, &body);
+        combat.fights[0].hits[0].origin
+    };
+    let unknown = "unknown effect";
+    let driver = "Avatar_MarionetteNew_SpecialExAtkDriver";
+    assert_eq!(origin(41133002, driver, unknown), Origin::Attack);
+    let bomb = "Avatar_Chevreuse_ExtraBomb";
+    let burst = "Avatar_Chevreuse_ElementalBurst";
+    assert_eq!(origin(1, bomb, burst), Origin::Burst);
+    assert_eq!(origin(1, bomb, unknown), Origin::Passive);
+    let sword = "Avatar_Xingqiu_Minazuki";
+    assert_eq!(origin(41025022, sword, unknown), Origin::Burst);
 }
 
 /// Odette's partner: the packet says that she attacks, with an effect of her summon.
@@ -1495,6 +1635,10 @@ fn exports_a_fight_without_anything_personal() {
 
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
+    let mut lunar = fight.clone();
+    lunar.hits[0].direct = Some(Reaction::LunarCharged);
+    let lunar = fight_file::export(&lunar, &names, false).unwrap().unwrap();
+    assert!(lunar.contains("\"lunar_charged\"") && !without.contains("counts_as"));
 }
 
 #[test]
@@ -1963,8 +2107,8 @@ fn follows_who_buffs_whom() {
     let [line] = &fight.buff_lines(ODETTE, 3100)[..] else {
         panic!("one line");
     };
-    // From the first hit.
-    assert_eq!(line.spans, [(1000, 3000)]);
+    // Given before the first hit, and still there.
+    assert_eq!(line.spans, [(500, 3000)]);
 
     let names = Names::load(Lang::English).unwrap();
     let text = fight_file::export(fight, &names, false).unwrap().unwrap();
@@ -2009,13 +2153,17 @@ fn keeps_the_changes_of_character_before_the_first_hit() {
     let told: Vec<_> = stays.iter().map(|s| (s.avatar, s.words.len())).collect();
     assert_eq!(told, [(danica, 0), (odette, 0)]);
     // The buff shows from when it was given, while time and DPS start on the first hit.
-    assert_eq!(fight.opening(), Some(57_000));
+    assert_eq!(fight.opening(), Some(57_010));
     assert_eq!(
         fight.buff_lines(ODETTE, 61_000)[0].spans,
         [(57_010, 61_000)]
     );
     assert_eq!((fight.started(), fight.seconds()), (Some(60_000), 1.0));
     assert_eq!(fight.hit_buffs(&fight.hits[0])[0].len(), 1);
+    // Over before the first hit, a buff is no use; changing character alone neither.
+    let mut alone = fight.clone();
+    alone.buffs[0].end = Some(59_000);
+    assert_eq!(alone.opening(), Some(60_000));
 
     // Between two waves, once the fight looks over: it may go on.
     combat.command(61_100, p().engaged.command, &engaged(&[]));
@@ -2218,7 +2366,7 @@ fn follows_a_bonus_that_grows() {
             panic!("{lines:?}");
         };
         assert!(line.varies);
-        assert_eq!(line.spans, [(1100, 5000)]);
+        assert_eq!(line.spans, [(1000, 5000)]);
         assert!(line.stats.contains(&(Stat::Damage, Some(1.0))));
         assert_eq!(
             line.buff.name(Lang::English),
@@ -2847,6 +2995,8 @@ fn a_benediction_comes_from_nobody() {
     assert_eq!(found, [from(701001), from(701020)]);
     assert_eq!(buffs[0].stats, [(Stat::AtkRatio, Some(0.2))]);
     assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
+    // The player gave neither.
+    assert_eq!(combat.fights[0].opening(), Some(20));
 }
 
 /// Both are number 2 on the character: the server counts its own apart.
@@ -2909,6 +3059,7 @@ fn half_of_an_abyss_floor_raises_one_element() {
     let buffs = &combat.fights[0].buffs;
     let times: Vec<_> = buffs.iter().map(found).collect();
     assert_eq!(times, [(ODETTE, 0, Some(50)), (DANICA, 50, None)]);
+    assert_eq!(combat.fights[0].opening(), Some(20));
     for buff in buffs {
         assert_eq!(buff.origin(), Some(buffs::Origin::LeyLine));
         assert_eq!(
@@ -2987,8 +3138,8 @@ fn counts_the_hits_a_bonus_is_for() {
         let lines = lines.map(|l| (l.stats[0].1, l.on_field, l.hits, l.spans));
         lines.collect::<Vec<_>>()
     };
-    let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
-    let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
+    let odette = (some, Some(true), Some(2), vec![(900, 1370), (2000, 3000)]);
+    let danica = (some, Some(false), Some(1), vec![(900, 1200), (2000, 3000)]);
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
 }
 
@@ -3032,7 +3183,7 @@ fn attacks_and_reactions_can_share_a_count() {
     let both = vec![700.0, 2800.0];
     let expected = [both.clone(), vec![], both, vec![]];
     assert_eq!(fight.hits.iter().map(amounts).collect::<Vec<_>>(), expected);
-    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(1000, 1200)]);
+    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(900, 1200)]);
 }
 
 /// The game's stats do not have the EM that buffs add.

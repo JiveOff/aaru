@@ -173,6 +173,15 @@ fn counts_each_stage_of_a_skill() {
 }
 
 #[test]
+fn counts_each_tap_that_feeds_lumi() {
+    let linnea = |presses: &[(i64, u64)]| skills(10000130, presses, &[]);
+    assert_eq!(linnea(&[(0, 11302), (190, 11306), (300, 11306)]), "3E");
+    assert_eq!(linnea(&[(0, 11302), (450, 11306), (600, 11306)]), "3E");
+    // Her first skill mashed is still one.
+    assert_eq!(linnea(&[(0, 11302), (150, 11302)]), "E");
+}
+
+#[test]
 fn counts_each_thing_thrown_by_a_skill() {
     // Presses of Clorinde's lunge after her skill, then who hit and when.
     let clorinde = |first: i64, lunges: &[i64], hits: &[(i64, EntityId)]| {
@@ -503,6 +512,7 @@ fn hit(at: i64, source: Source, origin: Origin) -> Hit {
         ability: None,
         gadget: None,
         boost: None,
+        direct: None,
         on_cryo: false,
         event: None,
         step: None,

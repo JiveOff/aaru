@@ -197,8 +197,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 (`curves.rs`), who was on the field, energy and HP (`gauges.rs`), and the buffs.
 
 - What came just before the first hit shows too, on a lighter background and with negative
-  times: `Fight::opening`, 8 s at most (`OPENING_MS`), from the first action or change of
-  character. It is only for display: the time and the DPS still start on the first hit.
+  times: `Fight::opening`, 8 s at most (`OPENING_MS`), from the first action, or from
+  the first buff that the team gave and that still counts for that hit. A change of character
+  alone left an empty space (a tester, 2027-01-02). It is only for display: the time and the DPS still start on the first hit.
   Asked by a tester on 2026-12-29, who swaps from Sucrose to Mavuika to
   pass on the buff of Thrilling Tales of Dragon Slayers.
 - `Combat::played` remembers who was played while no fight goes on. The fight gets it when it
@@ -222,6 +223,10 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   `Special::needed` for Skirk (50 out of 100) and Mavuika (100 out of 200). Q marks what
   `Cause::Burst` took: Skirk's other burst is free, and takes nothing.
 - No gauge for the fights saved before `Fight::vitals`, and no empty section either.
+- "Reactions" (`reactions.rs`) has one line per character, with a mark for each reaction
+  triggered, in its colour. In the list of hits, a reaction is named after the target of the
+  hit that triggered it, and its damage has its name in the place of "Other",
+  also in the breakdown of each character (`Fight::shares_of`), not in the kept totals.
 - "Elements on the enemy" (`auras.rs`) draws `Fight::auras`: one enemy at a time, at first the
   one that took the most damage. Between two changes the line goes down at the rate told by the
   game. It stops with the last thing known of the enemy, a hit or an element: a dead one is not
@@ -406,6 +411,11 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   Only solo: nothing recorded in co-op.
 - Not known: other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
+- `Hit.origin` comes from `data/origins.toml` (`tools/build_origins.py`): the name of the effect
+  when it says attack, skill or burst, else the talent that gives its numbers in the game's data
+  (`ModifyAbility`), else the object that it creates. Both agree for 96% of the effects that
+  have both. An attack with the weapon without any effect is told by its step; for Raiden with
+  Electro, it is her burst. What a weapon or an artifact deals stays "Other".
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without
   any of them have no such hit, and there are never more than the reactions counted.

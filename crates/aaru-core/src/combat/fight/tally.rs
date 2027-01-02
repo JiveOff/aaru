@@ -5,6 +5,7 @@ use super::motion::Timer;
 use super::sum;
 use crate::combat::origins::Origin;
 use crate::combat::pauses::paused;
+use crate::combat::reactions::Reaction;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Share {
@@ -14,6 +15,8 @@ pub struct Share {
     pub crits: usize,
     pub best: f32,
     pub origins: Vec<(Origin, f64)>,
+    /// What their own damage did, taken out of `origins`: only from `Fight::shares_of`.
+    pub reactions: Vec<(Reaction, f64)>,
 }
 
 impl Share {
@@ -25,6 +28,7 @@ impl Share {
             crits: 0,
             best: 0.0,
             origins: Vec::new(),
+            reactions: Vec::new(),
         }
     }
 }
