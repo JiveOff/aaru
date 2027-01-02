@@ -8,6 +8,7 @@ use aaru_core::account::roster;
 use aaru_core::combat::endgame::{self, Endgame, MODES, WONDERLAND_KEY};
 use aaru_core::combat::history::{self, Summary};
 
+use crate::arrival::Arriving;
 use crate::assets::{LOGO_LINE, STAGES, has_image, is_coming};
 
 use super::characters::tint;
@@ -801,13 +802,12 @@ impl Stats {
 }
 
 fn challenge_icon(at: Endgame, boss: Option<u64>) -> AnyElement {
-    let (folder, name, size) = match (boss, at.emblem()) {
-        (Some(boss), _) => ("bosses", boss.to_string(), 72.),
-        (None, Some(emblem)) => (MODES, emblem.to_owned(), 72.),
-        (None, None) => ("materials", WONDERLAND_KEY.to_string(), 60.),
-    };
-    if boss.is_some() || shows(folder, &name) {
-        return picture(folder, name).size(px(size)).into_any_element();
+    if let Some(boss) = boss {
+        return picture("bosses", boss).size(px(72.)).into_any_element();
+    }
+    let size = if at == Endgame::Wonderland { 60. } else { 72. };
+    if let Some(logo) = mode_logo(at) {
+        return logo.size(px(size)).into_any_element();
     }
     Icon::new(IconName::Swords)
         .size(px(26.))
@@ -828,10 +828,14 @@ fn stage_cover(model: &Model) -> Option<AnyElement> {
     })
 }
 
-/// The picture is here, or on its way: not with the images turned off.
-fn shows(folder: &str, name: &str) -> bool {
-    let name = format!("{folder}/{name}");
-    has_image(&name) || is_coming(&name)
+/// `None` for the Stygian Onslaught, which has none, and with the images turned off.
+pub(super) fn mode_logo(at: Endgame) -> Option<Arriving> {
+    let (folder, name) = match at {
+        Endgame::Wonderland => ("materials", WONDERLAND_KEY.to_string()),
+        _ => (MODES, at.emblem()?.to_owned()),
+    };
+    let image = format!("{folder}/{name}");
+    (has_image(&image) || is_coming(&image)).then(|| picture(folder, name))
 }
 
 /// The current team or, when the game is closed, the one of the last fight.
