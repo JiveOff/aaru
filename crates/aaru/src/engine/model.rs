@@ -135,6 +135,8 @@ pub struct Model {
     pub pages_read: Vec<(Page, Instant)>,
     /// False for a recording: nothing is written to disk.
     pub persistent: bool,
+    /// What was saved of the account is shown, even if nothing is written.
+    pub reads_saved: bool,
     /// Changed since the last save.
     pub unsaved: Unsaved,
     pub place: Option<Shown>,
@@ -202,6 +204,7 @@ impl Model {
             stages: Stages::default(),
             pages_read: Vec::new(),
             persistent: false,
+            reads_saved: false,
             unsaved: Unsaved::default(),
             place: None,
             newer: None,

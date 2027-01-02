@@ -17,7 +17,7 @@ use crate::capture::decoder::{Decoded, Direction};
 use crate::capture::replay::Entry;
 use crate::capture::session::{Change, Event, Session};
 
-const READ_EVERY: Duration = Duration::from_millis(50);
+const READ_EVERY: Duration = Duration::from_millis(10);
 const LOOK_EVERY: TimeDelta = TimeDelta::seconds(1);
 
 pub struct Follower {

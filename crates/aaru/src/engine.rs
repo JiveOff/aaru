@@ -37,6 +37,7 @@ impl Engine {
     pub fn live(settings: &Settings) -> Result<Self> {
         let mut model = Model::new(settings)?;
         model.persistent = true;
+        model.reads_saved = true;
         model.stages.load();
         accounts::finish_deleting();
         accounts::delete_old_fights(settings.keep_fights);
@@ -53,6 +54,8 @@ impl Engine {
         let mut follower = Follower::open(path)?;
         let mut model = Model::new(settings)?;
         model.status = Status::Waiting;
+        model.reads_saved = true;
+        model.stages.load();
         catch_up(&mut model, &mut follower)?;
         Ok(Self::listen(model, settings, |model, stop| {
             run(model, stop, Source::Recording(follower))

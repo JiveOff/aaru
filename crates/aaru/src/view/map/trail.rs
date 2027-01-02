@@ -274,7 +274,7 @@ impl Stats {
         }
         // Nothing of another account, nor what was erased.
         view.close(cx);
-        let path = accounts::file(source.0, accounts::TRAIL).filter(|_| model.persistent);
+        let path = accounts::file(source.0, accounts::TRAIL).filter(|_| model.reads_saved);
         let Some(path) = path else {
             view.saved = Some((source, Some(Arc::default())));
             return;

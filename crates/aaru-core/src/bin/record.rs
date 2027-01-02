@@ -15,12 +15,12 @@ fn main() {
 
 #[cfg(any(windows, target_os = "linux"))]
 mod live {
-    use std::fs::{self, File};
+    use std::fs::{self, File, OpenOptions};
     use std::io::{self, BufWriter};
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
-    use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+    use std::sync::mpsc::{self, RecvTimeoutError, Sender, TryRecvError};
     use std::thread;
     use std::time::{Duration, Instant};
 
@@ -32,9 +32,6 @@ mod live {
     use chrono::{DateTime, Local};
 
     const STATUS_EVERY: Duration = Duration::from_secs(10);
-
-    /// An Aaru may be following the file, to show what happens as it happens.
-    const FLUSH_EVERY: Duration = Duration::from_millis(100);
 
     enum Event {
         Started,
@@ -74,7 +71,7 @@ mod live {
             _ => unreachable!("the capture starts before any other event"),
         }
         let path = new_file(&dir)?;
-        let out = BufWriter::new(File::create_new(&path)?);
+        let out = BufWriter::new(create(&path)?);
         let mut recorder = Recorder::new(out, health)?;
         thread::spawn(move || read_stdin(&tx));
 
@@ -84,11 +81,18 @@ mod live {
         println!("Enter = marker (optional text first), q + Enter = stop.\n");
 
         let mut last_status = Instant::now();
-        let mut flushed = Instant::now();
         let mut capture_result = Ok(());
         let mut warned = false;
         loop {
-            match rx.recv_timeout(FLUSH_EVERY) {
+            let event = match rx.try_recv() {
+                Err(TryRecvError::Empty) => {
+                    // An Aaru may be following the file.
+                    recorder.flush()?;
+                    rx.recv_timeout(Duration::from_secs(1))
+                }
+                event => event.map_err(|_| RecvTimeoutError::Disconnected),
+            };
+            match event {
                 Ok(Event::Packet(at, kind, bytes)) => recorder.packet(at, kind, bytes)?,
                 Ok(Event::Marker(at, label)) => {
                     let n = recorder.marker(at, &label)?;
@@ -105,10 +109,6 @@ mod live {
             if recorder.stats().key_errors > 0 && !warned {
                 warned = true;
                 println!("!! Key error. If it persists: restart the game with record open.");
-            }
-            if flushed.elapsed() >= FLUSH_EVERY {
-                flushed = Instant::now();
-                recorder.flush()?;
             }
             if last_status.elapsed() >= STATUS_EVERY {
                 last_status = Instant::now();
@@ -146,6 +146,15 @@ mod live {
             "{}.jsonl",
             Local::now().format("%Y-%m-%d_%H-%M-%S")
         )))
+    }
+
+    /// It holds account data: on Linux, only who records it can read it.
+    fn create(path: &Path) -> io::Result<File> {
+        let mut options = OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(target_os = "linux")]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        options.open(path)
     }
 
     fn print_status(stats: &Stats) {

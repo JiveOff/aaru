@@ -51,9 +51,10 @@ Aaru reads the session from its start, then goes on live, overlay and Discord in
 no right to capture.
 
 - **These files hold account data, and the keys of the web pages opened in game.** Never share nor
-  commit them, and delete them once done.
-- As with `--replay`, the session is not saved: fights, trail and the rest would be written again
-  at each start. The past fights of the account are not shown either.
+  commit them, and delete them once done. On Linux, only the user who runs `record` can read them, so
+  do not run it with `sudo`.
+- What was saved of the account is shown, but the session is not added to it: fights, trail and the
+  rest would be written again at each start. Use the usual Aaru to play.
 - What goes online because of a packet is off: the account sent to Teyvat.me, the wishes and history
   read when their page opens in game, the names of the Miliastra's stages.
 - The state of the game comes from the recording alone, not from its process: its closing is seen
