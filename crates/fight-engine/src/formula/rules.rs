@@ -218,7 +218,7 @@ impl Grows {
 }
 
 /// How far a step can be from its usual time.
-const AROUND: i64 = 90;
+pub(super) const AROUND: i64 = 90;
 
 /// What two characters of an element give a full team, used when the file does not have it.
 #[derive(Debug, Deserialize)]

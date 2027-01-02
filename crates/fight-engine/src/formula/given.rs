@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use super::rules::{Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
+use super::rules::{AROUND, Given, Grows, Named, RULES, Shared, Unsaid, counted_down};
 use super::stats::Sheet;
 use crate::file::{Ability, Buff, Change, File, Member, What};
 use crate::tables::{Always, Formula, Tables, Token, Worn};
@@ -220,7 +220,8 @@ fn silent(
                 stats: rule.stats.clone(),
                 ..Buff::default()
             };
-            (t, buff)
+            // It comes with its first amount, not with the press.
+            (t + rule.wait - AROUND, buff)
         })
         .collect()
 }
