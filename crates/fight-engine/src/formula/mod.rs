@@ -179,6 +179,21 @@ fn add(amounts: &mut Vec<f64>, new: f64) {
 }
 
 fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
+    let (verdict, tried) = compare(scene, member, place);
+    let strike = scene.strikes.get(place);
+    if !strike.is_some_and(|strike| phases::can_change(scene, &strike.blow.to)) {
+        return (verdict, tried);
+    }
+    // Even the usual resistance of such an enemy is found from the hits.
+    let verdict = match verdict {
+        Verdict::Right | Verdict::Among => Verdict::Inferred,
+        Verdict::Wrong(_) => Verdict::Unknown(Reason::Guess),
+        verdict => verdict,
+    };
+    (verdict, tried)
+}
+
+fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let Some(strike) = scene.strikes.get(place) else {
         return (Verdict::Unknown(Reason::Attack), Tried::default());
     };
@@ -242,14 +257,15 @@ fn verdict(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         }
         Err(reason) => missing = missing.or(Some(reason)),
     }
+    let sure = first.as_ref().map_or(known.len(), Vec::len);
     let all = known.iter().chain(&guesses).chain(&others).copied();
     let mut tried = Tried {
         amounts: all.clone().collect(),
         closest: all
             .chain(unlikely.iter().copied())
             .min_by(|a, b| gap(*a).total_cmp(&gap(*b))),
-        sure: known.len(),
-        guessed: guesses.len() + others.len() + unlikely.len(),
+        sure,
+        guessed: known.len() - sure + guesses.len() + others.len() + unlikely.len(),
     };
     let supposed = from.is_some_and(|from| scene.sheet(from).is_some_and(|sheet| sheet.supposed));
     if supposed || scene.shift(place) != 0.0 {
@@ -293,7 +309,7 @@ fn by_known(damage: f64, known: &[f64]) -> Option<Verdict> {
         2..=MOST_GUESSES => fits(GUESSED).then_some(Verdict::Among),
         // The more there are, the closer one has to be.
         most @ ..=MOST_SHARES if fits(GUESSED * MOST_GUESSES as f64 / most as f64) => {
-            Some(Verdict::Among)
+            Some(Verdict::Inferred)
         }
         _ => fits(GUESSED).then_some(Verdict::Unknown(Reason::Guess)),
     }

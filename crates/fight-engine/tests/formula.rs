@@ -928,13 +928,13 @@ fn a_boss_can_change_its_resistances() {
         (check.confirmed, check.inferred)
     };
     let all: Vec<_> = hits(0, 1.0).chain(hits(2000, phase)).collect();
-    assert_eq!(check(all.clone(), 25_135_207), (10, 10));
-    // Not known for that.
+    assert_eq!(check(all.clone(), 25_135_207), (0, 20));
+    // Not known for that: its usual resistance is then sure.
     assert_eq!(check(all, 1), (10, 0));
     // Weaker, by 50%: 1.2 instead of 0.9. Only after something else.
     let weak = 1.2 / 0.9;
     let all = hits(0, 1.0).chain(hits(2000, weak)).collect();
-    assert_eq!(check(all, 25_135_207), (10, 10));
+    assert_eq!(check(all, 25_135_207), (0, 20));
     assert_eq!(check(hits(0, weak).collect(), 25_135_207), (0, 0));
 }
 

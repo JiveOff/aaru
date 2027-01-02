@@ -70,6 +70,11 @@ fn changes(scene: &Scene, enemy: &str) -> Option<Vec<f64>> {
     )
 }
 
+/// Whether the resistances of an enemy can change without the file telling it.
+pub(super) fn can_change(scene: &Scene, enemy: &str) -> bool {
+    changes(scene, enemy).is_some()
+}
+
 /// The changes that explain the most hits, each one having to be worth it.
 fn best(hits: &[(usize, Vec<i32>)], changes: &[f64]) -> Vec<(usize, f64)> {
     let start = changes

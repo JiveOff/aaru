@@ -500,8 +500,9 @@ see below.
   on that boss, among those seen in real fights for that boss (`[[phases]]` in `rules.toml`). When
   any change was tried on any enemy, a file with all its damage raised by 22% had one hit in five
   accepted as a resistance 30% lower. A boss never starts weaker, for the same reason. A new boss
-  with phases has hits that are not checked until it has its line. What it explains is only
-  `inferred`. A hit with too many amounts to say anything still has the change of the others
+  with phases has hits that are not checked until it has its line. Every hit on such a boss is at
+  most `inferred`, in its usual state too: damage changed by the right factor looks like that state,
+  and was confirmed before. A hit with too many amounts to say anything still has the change of the others
   around it. Left open: a factor that undoes a phase exactly (1.3333 for one boss) looks like a
   fight without it.
 - A reaction deals damage by itself (`alone.rs`): a share of `reaction_levels`, 16 x EM /
@@ -574,7 +575,7 @@ see below.
   How long an element counts is less clear: 1.7 s was once too long, 2.7 s was not. So it is sure up
   to 1.5 s, and tried with and without up to 5.1 s. Lumi deals the same damage beside her own hits.
 - All the shares and CRITs can make up to 64 amounts. Above 16, the more there are, the closer one
-  has to be to the hit: a random amount does not fit more often.
+  has to be to the hit: a random amount does not fit more often. They are guesses, never sure.
 - `[[exposed]]`: a lower resistance that files do not tell, after the giver's presses (Linnea's
   Lumi). It depends on the Moonsign, counted from the characters of `moonsign`.
 - `[[infused]]`: a resistance that an enemy has on top of what the file says (Primo Geovishap, Cryo).
