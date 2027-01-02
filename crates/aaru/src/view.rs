@@ -98,7 +98,7 @@ use gpui_kit::*;
 use inventory::Shelf;
 use loading::{Loader, Stage};
 use look::{CONTROL, CORNER, Look as _};
-use map::{ImportWindow, MapView};
+use map::{ImportWindow, MapView, PictureWindow};
 use motion::{Motion, Spot, rise, slide};
 use notice::News;
 use onboarding::Onboarding;
@@ -264,6 +264,7 @@ pub struct Stats {
     export_window: Option<ExportWindow>,
     import_window: Option<ImportWindow>,
     gift_window: Option<GiftWindow>,
+    picture_window: Option<PictureWindow>,
     /// Whether the window has opened since Aaru started.
     opened_once: bool,
     news: News,
@@ -346,6 +347,7 @@ impl Stats {
             export_window: None,
             import_window: None,
             gift_window: None,
+            picture_window: None,
             opened_once: false,
             news: News::default(),
             fighting: false,
@@ -809,6 +811,7 @@ impl Render for Stats {
             .children(self.listing_window(&model, window, cx))
             .children(self.import_window(&model, window, cx))
             .children(self.gift_window(&model, cx))
+            .children(self.picture_window(window, cx))
             .children(self.delete_window(cx))
             .children(self.hit_window(&model, cx))
             .children(self.whats_new(cx))
