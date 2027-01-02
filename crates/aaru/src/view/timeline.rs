@@ -65,6 +65,17 @@ const STILL: f32 = 4.;
 /// Labels of the axis, at most.
 const TICKS: i64 = 9;
 
+/// The hit, or the DPS, that the chart has to fit.
+fn highest(each_hit: bool, strikes: &[Strike], drawn: &[Drawn]) -> f64 {
+    if each_hit {
+        let damage = strikes.iter().map(|s| f64::from(s.hit.damage));
+        damage.fold(0.0, f64::max)
+    } else {
+        let values = drawn.iter().flat_map(|curve| &curve.dps);
+        values.copied().fold(0.0, f64::max)
+    }
+}
+
 impl Stats {
     pub(super) fn timeline(
         &self,
@@ -103,15 +114,7 @@ impl Stats {
                 .map(|group| group.iter().map(|s| buffs::key(s.hit)));
             let keys: Rc<[Rc<[HitKey]>]> = keys.map(Iterator::collect).collect();
             let under = self.fight_view.under_mouse.filter(|i| *i < stops.len());
-            let highest = if each_hit {
-                strikes
-                    .iter()
-                    .map(|s| f64::from(s.hit.damage))
-                    .fold(0.0, f64::max)
-            } else {
-                let values = drawn.iter().flat_map(|curve| &curve.dps);
-                values.copied().fold(0.0, f64::max)
-            };
+            let highest = highest(each_hit, &strikes, &drawn);
             let (top, levels) = scale(highest);
             let swaps: Vec<f32> = stays.iter().skip(1).map(|s| axis.place(s.from)).collect();
             let chart = if each_hit {
