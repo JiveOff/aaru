@@ -53,13 +53,24 @@ def real(avatar):
 
 # Same as `RESISTS` in crates/aaru-core/src/account/gear.rs.
 RESISTS = [f"{e}SubHurt" for e in ("physical", "fire", "water", "grass", "elec", "ice", "wind", "rock")]
+ABILITIES = "BinOutput/Ability/Temp/AvatarAbilities/"
 # The icon name tells what a variant casts.
 CASTS = {"Skill_A_": "attack", "Skill_S_": "skill", "Skill_E_": "burst"}
 # Named and drawn as a skill, but pressed to move while a skill goes on, as Mizuki's drift.
 MOVES = re.compile(r"Sprint|SpecialJump|Retreat")
 
 
-def casts(avatars, depots, skills):
+def tapped(texts):
+    """Skills of which the game counts the taps one by one: Linnea feeding Lumi."""
+    found = set()
+    for text in texts:
+        if "ClickCount" in text:
+            abilities = [next(iter(a.values())) for a in json.loads(text)]
+            found |= {a["abilityName"] for a in abilities if "ClickCount" in json.dumps(a)}
+    return found
+
+
+def casts(avatars, depots, skills, taps):
     """Every talent cast with a button, variants included, and its characters."""
     found = {}
     for a in filter(real, avatars):
@@ -94,6 +105,8 @@ def casts(avatars, depots, skills):
                     elif kind == "skill" and skill.get("abilityName"):
                         # Clorinde's names the button: what hurts has the same name without "_Input".
                         entry["ability"] = skill["abilityName"].removesuffix("_Input")
+                    if skill.get("abilityName") in taps:
+                        entry["taps"] = True
                     if (charges := skill.get("maxChargeNum", 1)) > 1:
                         entry["charges"] = charges
                     if a["id"] not in entry["avatars"]:
@@ -140,8 +153,9 @@ def stat(prop):
 
 def main():
     commit = sys.argv[1] if len(sys.argv) > 1 else None
-    with source(commit, FILES.values()) as game:
+    with source(commit, [*FILES.values(), ABILITIES]) as game:
         t = {name: game.read(path) for name, path in FILES.items()}
+        taps = tapped(p.read_text("utf-8") for p in (game.root / ABILITIES).glob("*.json"))
 
     skills = {s["id"]: ELEMENTS.get(s.get("costElemType")) for s in t["AvatarSkill"]}
     # Constellations add levels to a group, not to the talent.
@@ -196,7 +210,10 @@ def main():
         "avatars": {a["id"]: avatar(a, releases) for a in t["Avatar"] if real(a)},
         "depots": depots,
         "casts": casts(
-            t["Avatar"], {d["id"]: d for d in t["AvatarSkillDepot"]}, {s["id"]: s for s in t["AvatarSkill"]}
+            t["Avatar"],
+            {d["id"]: d for d in t["AvatarSkillDepot"]},
+            {s["id"]: s for s in t["AvatarSkill"]},
+            taps,
         ),
         # Almost every enemy resists 10% of everything: only the others are listed.
         "resists": {
