@@ -208,7 +208,7 @@ fn silent(
             });
             let again = told
                 .iter()
-                .filter(|(at, buff)| *at > t && rule.ability.is(&buff.ability) && buff.to == giver)
+                .filter(|(at, buff)| *at >= t && rule.ability.is(&buff.ability) && buff.to == giver)
                 .map(|(at, _)| *at);
             let until = left.chain(again).chain([t + rule.wait + rule.lasts]).min();
             let buff = Buff {
