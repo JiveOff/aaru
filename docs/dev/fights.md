@@ -422,6 +422,10 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   changed them during a fight: what Viridescent Venerer, Xilonen or Superconduct
   take away is worked out by the game itself. If the server ever sends a change
   through `[props]`, it is read.
+- The Primo Geovishaps have 20% more of their element for good, which the game's data gives and the
+  server leaves out (`always` in `data/buffs.json`, from the monster's affixes). It is added to what
+  the server tells. Checked on the Cryo one: 21 hits of a shared fight are right with 30%, not with
+  10%. The affixes of the Hypostases and the Oceanid, in another folder, are not read.
 - Some enemies change their own: +100% with a Fatui's armour or while a Regisvine is
   protected, +200% for a Baptist at first. The packets report the start and the end of
   that effect (`[effect]`, no caster), with its number but without its name.
