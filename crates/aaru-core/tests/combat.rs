@@ -385,11 +385,28 @@ fn tells_which_hits_are_the_damage_of_a_reaction() {
     // A reaction can hurt after its own count: the cores of another fight, or one tick more.
     fight.hits[2].ability = Some(hash("ElementAbility_OverGrow_Mushroom_Electric"));
     assert_eq!(behind(&fight)[2], Some(Reaction::Hyperbloom));
+    fight.hits[2].ability = Some(hash("ElementAbility_MoonCrystallize_Water_Totem"));
+    assert_eq!(behind(&fight)[2], Some(Reaction::LunarCrystallize));
     let mut burning = fight.hits[2].clone();
     (burning.at, burning.ability, burning.element) = (9000, None, Element::Pyro);
     assert_eq!(fight.reaction_behind(&burning), None);
     burning.attacker = burning.target;
     assert_eq!(fight.reaction_behind(&burning), Some(Reaction::Burning));
+    // Nobody owns the damage of Shatter: only the enemy tells.
+    let mut shatter = fight.hits[1].clone();
+    (shatter.source, shatter.element) = (Source::Unattributed, Element::Physical);
+    fight.reactions[0].reaction = Reaction::Shatter;
+    assert_eq!(fight.reaction_behind(&shatter), Some(Reaction::Shatter));
+    shatter.target += 1;
+    assert_eq!(fight.reaction_behind(&shatter), None);
+    // Burgeon keeps the name of the attack that made the core burst.
+    let mut burgeon = fight.hits[1].clone();
+    burgeon.ability = Some(hash("Avatar_Xiangling_FireCircle"));
+    fight.reactions[0].reaction = Reaction::Burgeon;
+    assert_eq!(fight.reaction_behind(&burgeon), None);
+    burgeon.element = Element::Dendro;
+    assert_eq!(fight.reaction_behind(&burgeon), Some(Reaction::Burgeon));
+    fight.reactions[0].reaction = Reaction::StellarSwirl;
     // Two hits at once: only one of them triggered it.
     let same = fight.hits[0].clone();
     fight.hits.insert(
@@ -401,6 +418,32 @@ fn tells_which_hits_are_the_damage_of_a_reaction() {
     );
     let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
     assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0, 0]);
+}
+
+#[test]
+fn tells_which_attacks_count_as_a_reaction() {
+    let mut combat = combat();
+    combat.command(950, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let mut hit = combat.fights[0].hits[0].clone();
+    let mut counts_as = |name, gadget, element| {
+        (hit.ability, hit.gadget, hit.element) = (Some(hash(name)), gadget, element);
+        hit.direct()
+    };
+    let shadows = "Avatar_Nefer_ExtraAttack";
+    let bloom = Some(Reaction::LunarBloom);
+    assert_eq!(counts_as(shadows, Some(41122004), Element::Dendro), bloom);
+    assert_eq!(counts_as(shadows, None, Element::Dendro), None);
+    let moon = "Avatar_Columbina_ElementalArt";
+    let charged = Some(Reaction::LunarCharged);
+    assert_eq!(counts_as(moon, Some(41125002), Element::Electro), charged);
+    let crystal = Some(Reaction::LunarCrystallize);
+    assert_eq!(counts_as(moon, Some(41125002), Element::Geo), crystal);
+    assert_eq!(counts_as(moon, None, Element::Hydro), None);
+    let flins = "Avatar_Flins_ElementalArt_Q";
+    assert_eq!(counts_as(flins, None, Element::Electro), charged);
+    // Some of its hits count, others do not.
+    let lauma = "Avatar_Lauma_ElementalArt_Hold";
+    assert_eq!(counts_as(lauma, None, Element::Dendro), None);
 }
 
 /// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells
@@ -1546,6 +1589,10 @@ fn exports_a_fight_without_anything_personal() {
 
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
+    let mut lunar = fight.clone();
+    lunar.hits[0].ability = Some(hash("Avatar_Flins_Talent_MoonShockAttack"));
+    let lunar = fight_file::export(&lunar, &names, false).unwrap().unwrap();
+    assert!(lunar.contains("\"lunar_charged\"") && !without.contains("counts_as"));
 }
 
 #[test]
@@ -3070,7 +3117,7 @@ fn attacks_and_reactions_can_share_a_count() {
     let both = vec![700.0, 2800.0];
     let expected = [both.clone(), vec![], both, vec![]];
     assert_eq!(fight.hits.iter().map(amounts).collect::<Vec<_>>(), expected);
-    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(1000, 1200)]);
+    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(900, 1200)]);
 }
 
 /// The game's stats do not have the EM that buffs add.

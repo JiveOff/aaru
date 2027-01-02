@@ -50,6 +50,11 @@ impl Hit {
         self.indirect || self.gadget.is_some()
     }
 
+    /// The reaction that this attack counts as, such as Lunar-Bloom for Nefer's shadows.
+    pub fn direct(&self) -> Option<Reaction> {
+        Reaction::of_attack(self.ability?, self.gadget, self.element)
+    }
+
     /// Looks for the origin once more: with all that the hit tells, and in the fights saved up
     /// to 0.1.6, which have none for some skills and bursts, such as Faruzan's skill.
     pub(in crate::combat) fn reread(&mut self) {

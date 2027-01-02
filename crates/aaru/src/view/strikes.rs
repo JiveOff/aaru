@@ -206,17 +206,17 @@ impl Stats {
             Source::Avatar { avatar, .. } => Some(avatar),
             _ => None,
         };
-        let action = avatar.map(|_| match attack(fight, hit) {
+        let own = avatar.map(|_| match attack(fight, hit) {
             Some(step) => format!("{} {step}", text.origin(hit.origin)),
-            None => match fight.reaction_behind(hit) {
-                Some(reaction) => text.reaction(reaction),
-                None => text.origin(hit.origin).to_owned(),
-            },
+            None => text.origin(hit.origin).to_owned(),
         });
+        let reaction = fight.reaction_behind(hit);
+        let action = reaction.map(|r| text.reaction(r)).or(own);
         let on_shield = fight.absorbed.iter().any(|h| std::ptr::eq(h, hit));
         let facts = [
             Some(text.element(hit.element).to_owned()),
             action,
+            hit.direct().map(|reaction| text.reaction(reaction)),
             hit.boost.map(|reaction| text.reaction(reaction)),
             on_shield.then(|| text.fight.on_shield.to_owned()),
             // Only worth a word when there is a choice.

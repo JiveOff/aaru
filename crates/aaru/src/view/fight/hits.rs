@@ -258,13 +258,24 @@ impl Stats {
     /// The reaction or the kind of attack behind the damage.
     fn cause(&self, fight: &Fight, hit: &Hit) -> impl IntoElement + use<> {
         let text = self.text();
-        let column = div().w(px(96.)).text_color(theme::muted());
+        let column = h_flex()
+            .w(px(190.))
+            .flex_shrink_0()
+            .gap_2()
+            .text_color(theme::muted());
         match (hit.source, fight.reaction_behind(hit)) {
-            (Source::Avatar { .. }, Some(reaction)) => column
-                .truncate()
+            (_, Some(reaction)) => column
                 .text_color(theme::reaction(reaction))
-                .child(text.reaction(reaction)),
-            (Source::Avatar { .. }, None) => column.child(text.origin(hit.origin)),
+                .child(div().truncate().child(text.reaction(reaction))),
+            (Source::Avatar { .. }, None) => {
+                let direct = hit.direct().map(|reaction| {
+                    div()
+                        .truncate()
+                        .text_color(theme::reaction(reaction))
+                        .child(text.reaction(reaction))
+                });
+                column.child(text.origin(hit.origin)).children(direct)
+            }
             _ => column,
         }
     }
