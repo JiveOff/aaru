@@ -139,7 +139,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/account/wiki.rs`, `crates/aaru/src/view/skills.rs` | What talents and constellations do, asked to gi.yatta.moe when a character's page is opened. Never written to disk: the maintainer does not want this data stored. |
 | `crates/aaru-core/src/account/upcoming.rs`, `crates/aaru/src/view/upcoming.rs` | The setting that asks api.lunaris.moe, off by default. Its answers and images stay in memory, and nothing is asked while it is off. Do not mention it in the README. Its prices are checked against the usual ones (`planner::Price`): if they differ, no plan is shown. |
 | `crates/aaru/build.rs`, `crates/aaru/aaru.rc` | The properties of `aaru.exe`: name, version, rights. |
-| `.coderabbit.yaml` | What CodeRabbit looks for in pull requests, advice only. One review each, again with `@coderabbitai review`. |
+| `.coderabbit.yaml` | What CodeRabbit looks for in pull requests, advice only. The maintainer's get a review when they write `@coderabbitai review`, about one an hour for the whole repository. Only they ask for one: agents never do, nor with the command line. |
 | `captures/` | Git-ignored. |
 
 ## Build and test
