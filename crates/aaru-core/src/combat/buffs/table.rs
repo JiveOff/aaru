@@ -33,11 +33,14 @@ pub(super) static TABLE: LazyLock<Table> = LazyLock::new(|| {
     let gadgets = file.gadgets.iter().map(|(id, kinds)| (*id, bits(kinds)));
     let shields = file.shields.into_iter();
     let shields = shields.map(|(name, steps)| (hash(&name), ShieldSteps { name, ..steps }));
+    let heals = file.heals.into_iter();
+    let heals = heals.map(|(name, tags)| (hash(&name), (name, tags)));
     Table {
         enemies: file.enemies,
         stats: stats.map(|(name, stat)| (hash(name), *stat)).collect(),
         effects: effects.collect(),
         shields: shields.collect(),
+        heals: heals.collect(),
         attacks: attacks.collect(),
         gadgets: gadgets.collect(),
     }
@@ -75,6 +78,7 @@ pub(super) struct File {
     pub(super) stats: HashMap<String, Stat>,
     pub(super) effects: HashMap<String, Effect>,
     shields: HashMap<String, ShieldSteps>,
+    heals: HashMap<String, Vec<String>>,
     pub(super) attacks: HashMap<String, Vec<Attack>>,
     #[serde(deserialize_with = "by_id")]
     pub(super) gadgets: HashMap<u64, Vec<Attack>>,
@@ -111,6 +115,24 @@ pub(crate) fn shield(effect: u64, step: u64) -> Option<Reach> {
     } else {
         steps.own.contains(&step).then_some(Reach::Own)
     }
+}
+
+/// The game's internal name for an effect that heals.
+pub(crate) fn heal_name(effect: u64) -> Option<&'static str> {
+    Some(&TABLE.heals.get(&effect)?.0)
+}
+
+/// Whether an effect has a heal with this tag.
+pub(crate) fn heals_as(effect: u64, tag: &str) -> bool {
+    let heal = TABLE.heals.get(&effect);
+    heal.is_some_and(|(_, tags)| tags.iter().any(|own| own == tag))
+}
+
+/// The only effect that has a heal with this tag.
+pub(crate) fn heal_tagged(tag: &str) -> Option<u64> {
+    let mut found = TABLE.heals.keys().filter(|effect| heals_as(**effect, tag));
+    let effect = found.next()?;
+    found.next().is_none().then_some(*effect)
 }
 
 /// The enemies that change their own resistances: armour, stages...
@@ -352,6 +374,8 @@ pub(super) struct Table {
     pub(super) stats: HashMap<u64, Stat>,
     pub(super) effects: HashMap<u64, Effect>,
     shields: HashMap<u64, ShieldSteps>,
+    /// The name of each effect that heals, and the tags that the packet repeats.
+    heals: HashMap<u64, (String, Vec<String>)>,
     /// The kinds of attacks each effect makes, as bits.
     pub(super) attacks: HashMap<u64, u8>,
     /// The same for projectiles and summons, by the game's type of object.

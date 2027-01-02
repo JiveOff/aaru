@@ -101,6 +101,7 @@ impl Combat {
             Source::Unattributed => gained,
             _ => amount,
         };
+        let ability = self.heals_with(at, source, target, message);
         if let Some(fight) = running(&mut self.fights, self.end)
             && fight.fielded(target)
         {
@@ -111,6 +112,7 @@ impl Combat {
                 target,
                 amount,
                 gained,
+                ability,
             });
         }
     }

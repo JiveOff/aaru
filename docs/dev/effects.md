@@ -75,6 +75,9 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   of `data/buffs.json` (`tools/build_buffs.py`, public game data) and the parameters sent
   with each ability (command 27029, then kinds 4, 6 and 7 of 6247). If one is missing,
   the buff shows without a number, never with a guess.
+- Yelan's dice are an object that the game never announces: only their count of seconds is told,
+  by `changed_param` on the dice, from 1 to 14 (2027-01-02). The rest of the formula of Adapt With
+  Ease comes from her talent, see `NEVER_TOLD` in `tools/build_buffs.py`.
 - Some formulas need an amount shared by the effects of a character that never changes, so no
   report tells it: it only comes with the character (`shared_param` of `[entity]`, when the team is
   sent or at a swap) or among its effects in 27029. Anastasya's first passive and constellation on

@@ -204,6 +204,7 @@ did not tell. The damage of a hit is in its `hit`.
 | `amount` | yes | HP given, whether or not there was room for them |
 | `gained` | yes | HP really gained, 0 at full HP |
 | `food` | no | `true` for food |
+| `ability`, `ability_hash` | no | The effect that heals, as in `hit`. Missing when the game does not say, or when several could be it |
 
 The same HP are also in an `hp` event with `healing` as its `cause`, at about the same `t`: do
 not add both. `amount` minus `gained` is what was lost, or what the character makes something

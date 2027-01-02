@@ -88,6 +88,8 @@ impl Combat {
             } else if kind == Some(p.effect.timer) {
                 self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);
+            } else if kind.is_none() {
+                self.acts(at, target, entry);
             } else if !self.params_of(at, entry)
                 && let Some(data) = data
             {

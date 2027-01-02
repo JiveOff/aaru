@@ -68,6 +68,7 @@ const HEAL: Heal = Heal {
     target: 1,
     amount: 1500.5,
     gained: 900.25,
+    ability: None,
 };
 
 const SHIELD: Shield = Shield {
