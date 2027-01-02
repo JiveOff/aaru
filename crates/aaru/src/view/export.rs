@@ -519,7 +519,7 @@ fn export_folder(last: Option<&str>) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::export_folder;
 
     #[test]
     fn exports_go_to_the_last_folder_while_it_exists() {
