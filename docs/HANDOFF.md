@@ -159,6 +159,10 @@ width only applies to images not downloaded yet.
 Before the first build, and when the compiler asks for it: `python3 tools/update.py`
 (Python 3.11 or later, 90 seconds). The PC gets the result with the rest.
 
+A new Git worktree has no `data/`, as Git ignores it: the build stops with "the game's data is
+missing". Run the script there, or copy `data/` from the main checkout before building. If the
+compiler then warns that `data/` is not up to date, the copy is older than `tools/`: run the script.
+
 Push, format and lint:
 
 ```bash
