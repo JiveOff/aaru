@@ -1,0 +1,178 @@
+# yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
+language: en-US
+tone_instructions: >-
+  Be brief and factual. Report real bugs, security flaws and broken project rules, with the input
+  or state that triggers them. No praise, no style remarks.
+
+reviews:
+  profile: chill
+  # Advice only: never approves, asks for changes or fails a check.
+  commit_status: false
+  review_progress: false
+  auto_approvals:
+    enabled: false
+  auto_review:
+    enabled: true
+    drafts: false
+    # One review per pull request, for the hourly limit. Again with "@coderabbitai review".
+    auto_incremental_review: false
+    ignore_title_keywords: ["WIP"]
+    ignore_usernames: ["dependabot[bot]"]
+
+  high_level_summary: false
+  review_status: true
+  collapse_walkthrough: true
+  changed_files_summary: false
+  sequence_diagrams: false
+  estimate_code_review_effort: false
+  related_issues: false
+  related_prs: false
+  suggested_labels: false
+  suggested_reviewers: false
+  in_progress_fortune: false
+  poem: false
+
+  # It never writes code here.
+  finishing_touches:
+    unit_tests:
+      enabled: false
+    simplify:
+      enabled: false
+    autofix:
+      enabled: false
+    fix_ci:
+      enabled: false
+    resolve_merge_conflict:
+      enabled: false
+
+  pre_merge_checks:
+    title:
+      mode: "off"
+    description:
+      mode: "off"
+    issue_assessment:
+      mode: "off"
+
+  path_filters:
+    - "!Cargo.lock"
+    - "!.claude/skills/**"
+    - "!docs/images/**"
+    - "!crates/aaru/assets/**"
+    - "!crates/aaru-core/src/fonts/**"
+    - "!vendor/auto-artifactarium/tests/data/**"
+
+  path_instructions:
+    - path: "**"
+      instructions: |
+        Aaru reads Genshin Impact's network traffic on the player's computer, and runs as
+        administrator on Windows. `CLAUDE.md` holds the binding rules. Report:
+        - anything that injects into the game, reads its memory, acts as a proxy, or changes or
+          sends a packet to it: Aaru only listens;
+        - any new request to the Internet, or any identifier (UID, nickname, key, token) added to
+          one, that `CLAUDE.md` and `docs/guide/data.md` do not describe;
+        - a key, a token, a UID or the content of a packet that reaches a log, an error message,
+          the settings, an export or the diagnostic information;
+        - captures, account data, game images or files of `data/` added to the repository;
+        - a dependency or copied code whose license is not compatible with GPL-3.0-only.
+
+        Packet IDs, field numbers, damage formulas and game mechanics come from recordings that
+        you cannot see: do not guess that one is wrong. Inconsistencies inside the code are welcome.
+        Leave out formatting, naming, missing comments or docstrings, and what rustfmt or Clippy
+        already check: the CI runs them.
+
+    - path: "crates/**/*.rs"
+      instructions: |
+        Look for panics outside tests (`unwrap`, indexing, slicing, overflow, division by zero),
+        work that blocks the interface thread, locks held too long, and memory that grows without
+        a limit during a long session. A file already on players' disks must still load: a new
+        field needs a serde default.
+
+    - path: "crates/aaru-core/src/{capture,protocol}/**"
+      instructions: |
+        Every byte comes from the network and can be forged, before the game even logs in.
+        Lengths, counts and offsets must be checked before use, and memory and time bounded.
+
+    - path: "crates/aaru-core/src/{capture,protocol}.rs"
+      instructions: |
+        Every byte comes from the network and can be forged, before the game even logs in.
+        Lengths, counts and offsets must be checked before use, and memory and time bounded.
+
+    - path: "crates/aaru-core/src/local/**"
+      instructions: |
+        Any program or web site on the computer can reach this server. Check the key, the origin
+        and the limits on size and number of connections. Packets only go out in builds with the
+        `debug` feature. The UID and the nickname never go out.
+
+    - path: "crates/aaru-core/src/online/**"
+      instructions: |
+        Requests stop when their switch is off. An update is only downloaded on a click, and only
+        installed once the maintainer's signature is verified: report any way around it, and any
+        path or file name taken from an answer without a check.
+
+    - path: "crates/aaru-core/src/wishes/**"
+      instructions: |
+        The key of the game's web service opens the account's history. It must never be logged,
+        saved, exported, or sent anywhere but to the game's own service.
+
+    - path: "crates/aaru/src/{setup,startup,restart}{.rs,/**}"
+      instructions: |
+        This installs, starts or replaces a program that runs as administrator. Look for files that
+        another user could write or swap, unquoted paths, and deletions that follow links.
+
+    - path: "crates/aaru/src/view/**"
+      instructions: |
+        Buttons only use `quiet()`, `framed()`, `main()` or `risky()`, as `docs/dev/interface.md`
+        says. Game images go through `picture`, never `img` with a name, or they stay in memory.
+
+    - path: "crates/aaru/src/text/**"
+      instructions: |
+        English and French must say the same thing. French text is expected here and only here.
+
+    - path: "vendor/auto-artifactarium/**"
+      instructions: |
+        A copy of another project. Only review what the pull request changes, and the limits
+        listed in `AARU.md`: none may be removed or raised without a reason.
+
+    - path: ".github/workflows/**"
+      instructions: |
+        Look for broader permissions, secrets that a fork's pull request could reach, and text from
+        a pull request run as a command.
+
+    - path: "tools/**"
+      instructions: |
+        These scripts make the game's data. They must stop on a missing or renamed field rather than
+        write incomplete data.
+
+  # Clippy runs in the CI, the others only speak of style.
+  tools:
+    clippy:
+      enabled: false
+    markdownlint:
+      enabled: false
+    languagetool:
+      enabled: false
+
+chat:
+  art: false
+  auto_reply: true
+
+knowledge_base:
+  # The instructions come from this file and CLAUDE.md, both public and reviewed.
+  web_search:
+    enabled: true
+  code_guidelines:
+    enabled: true
+    filePatterns:
+      - "CLAUDE.md"
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
+
+issue_enrichment:
+  auto_enrich:
+    enabled: false
+  planning:
+    enabled: false
