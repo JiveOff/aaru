@@ -481,6 +481,14 @@ impl<'a> Member<'a> {
                 == (b.ability, &b.stat, &b.tags, &b.events, &b.reach)
         };
         for group in self.kind.own.chunk_by(same) {
+            let late = group.iter().all(|raised| !raised.told);
+            let tells = |raised: &Raised| {
+                let scene = self.scene;
+                scene.ever_tells(raised.ability, &raised.stat, self.name)
+            };
+            if late && group.first().is_some_and(tells) {
+                continue;
+            }
             let (mut values, mut certain) = (Vec::new(), false);
             for raised in group
                 .iter()

@@ -1900,6 +1900,31 @@ fn an_amount_can_follow_a_stat_of_who_gives_it() {
 }
 
 #[test]
+fn a_bonus_can_be_worked_out_late() {
+    let (mut tables, hit) = with_skill("cryo");
+    let raised = json!({ "stat": "damage", "value": null, "formula": ["@atk", 0.001, "*"] });
+    let check = |ability: u64, t: i64, bonus: f64, tables: &mut Value| {
+        tables["weapons"]["Sword"]["always"] = json!({ "ability": ability, "levels": [[raised]] });
+        let more = buff(500, "c1", "atk", 100.0);
+        let file = fight(vec![more, hit(t, 330.0 * 0.9 * (1.0 + bonus))]);
+        formula_with(&file, tables).unchecked
+    };
+    // Furina's second passive.
+    let paced = 4_183_357_154;
+    for (ability, t, bonus, unchecked) in [
+        (paced, 1400, 0.23, 0),
+        (paced, 1400, 0.33, 0),
+        (paced, 1400, 0.28, 1),
+        (paced, 1600, 0.23, 1),
+        (paced, 1600, 0.33, 0),
+        (3, 1400, 0.23, 1),
+    ] {
+        let found = check(ability, t, bonus, &mut tables);
+        assert_eq!(found, unchecked, "{ability} {t} {bonus}");
+    }
+}
+
+#[test]
 fn some_amounts_do_not_add_up() {
     let (tables, hit) = with_skill("cryo");
     let given = |ability: &str| {

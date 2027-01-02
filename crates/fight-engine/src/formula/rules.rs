@@ -42,6 +42,7 @@ pub(super) struct Rules {
     pub marked: Vec<Marked>,
     pub highest: Vec<Highest>,
     pub slow: Vec<Slow>,
+    pub paced: Vec<Paced>,
     pub allies: Vec<Allies>,
     pub spent: Vec<Spent>,
     pub gathered: Vec<Gathered>,
@@ -420,6 +421,14 @@ pub(super) struct Slow {
     pub of: String,
     pub press: String,
     pub within: i64,
+}
+
+/// A bonus that goes by a stat of its owner, but that the game only works out from time to time.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Paced {
+    pub ability: Named,
+    pub every: i64,
 }
 
 /// An effect whose amounts do not add up: a hit only has the highest one.

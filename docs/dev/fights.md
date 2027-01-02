@@ -498,6 +498,9 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   there, and that no event tells (Qiqi's Herald of Frost). Tried with and without, so `inferred`.
 - `[[slow]]`: what Fischl's burst leaves behind takes its stats when she comes back from the raven,
   not in the usual 1.5 s after the press.
+- `[[paced]]`: a bonus that the game only works out again from time to time. Furina's second passive
+  takes up to 1 s to follow her HP: 14 real hits only fit with the one from before. The data has
+  such a pace for others (Nahida, Raiden, Flins): no real hit needed it.
 - `[[highest]]`: amounts of one effect that do not add up. Nicole's weapon gives 26% to who is on the
   field, and 13% to a Hexerei character off it: the file has both for a while.
 - `[[marked]]`: a mark on enemies that adds flat damage to the next reaction on them, which no event

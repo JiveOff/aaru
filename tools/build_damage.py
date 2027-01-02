@@ -81,6 +81,22 @@ AVATARS = range(10000002, 10000900)
 TRAVELERS = {10000005, 10000007}
 # The Elemental Mastery that a few have from the start. Each version of the game renames it.
 MASTERY = "CGFALOILBML"
+# Files of Aaru 0.1.6 and before do not tell what these give.
+TOLD_LATE = {
+    "SkillObj_Albedo_FuriousMonolith_Hexenzirkel",
+    "Avatar_Alyosha_PermanentSkill_2",
+    "Avatar_Anastasya_Constellation_2",
+    "Avatar_Candace_ElementalBurst",
+    "Avatar_Charlotte_Constellation_ReviveElemEnergy",
+    "Avatar_Chasca_MultiAimAttack",
+    "Avatar_Gaming_PermanentSkill_2",
+    "Avatar_Lauma_PermanentSkill_1",
+    "Avatar_Qiqi_Frozen_AttackUp",
+    "Avatar_Shougun_Elf",
+    "Avatar_SkirkNew_ElementalBurst",
+    "Avatar_Yae_Constellation_6",
+    "Avatar_Mizuki_Talent_6",
+}
 
 
 def key(name):
@@ -254,6 +270,7 @@ def build(commit, t, text, formulas):
     told = {
         (name_hash(name), bonus["stat"])
         for name, effect in effects.items()
+        if name not in TOLD_LATE
         for step in effect["steps"].values()
         for bonus in step.get("bonuses", [])
     }

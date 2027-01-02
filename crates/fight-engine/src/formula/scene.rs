@@ -666,6 +666,12 @@ impl<'a> Scene<'a> {
                     value,
                     likely: true,
                 }));
+                let late = self.before(buff, change, from, t);
+                given.maybe.extend(late.into_iter().map(|old| Maybe {
+                    stat,
+                    value: old - value,
+                    likely: false,
+                }));
                 if maybe {
                     let likely = near;
                     given.maybe.push(Maybe {
@@ -723,6 +729,25 @@ impl<'a> Scene<'a> {
             value,
             drift.filter(|drift| drift.abs() > SAME * value.abs()),
         ))
+    }
+
+    /// The other amounts that a bonus can still have, when the game only works it out from time
+    /// to time.
+    fn before(&self, buff: &Buff, change: &Change, from: &str, t: i64) -> Vec<f64> {
+        let mut paced = RULES.paced.iter();
+        let paced = paced.find(|rule| rule.ability.is(&buff.ability));
+        let (Some(rule), Some(formula)) = (paced, &change.formula) else {
+            return Vec::new();
+        };
+        let amount = |t| work_out(formula, |stat| self.stat(stat, from, t));
+        let changes = self.changes(from, t - rule.every, t).into_iter();
+        let mut amounts: Vec<_> = amount(t).into_iter().collect();
+        for old in changes.filter_map(amount) {
+            if amounts.iter().all(|known| (old - known).abs() > SAME) {
+                amounts.push(old);
+            }
+        }
+        amounts.split_off(1.min(amounts.len()))
     }
 
     /// An amount that goes by a stat of who gave it, as it is at the hit: the file has the one of

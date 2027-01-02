@@ -770,6 +770,10 @@ class Formulas:
                 return {"value": None, "formula": found}
             return {"value": round(work_out(found, None), 6)}
 
+        def once(changes):
+            """A reaction has one property for each of its elements, often under one name here."""
+            return [c for i, c in enumerate(changes) if c not in changes[:i]]
+
         def change(name, found, numbers):
             most = found.get("most")
             most = {"most": value(name, most, numbers)["value"]} if most else {}
@@ -785,11 +789,11 @@ class Formulas:
             }
             for modifier, holders in lasting(ability):
                 holders = {"holders": holders} if holders else {}
-                found += [c | holders for c in plain_changes(modifier, fixed, name in self.worn)]
+                found.append([c | holders for c in plain_changes(modifier, fixed, name in self.worn)])
             again = [c for modifier in followed(ability) for c in plain_changes(modifier, fixed)]
             # Those that do not go by a stat alone are in the file.
             levels = [
-                [change(name, c, numbers) for c in found]
+                [c for group in found for c in once([change(name, c, numbers) for c in group])]
                 + [v for c in again if "formula" in (v := change(name, c, numbers))]
                 for numbers in rows
             ]

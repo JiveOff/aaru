@@ -4,7 +4,7 @@
 # Compared with the hits of real fights: the others never give a finding.
 tried = ["Skirk"]
 
-# Some of what they give the team is not in the files: no finding with them.
+# Some of what they give the team is not in the files of Aaru 0.1.6 and before: no finding with them.
 unread = [
     "Candace",
     "Columbina",
@@ -482,6 +482,11 @@ stellar_swirl = "c1%6"
 of = "Fischl"
 press = "burst"
 within = 2700
+
+# The game's data has this pace, and real hits show it. What goes by her HP itself is never late.
+[[paced]]
+ability = "Avatar_Furina_PermanentSkill_2"
+every = 1000
 
 # Half of it is for who is off the field: the file can have both for a while.
 [[highest]]
