@@ -2,6 +2,7 @@
 //! enemy, with the game's own formulas.
 
 mod alone;
+mod clam;
 mod explain;
 mod expression;
 mod given;

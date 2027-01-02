@@ -85,6 +85,13 @@ pub(crate) enum What {
         #[serde(default)]
         element: String,
     },
+    Heal {
+        from: Option<String>,
+        /// Whether or not there was room for it.
+        amount: f64,
+        #[serde(default)]
+        food: bool,
+    },
     #[serde(other)]
     Other,
 }

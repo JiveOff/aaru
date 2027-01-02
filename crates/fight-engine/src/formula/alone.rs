@@ -4,7 +4,7 @@
 use super::given::element_of;
 use super::member::Member;
 use super::scene::{Scene, Strike};
-use super::{Reason, resisted, thundercloud};
+use super::{Reason, clam, resisted, thundercloud};
 use crate::tables::Tables;
 
 /// By the element of the hit: the reaction and its share of the level's amount.
@@ -47,6 +47,9 @@ pub(super) fn amounts(
     let from = blow.from.as_deref().ok_or(Reason::Character)?;
     let element = blow.element.as_deref().ok_or(Reason::Attack)?;
     if let Some(amounts) = thundercloud::amounts(scene, tables, strike) {
+        return amounts;
+    }
+    if let Some(amounts) = clam::amounts(scene, strike, place) {
         return amounts;
     }
     let mut team = scene.file.team.iter();

@@ -21,7 +21,9 @@ pub fn check(file: &File) -> Check {
             What::Buff(buff) => (buff.from.as_deref(), buff.to.as_str()),
             What::Press { by, .. } | What::Move { by, .. } => (None, by.as_str()),
             What::Swap { to } => (None, to.as_str()),
-            What::Reaction { .. } | What::Application { .. } | What::Other => continue,
+            What::Reaction { .. } | What::Application { .. } | What::Heal { .. } | What::Other => {
+                continue;
+            }
         };
         let stranger = from
             .filter(|from| *from != ALLY)

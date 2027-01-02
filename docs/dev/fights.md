@@ -625,6 +625,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - Older files: without `action` on the hits, it is the last one started, by the `move` events;
   without `swap`, who acts is on the field; and the CRIT DMG of Vodyanitsa's second
   constellation, without an amount, is the 50% of its description.
+- `src/formula/clam.rs`: four pieces of Ocean-Hued Clam deal 90% of what their wearer healed in the
+  3 s since the first heal, overflow included, out of 30,000 HP at most. Only the Physical RES
+  counts: no stat, DEF nor CRIT. From the game's data and the text of the set, and tried on
+  made-up hits only: whom a file names for the hit, and the exact moment of the burst, are to be
+  seen in a real fight. It needs the `heal` events; without them the hit is not checked, and one
+  that does not fit is never a finding.
 - Not worked out: buffs with `only`
   or without an amount, the Traveler, and bonuses of gear with a condition that no event tells.
 - Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.
