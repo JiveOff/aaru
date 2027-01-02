@@ -12,6 +12,7 @@ use gpui_kit::{
     StyleRefinement, Styled, WhiteSpace, Window, canvas, phi, point, px,
 };
 
+use super::cut::{Cuts, is_clear};
 use super::land::Land;
 use crate::assets::{Files, has_image};
 use crate::pictures::picture;
@@ -127,10 +128,19 @@ impl IntoElement for Node {
     type Element = Div;
 
     fn into_element(self) -> Div {
+        self.element(None)
+    }
+}
+
+impl Node {
+    /// `cuts`: to be told where something is drawn.
+    pub fn element(self, cuts: Option<&Cuts>) -> Div {
+        let cuts = cuts.filter(|_| !is_clear(&self.style));
+        let mark = cuts.filter(|_| self.shows()).map(|c| c.mark(&self.style));
         let mut element = gpui_kit::div();
         *element.style() = self.style;
-        element.children(self.children.into_iter().map(|child| match child {
-            Child::Node(node) => node.into_any_element(),
+        let children = self.children.into_iter().map(|child| match child {
+            Child::Node(node) => node.element(cuts).into_any_element(),
             Child::Text(text) => text.into_any_element(),
             Child::Picture { folder, name, size } => {
                 let picture = picture(folder, name).without_shape();
@@ -148,9 +158,17 @@ impl IntoElement for Node {
                 let icon = Icon::new(icon).size(size).text_color(color);
                 icon.into_any_element()
             }
-            Child::Polygon(shape) => shape.into_any_element(),
+            Child::Polygon(shape) => shape.element(cuts.cloned()).into_any_element(),
             Child::Land(land) => land.into_any_element(),
-        }))
+        });
+        element.children(mark).children(children)
+    }
+
+    /// Whether it draws something by itself. Not a border alone: what is inside would be
+    /// black too.
+    fn shows(&self) -> bool {
+        let inside = |child: &Child| !matches!(child, Child::Node(_) | Child::Polygon(_));
+        self.style.background.is_some() || self.children.iter().any(inside)
     }
 }
 
@@ -167,12 +185,8 @@ impl Polygon {
         }
         *html += "\"/></svg>";
     }
-}
 
-impl IntoElement for Polygon {
-    type Element = Canvas<()>;
-
-    fn into_element(self) -> Self::Element {
+    fn element(self, cuts: Option<Cuts>) -> Canvas<()> {
         let size = self.size;
         let paint = move |bounds: Bounds<Pixels>, (), window: &mut Window, _: &mut App| {
             let corners = self.corners.iter();
@@ -181,6 +195,9 @@ impl IntoElement for Polygon {
                 .collect();
             let mut path = PathBuilder::fill();
             path.add_polygon(&corners, true);
+            if let Some(cuts) = cuts {
+                cuts.polygon(&corners);
+            }
             if let Ok(path) = path.build() {
                 window.paint_path(path, self.color);
             }

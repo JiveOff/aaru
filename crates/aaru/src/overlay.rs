@@ -5,6 +5,8 @@
 mod board;
 pub mod buffs;
 mod content;
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+mod cut;
 mod drawing;
 mod guide;
 mod land;
@@ -39,6 +41,7 @@ use node::{Child, Node, div, h_flex, v_flex};
 
 use self::board::{Board, Pointer};
 use self::content::{Display, color, fighting, on_display};
+use self::cut::Cuts;
 use self::drawing::{Drawing, Ui, faint, panel};
 use self::motion::progress;
 pub use self::preview::{DEMO, Preview, Recorded};
@@ -132,6 +135,8 @@ pub struct Overlay {
     board: Board,
     /// Where the game is in this window: left, top, width and height, in shares of it.
     area: [f32; 4],
+    /// When the window has to be cut to what it draws.
+    cuts: Option<Cuts>,
     /// Size of the game's picture, once told to `stats`.
     game: Option<[u32; 2]>,
 }
@@ -218,6 +223,7 @@ impl Overlay {
             stats,
             board: Board::default(),
             area: WHOLE,
+            cuts: None,
             game: None,
         }
     }
@@ -228,6 +234,21 @@ impl Overlay {
             self.area = area;
             cx.notify();
         }
+    }
+
+    /// Where something is drawn, in pixels of the screen, when `wanted`.
+    #[cfg(target_os = "linux")]
+    fn strips(
+        &mut self,
+        wanted: bool,
+        density: f32,
+        cx: &mut Context<Self>,
+    ) -> Option<Vec<cut::Strip>> {
+        if self.cuts.is_some() != wanted {
+            self.cuts = wanted.then(Cuts::default);
+            cx.notify();
+        }
+        self.cuts.as_ref().map(|cuts| cuts.strips(density))
     }
 
     /// The preview of the settings has the shape of the game's picture.
@@ -278,10 +299,12 @@ impl Render for Overlay {
             window.request_animation_frame();
         }
         let drawn = self.board.draw(game);
-        let drawn = drawn
-            .left(viewport.width * left)
-            .top(viewport.height * top)
-            .font_family(cx.theme().font_family.clone());
-        div().relative().size_full().child(drawn)
+        if let Some(cuts) = &self.cuts {
+            cuts.clear();
+        }
+        let drawn = drawn.left(viewport.width * left).top(viewport.height * top);
+        let whole = div().relative().size_full().child(drawn);
+        let font = cx.theme().font_family.clone();
+        whole.element(self.cuts.as_ref()).font_family(font)
     }
 }
