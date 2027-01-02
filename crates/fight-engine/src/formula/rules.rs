@@ -44,6 +44,7 @@ pub(super) struct Rules {
     pub slow: Vec<Slow>,
     pub paced: Vec<Paced>,
     pub allies: Vec<Allies>,
+    pub healthy: Vec<Healthy>,
     pub spent: Vec<Spent>,
     pub gathered: Vec<Gathered>,
     pub poured: Vec<Poured>,
@@ -444,6 +445,19 @@ pub(super) struct Allies {
     pub params: Vec<String>,
     pub elements: Vec<String>,
     pub within: i64,
+}
+
+/// A parameter that goes from 1 with each member of the team who had more of their HP than `above`,
+/// between `within` and `after` before the hit.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct Healthy {
+    pub of: String,
+    pub param: String,
+    pub above: f64,
+    pub each: f64,
+    pub within: i64,
+    pub after: i64,
 }
 
 /// A share of ATK that each point of `param` adds to a kind of attack.

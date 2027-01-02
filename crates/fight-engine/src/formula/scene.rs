@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use super::expression::work_out;
 use super::given::{self, ALWAYS};
 use super::member::Member;
-use super::rules::{Consumed, Follows, Named, RULES, counted_down};
+use super::rules::{Consumed, Follows, Healthy, Named, RULES, counted_down};
 use super::stats::Sheet;
 use super::{Raise, alone, phases, verdict};
 use crate::file::{self, Blow, Buff, Change, Enemy, File, What};
@@ -22,6 +22,8 @@ const JUST_BEFORE: i64 = 200;
 /// Between a hit and the effect that it brings.
 const AT_ONCE: i64 = 100;
 const MOST_MAYBE: usize = 3;
+/// A file with more has two teams.
+const WHOLE_TEAM: usize = 4;
 /// The share under which a stat has not changed.
 const SAME: f64 = 1e-4;
 /// Between an amount and the one worked out for the same moment, as a logarithm.
@@ -550,6 +552,42 @@ impl<'a> Scene<'a> {
             What::Hp(level) if level.of == name => Some(level.value / level.max?),
             _ => None,
         })
+    }
+
+    /// How many of the team had enough HP, each time that it changed before a hit.
+    pub fn healthy(&self, rule: &Healthy, t: i64) -> Option<Vec<usize>> {
+        let team = &self.file.team;
+        if team.len() > WHOLE_TEAM {
+            return None;
+        }
+        let (from, until) = (t - rule.within, t - rule.after);
+        let mut shares = vec![None; team.len()];
+        let mut counts = Vec::new();
+        let count = |shares: &[Option<f64>]| {
+            let known: Option<Vec<_>> = shares.iter().copied().collect();
+            known.map(|all| all.iter().filter(|share| **share > rule.above).count())
+        };
+        for event in self.file.events.iter().take_while(|event| event.t <= until) {
+            let What::Hp(level) = &event.what else {
+                continue;
+            };
+            let Some(place) = team.iter().position(|member| member.name == level.of) else {
+                continue;
+            };
+            if event.t > from && counts.is_empty() {
+                counts.extend(count(&shares));
+            }
+            shares[place] = Some(level.value / level.max?);
+            if event.t > from {
+                counts.extend(count(&shares));
+            }
+        }
+        if counts.is_empty() {
+            counts.extend(count(&shares));
+        }
+        counts.sort_unstable();
+        counts.dedup();
+        (!counts.is_empty()).then_some(counts)
     }
 
     /// Whether the file tells an amount of this effect.

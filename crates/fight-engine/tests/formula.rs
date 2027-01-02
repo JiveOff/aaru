@@ -2012,3 +2012,37 @@ fn what_is_left_behind_can_take_its_stats_late() {
     let (file, tables) = played_by("Fischl", &file, &tables);
     assert_eq!(formula_with(&file, &tables).inferred, 1);
 }
+
+#[test]
+fn furinas_guests_count_who_has_enough_hp() {
+    let swapped = |value: &Value| {
+        let text = value.to_string().replace("\"Furina\"", "\"Other\"");
+        serde_json::from_str::<Value>(&text.replace("\"Skirk\"", "\"Furina\"")).expect("JSON")
+    };
+    let mut tables = tables();
+    let formula = json!(["n1", "@atk", "*", "ExtraDMGRatio", "*"]);
+    let attacks = &mut tables["abilities"][hash(NORMAL)];
+    attacks["attacks"][0]["formula"] = formula;
+    attacks["params"]["ExtraDMGRatio"] = json!({
+        "values": [[1, [1.0], []], [1, [1.1], []], [1, [1.2], []], [1, [1.3], []]],
+    });
+    let hp = |t: i64, of: &str, value: f64| json!({ "t": t, "type": "hp", "of": of, "value": value, "max": 100.0 });
+    let check = |events: &[Value], ratio: f64| {
+        let hit = normal(5000, "physical", 1, false, 103.5 * ratio);
+        let file = fight(events.iter().cloned().chain([hit]).collect());
+        let check = formula_with(&swapped(&file), &swapped(&tables));
+        check.confirmed + check.inferred
+    };
+    let accepted = |events: &[Value]| [1.0, 1.1, 1.2, 1.3].map(|ratio| check(events, ratio) == 1);
+    let both = [hp(0, "c1", 100.0), hp(0, "c2", 51.0)];
+    assert_eq!(accepted(&both), [false, false, true, false]);
+    // What the attack takes comes after the count.
+    let [one, two] = both;
+    let taken = [one.clone(), two.clone(), hp(4900, "c2", 49.0)];
+    assert_eq!(accepted(&taken), [false, false, true, false]);
+    let low = [one.clone(), two.clone(), hp(3000, "c2", 49.0)];
+    assert_eq!(accepted(&low), [false, true, false, false]);
+    let close = [one.clone(), two, hp(4500, "c2", 49.0)];
+    assert_eq!(accepted(&close), [false, true, true, false]);
+    assert_eq!(accepted(&[one]), [true; 4]);
+}

@@ -848,6 +848,12 @@ impl<'a> Member<'a> {
                 pinned.insert(param.as_str(), Pinned::Nth(names.len().min(3)));
             }
         }
+        for rule in RULES.healthy.iter().filter(|rule| rule.of == self.key) {
+            if let Some(counts) = self.scene.healthy(rule, strike.t) {
+                let ratios = counts.into_iter().map(|n| 1.0 + rule.each * n as f64);
+                pinned.insert(rule.param.as_str(), Pinned::one_of(ratios.collect()));
+            }
+        }
         for rule in &RULES.spent {
             if let Some(points) = self.points(rule, place, strike, false) {
                 pinned.insert(rule.param.as_str(), Pinned::Value(points));

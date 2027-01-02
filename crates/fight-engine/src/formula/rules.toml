@@ -501,6 +501,15 @@ params = [
 elements = ["hydro", "cryo"]
 within = 20000
 
+# Furina's guests take HP from the team when they start an attack.
+[[healthy]]
+of = "Furina"
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 1200
+after = 300
+
 # Nefer's Veils of Falsehood.
 [[count]]
 param = "_ABILITY_Nefer_PermanentSkill_1_Buff_Count"
