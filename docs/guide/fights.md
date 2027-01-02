@@ -28,7 +28,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 
 - **A timeline of the fight** under the DPS chart: who is on the field and what they play,
   the energy of each character, when their burst was ready, their HP, and the particles
-  wasted on a full gauge. The **reactions** of each character are marked there, and so are
+  wasted on a full gauge. The **reactions** of each character are marked there, and so is
   what you prepared just before the first hit. Zoom in with Ctrl and the mouse wheel,
   or switch from the DPS to **each hit**, one by one.
 - **Burst cooldowns**, under the energy of each character: gray while the burst cools down, yellow while
