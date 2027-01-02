@@ -19,6 +19,7 @@ pub mod ticks;
 pub mod tracker;
 pub mod trail;
 pub mod unfinished;
+pub mod wanderer;
 pub mod water;
 pub mod world;
 pub mod zones;

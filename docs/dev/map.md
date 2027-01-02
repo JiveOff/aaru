@@ -349,6 +349,17 @@
 - The kinds of the site and the numbers of the game are linked by `KINDS`. A new kind must be added there.
   The bosses are left out: they come back within minutes.
 
+## The Unusual Hilichurl
+
+- `crates/aaru-core/src/map/wanderer.rs`, kept in `wanderer.json` of the account. Its 14 places are the points of the kind
+  87 of the official map. In the public scripts of the game 5.0, they are one group with a single enemy: seen
+  at one place, it is at none of the others. **Not measured in game.**
+- It leaves for another place, never the same one twice in a row, every 12 hours (`refresh_id` 1001), or when it is
+  beaten if the last time was 12 hours before or more. When the 12 hours start is not known: what Aaru saw is
+  forgotten 12 hours later, and it may have left before.
+- A place is empty once the player has been within 3 cells of it, as for `passed.rs`, without the game sending it. That
+  it is sent as far as the small objects is a guess. Needs the trail turned on, and is erased with it.
+
 ## Not done
 
 Chests opened and oculi taken before Aaru, unless ticked on the official map or probably opened; which chest a puzzle gives.

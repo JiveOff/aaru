@@ -24,7 +24,8 @@ place, and a route can be odd. If something looks wrong,
   on a point, as in the game, mean that it is under the ground: blue when its floor is the one shown.
   Many points have a picture that a player took: a button on their card shows it, as it can give
   the solution away. Turn on the enemies of the official map, and those you beat stay gray until they
-  should be back.
+  should be back. The Unusual Hilichurl has its 14 places there: the one where you saw it turns
+  yellow, and those where it is not turn gray, for 12 hours at most.
   It changes world with you.
 - **Names** of nations, regions and places on the map. Under a nation
   or a region, how much of it you have explored. The game does not count the smaller places apart.
