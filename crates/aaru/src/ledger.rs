@@ -37,7 +37,6 @@ pub enum Outcome {
 
 /// Reads what the page that the player just opened gives access to. The key goes away with
 /// the thread that uses it.
-#[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
 pub fn watch(
     shared: &Arc<Mutex<Model>>,
     model: &mut Model,

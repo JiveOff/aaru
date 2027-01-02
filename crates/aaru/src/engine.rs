@@ -10,6 +10,7 @@ use std::thread::JoinHandle;
 
 use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::capture::decoder::Direction;
+use aaru_core::capture::follow::Follower;
 use aaru_core::capture::replay;
 use aaru_core::capture::replay::Entry;
 use aaru_core::export::teyvat::Key;
@@ -17,7 +18,7 @@ use aaru_core::map::teyvat_map::Token;
 use anyhow::Result;
 
 pub use self::model::{Model, Status};
-use self::run::{load_protocol, run, serve};
+use self::run::{Source, catch_up, load_protocol, run, serve};
 use crate::settings::Settings;
 use crate::teyvat::Sending;
 use crate::tools::Tools;
@@ -40,25 +41,48 @@ impl Engine {
         accounts::finish_deleting();
         accounts::delete_old_fights(settings.keep_fights);
         model.start();
+        Ok(Self::listen(model, settings, |model, stop| {
+            load_protocol().and_then(|()| run(model, stop, Source::Game))
+        }))
+    }
+
+    /// Shows a capture that `record` is still writing, from its start, then as it goes on.
+    /// Nothing is saved: the same part is read again each time.
+    pub fn follow(path: &str, settings: &Settings) -> Result<Self> {
+        load_protocol()?;
+        let mut follower = Follower::open(path)?;
+        let mut model = Model::new(settings)?;
+        model.status = Status::Waiting;
+        catch_up(&mut model, &mut follower)?;
+        Ok(Self::listen(model, settings, |model, stop| {
+            run(model, stop, Source::Recording(follower))
+        }))
+    }
+
+    fn listen(
+        model: Model,
+        settings: &Settings,
+        run: impl FnOnce(&Arc<Mutex<Model>>, &AtomicBool) -> Result<()> + Send + 'static,
+    ) -> Self {
         let model = Arc::new(Mutex::new(model));
         let stop = Arc::new(AtomicBool::new(false));
         serve(&model, &stop, settings);
         let thread = {
             let (model, stop) = (model.clone(), stop.clone());
             thread::spawn(move || {
-                if let Err(e) = load_protocol().and_then(|()| run(&model, &stop)) {
+                if let Err(e) = run(&model, &stop) {
                     eprintln!("{e:#}");
                     lock(&model).set_status(Status::Failed(format!("{e:#}")));
                 }
             })
         };
-        Ok(Self {
+        Self {
             model,
             stop,
             stop_images: Mutex::default(),
             thread: Mutex::new(Some(thread)),
         }
-        .with_images(settings))
+        .with_images(settings)
     }
 
     /// Shows a recorded capture, without Discord.
@@ -73,6 +97,7 @@ impl Engine {
                 dir,
                 command_id,
                 data,
+                ..
             } = entry
             {
                 if dir == Direction::Sent {
@@ -233,6 +258,26 @@ mod tests {
         model.set_incomplete(false);
         model.set_playing();
         assert_eq!(model.status, Status::Playing);
+    }
+
+    #[test]
+    fn a_recording_being_made_is_shown_as_the_game() {
+        let name = format!("aaru-engine-follow-{}.jsonl", std::process::id());
+        let path = std::env::temp_dir().join(name);
+        let now = chrono::Local::now().to_rfc3339();
+        let lines = [
+            format!(r#"{{"type":"connection","time":"{now}","event":"handshake_requested"}}"#),
+            format!(
+                r#"{{"type":"command","time":"{now}","dir":"sent","command_id":1,"data":"CAE="}}"#
+            ),
+        ];
+        std::fs::write(&path, lines.join("\n") + "\n").unwrap();
+        let mut follower = Follower::open(path.to_str().unwrap()).unwrap();
+        let mut model = Model::new(&Settings::default()).unwrap();
+        catch_up(&mut model, &mut follower).unwrap();
+        let _ = std::fs::remove_file(&path);
+        assert_eq!(model.status, Status::Playing);
+        assert!(model.linked() && !model.persistent);
     }
 
     #[test]

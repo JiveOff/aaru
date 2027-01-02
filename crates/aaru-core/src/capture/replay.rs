@@ -17,11 +17,25 @@ pub enum Entry {
         time: DateTime<Local>,
         dir: Direction,
         command_id: u16,
+        #[serde(default)]
+        header_len: u16,
         #[serde(deserialize_with = "base64")]
         data: Vec<u8>,
     },
     Marker {
         label: String,
+    },
+    Connection {
+        time: DateTime<Local>,
+        event: String,
+    },
+    KeyError {
+        time: DateTime<Local>,
+        message: String,
+    },
+    Incomplete {
+        time: DateTime<Local>,
+        incomplete: bool,
     },
     #[serde(other)]
     Other,

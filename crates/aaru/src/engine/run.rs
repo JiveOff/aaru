@@ -2,25 +2,27 @@
 
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
-#[cfg(any(windows, target_os = "linux"))]
-use std::time::Duration;
-#[cfg(any(windows, target_os = "linux"))]
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use aaru_core::capture::client::Newer;
-#[cfg(any(windows, target_os = "linux"))]
 use aaru_core::capture::decoder::{Decoded, Direction};
+use aaru_core::capture::follow::Follower;
+use aaru_core::capture::session::Event;
 use aaru_core::capture::{client, report};
+use aaru_core::local::discord::{self, Update};
+use aaru_core::map::zones;
 use aaru_core::protocol;
 use anyhow::Result;
+use chrono::{DateTime, Local};
 
 use super::lock;
 use super::model::{Model, Status};
+use crate::presence::Card;
 use crate::settings::Settings;
+use crate::text::Text;
 use crate::{accounts, ledger, settings, stages, teyvat, tools};
 
 /// The game sends changes in bursts, and each save rewrites a whole file.
-#[cfg(any(windows, target_os = "linux"))]
 const SAVE_EVERY: Duration = Duration::from_secs(5);
 
 pub(super) fn load_protocol() -> Result<()> {
@@ -36,21 +38,43 @@ pub(super) fn serve(model: &Arc<Mutex<Model>>, stop: &Arc<AtomicBool>, settings:
     teyvat::spawn(model.clone(), stop.clone());
 }
 
-#[cfg(not(any(windows, target_os = "linux")))]
-pub(super) fn run(_: &Arc<Mutex<Model>>, _: &AtomicBool) -> Result<()> {
-    anyhow::bail!("capturing only works on Windows and Linux")
+pub(super) enum Source {
+    Game,
+    Recording(Follower),
 }
 
-#[cfg(any(windows, target_os = "linux"))]
-pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
-    use aaru_core::capture::live::{self, Event};
-    use aaru_core::local::discord::{self, Update};
-    use aaru_core::map::zones;
-    use chrono::Local;
+impl Source {
+    fn run(
+        self,
+        stop: &AtomicBool,
+        mut on_event: impl FnMut(DateTime<Local>, Event),
+    ) -> Result<()> {
+        match self {
+            #[cfg(any(windows, target_os = "linux"))]
+            Self::Game => {
+                aaru_core::capture::live::run(stop, |event| on_event(Local::now(), event))
+            }
+            #[cfg(not(any(windows, target_os = "linux")))]
+            Self::Game => anyhow::bail!("capturing only works on Windows and Linux"),
+            Self::Recording(follower) => follower.run(stop, on_event),
+        }
+    }
+}
 
-    use crate::presence::Card;
-    use crate::text::Text;
+/// Reads what was recorded before Aaru started, without the window nor Discord seeing it pass.
+pub(super) fn catch_up(model: &mut Model, follower: &mut Follower) -> Result<()> {
+    follower.catch_up(|at, event| {
+        let look = matches!(event, Event::Tick);
+        hear(None, model, at, event);
+        if look {
+            model.archive(at.timestamp_millis(), false);
+        }
+    })?;
+    model.locate();
+    Ok(())
+}
 
+pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool, source: Source) -> Result<()> {
     let (updates, discord_thread) = {
         let model = model.clone();
         discord::spawn(move |link| {
@@ -60,44 +84,16 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
             model.touch();
         })
     };
-    let mut session = None;
     let mut sent = Update::Off;
     let mut saved = Instant::now();
-    let shared = model;
-    let result = live::run(stop, |event| {
+    let asking = matches!(source, Source::Game).then_some(model);
+    let result = source.run(stop, |at, event| {
         let closed = matches!(event, Event::Closed);
         let mut model = lock(model);
-        match event {
-            Event::Ready => model.set_status(Status::Waiting),
-            Event::Opened => model.set_status(Status::Opened),
-            Event::Packet { since, decoded } => {
-                session = Some(since);
-                model.since = session;
-                let at = Local::now().timestamp_millis();
-                for decoded in decoded {
-                    model.tools.packet(&decoded);
-                    read(shared, &mut model, at, decoded);
-                }
-                stages::look(shared, &mut model);
-                if model.locate() {
-                    model.touch();
-                }
-                for what in model.tracker.take_unknown() {
-                    if let Some(path) = settings::file("unknown.log") {
-                        let _ = zones::log_unknown(&path, &what);
-                    }
-                }
-            }
-            Event::Closed => {
-                session = None;
-                model.leave_game();
-                model.set_status(Status::Waiting);
-            }
-            Event::Tick => {}
-        }
-        model.archive(Local::now().timestamp_millis(), false);
+        hear(asking, &mut model, at, event);
+        model.archive(at.timestamp_millis(), false);
 
-        let wanted = match session {
+        let wanted = match model.since {
             _ if !model.discord => Update::Off,
             Some(since) if model.place.is_some() => {
                 let card = Card::new(&model, Text::of(model.lang));
@@ -130,9 +126,41 @@ pub(super) fn run(model: &Arc<Mutex<Model>>, stop: &AtomicBool) -> Result<()> {
     result
 }
 
-/// `shared`: the same model, for what goes on in the background.
-#[cfg(any(windows, target_os = "linux"))]
-fn read(shared: &Arc<Mutex<Model>>, model: &mut Model, at: i64, decoded: Decoded) {
+/// `asking`: the same model, for what is asked in the background. `None` for a recording: it
+/// asks nothing, and would ask again each time it is read.
+fn hear(asking: Option<&Arc<Mutex<Model>>>, model: &mut Model, at: DateTime<Local>, event: Event) {
+    match event {
+        Event::Ready => model.set_status(Status::Waiting),
+        Event::Opened => model.set_status(Status::Opened),
+        Event::Packet { since, decoded } => {
+            model.since = Some(since);
+            for decoded in decoded {
+                model.tools.packet(&decoded);
+                read(asking, model, at.timestamp_millis(), decoded);
+            }
+            if let Some(shared) = asking {
+                stages::look(shared, model);
+            }
+            if model.locate() {
+                model.touch();
+            }
+            for what in model.tracker.take_unknown() {
+                if asking.is_some()
+                    && let Some(path) = settings::file("unknown.log")
+                {
+                    let _ = zones::log_unknown(&path, &what);
+                }
+            }
+        }
+        Event::Closed => {
+            model.leave_game();
+            model.set_status(Status::Waiting);
+        }
+        Event::Tick => {}
+    }
+}
+
+fn read(asking: Option<&Arc<Mutex<Model>>>, model: &mut Model, at: i64, decoded: Decoded) {
     match decoded {
         Decoded::Command {
             dir, id, message, ..
@@ -151,7 +179,9 @@ fn read(shared: &Arc<Mutex<Model>>, model: &mut Model, at: i64, decoded: Decoded
             model.combat.endgame = model.tracker.endgame();
             model.combat.stage = model.tracker.stage();
             model.command(at, dir, id, &message);
-            ledger::watch(shared, model, dir, id, &message);
+            if let Some(shared) = asking {
+                ledger::watch(shared, model, dir, id, &message);
+            }
         }
         Decoded::KeyError(e) => {
             if client::is_unknown(&e) {

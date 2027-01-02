@@ -3,6 +3,7 @@
 //! `aaru`                          with administrator rights, BEFORE the game;
 //! `aaru --hidden`                 the same, only in the notification area;
 //! `aaru --replay <capture.jsonl>` shows a recorded capture;
+//! `aaru --follow <capture.jsonl>` shows one that `record` is still writing;
 //! `aaru --install`                offers to install this Aaru;
 //! `aaru --uninstall`              offers to remove it, once installed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -106,7 +107,8 @@ fn main() -> Result<()> {
     let engine = Arc::new(match args.as_slice() {
         [] => Engine::live(&settings)?,
         ["--replay", path] => Engine::replay(path, &settings)?,
-        _ => bail!("usage: aaru [--hidden] [--replay <capture.jsonl>]"),
+        ["--follow", path] => Engine::follow(path, &settings)?,
+        _ => bail!("usage: aaru [--hidden] [--replay <capture.jsonl> | --follow <capture.jsonl>]"),
     });
     let names = Names::load(settings.language)?;
     let zones = Zones::project(settings.language)?;

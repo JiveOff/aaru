@@ -212,7 +212,6 @@ impl Model {
     }
 
     /// The game sent something, at this time in Unix seconds.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     pub fn play(&mut self, now: i64) {
         // Before the profile, the account on display may be another one's.
         let known = self.login.done && self.uid.is_some();

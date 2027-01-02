@@ -3,7 +3,6 @@
 use std::borrow::Cow;
 use std::collections::BTreeSet;
 use std::sync::Arc;
-#[cfg(any(windows, target_os = "linux"))]
 use std::time::Instant;
 
 use aaru_core::account::Account;
@@ -127,7 +126,7 @@ pub struct Model {
     pub stages: Stages,
     /// When the pages opened in game were last read.
     pub pages_read: Vec<(Page, Instant)>,
-    /// False when replaying: nothing is written to disk.
+    /// False for a recording: nothing is written to disk.
     pub persistent: bool,
     /// Changed since the last save.
     pub unsaved: Unsaved,
@@ -233,7 +232,6 @@ impl Model {
     }
 
     /// The game was closed.
-    #[cfg(any(windows, target_os = "linux"))]
     pub(super) fn leave_game(&mut self) {
         self.archive(0, true);
         self.combat.reset();
@@ -277,7 +275,6 @@ impl Model {
     }
 
     /// A part of the game's data is missing from now on, or no longer.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     pub(super) fn set_incomplete(&mut self, incomplete: bool) {
         if incomplete && !self.incomplete {
             self.archive(0, true);
@@ -292,7 +289,6 @@ impl Model {
     }
 
     /// The game is sending what happens in it.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     pub(super) fn set_playing(&mut self) {
         self.set_status(if self.incomplete {
             Status::Incomplete

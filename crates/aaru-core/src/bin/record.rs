@@ -33,6 +33,9 @@ mod live {
 
     const STATUS_EVERY: Duration = Duration::from_secs(10);
 
+    /// An Aaru may be following the file, to show what happens as it happens.
+    const FLUSH_EVERY: Duration = Duration::from_millis(100);
+
     enum Event {
         Started,
         Packet(DateTime<Local>, &'static str, Vec<u8>),
@@ -77,13 +80,15 @@ mod live {
 
         println!("Capture started: {}", path.display());
         println!("Start the game now.");
+        println!("To follow it: aaru --follow \"{}\"", path.display());
         println!("Enter = marker (optional text first), q + Enter = stop.\n");
 
         let mut last_status = Instant::now();
+        let mut flushed = Instant::now();
         let mut capture_result = Ok(());
         let mut warned = false;
         loop {
-            match rx.recv_timeout(Duration::from_secs(1)) {
+            match rx.recv_timeout(FLUSH_EVERY) {
                 Ok(Event::Packet(at, kind, bytes)) => recorder.packet(at, kind, bytes)?,
                 Ok(Event::Marker(at, label)) => {
                     let n = recorder.marker(at, &label)?;
@@ -101,9 +106,12 @@ mod live {
                 warned = true;
                 println!("!! Key error. If it persists: restart the game with record open.");
             }
+            if flushed.elapsed() >= FLUSH_EVERY {
+                flushed = Instant::now();
+                recorder.flush()?;
+            }
             if last_status.elapsed() >= STATUS_EVERY {
                 last_status = Instant::now();
-                recorder.flush()?;
                 print_status(recorder.stats());
             }
         }

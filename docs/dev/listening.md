@@ -35,3 +35,27 @@ The WebSocket's debug mode, and what it withholds.
   the UID, the nickname, nor the gear of a fight, whose file is made to be shared.
 - A tool may rely on `docs/websocket.md` and `docs/http.md`: add fields freely, but raise `API` when
   one is removed or changes meaning.
+
+## Trying a build without restarting the game
+
+`record` captures on its own, and any build of Aaru can read what it writes:
+
+1. Build `record` and copy it out of `target`, so that the next builds do not replace it:
+   `cargo build --release -p aaru-core --bin record`. It still writes in the project's `captures/`.
+2. Start the copy before the game, in an administrator terminal. On Linux, give it the right to
+   capture once: `sudo setcap cap_net_raw=ep <copy>`.
+3. Start Aaru with the command that `record` prints: `cargo run --release -p aaru -- --follow <file>`
+   does the same with the current code. Close it, build, start it again: the game stays open.
+
+Aaru reads the session from its start, then goes on live, overlay and Discord included. It needs
+no right to capture.
+
+- **These files hold account data, and the keys of the web pages opened in game.** Never share nor
+  commit them, and delete them once done.
+- As with `--replay`, the session is not saved: fights, trail and the rest would be written again
+  at each start. The past fights of the account are not shown either.
+- What goes online because of a packet is off: the account sent to Teyvat.me, the wishes and history
+  read when their page opens in game, the names of the Miliastra's stages.
+- The state of the game comes from the recording alone, not from its process: its closing is seen
+  after 30 seconds of silence, or at once when it disconnects.
+- Close the usual Aaru first: both would speak to Discord and use the same port for tools.

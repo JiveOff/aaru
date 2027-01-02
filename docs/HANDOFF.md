@@ -44,7 +44,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | [interface.md](dev/interface.md) | Keyboard, animations, first launch, overlay, and Aaru without its window. |
 | [account.md](dev/account.md) | Wishes, play sessions, achievements, inventory, goals, and one folder per account. |
 | [teyvat.md](dev/teyvat.md) | Sending the account to Teyvat.me: what goes, when, and what the site expects. Reading the points of its map. |
-| [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. |
+| [listening.md](dev/listening.md) | The WebSocket's debug mode, and what it withholds. Trying a build without restarting the game. |
 | [map.md](dev/map.md) | The Map page: chests, position, where the player went, and the official map. |
 | [routes.md](dev/routes.md) | Farming routes: where they come from, the teleport points, and the guide over the game. |
 
@@ -57,6 +57,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `x.rs` and `x/` | A module and its parts, one for each responsibility: a type lives with its `impl`, long tests in `x/tests.rs`. |
 | `config/protocol.toml`, `crates/aaru-core/src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `crates/aaru-core/src/capture/live.rs`, `crates/aaru-core/src/capture.rs` | Live capture loop (Windows and Linux). |
+| `crates/aaru-core/src/capture/follow.rs` | `aaru --follow`: reads a capture that `record` is still writing. |
 | `crates/aaru-core/src/capture/linux.rs`, `crates/aaru-core/src/capture/game/linux.rs`, `crates/aaru-core/src/wishes/wish_log/wine.rs` | What is specific to Linux, see [dev/linux.md](dev/linux.md). |
 | `crates/aaru-core/src/capture/report.rs` | The diagnostic information that users copy from the settings or the loading screen into an issue. |
 | `crates/aaru-core/src/capture/session.rs`, `crates/aaru-core/src/capture/game.rs` | When the game opens and closes, from its packets and the system's process list. |
@@ -237,7 +238,8 @@ issue forms ask for it.
 ## Traps
 
 - The capture must start **before** the game logs in. After replacing the
-  application, Genshin has to be restarted.
+  application, Genshin has to be restarted, unless `record` captures in its place:
+  [dev/listening.md](dev/listening.md#trying-a-build-without-restarting-the-game).
 - A session joined midway gives no key error: the library silently waits for the
   first segments. `Decoded::LoginMissed` reports it, when the game sends
   data without a login having been seen. Received data proves nothing, see below.
