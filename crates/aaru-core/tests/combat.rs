@@ -3073,6 +3073,81 @@ fn attacks_and_reactions_can_share_a_count() {
     assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(900, 1200)]);
 }
 
+/// The game's stats do not have the EM that buffs add.
+#[test]
+fn flat_damage_follows_the_mastery_of_whoever_gives_it() {
+    const GUID: u64 = 3_600_000_000_001;
+    let mut combat = combat();
+    let member = [
+        group(p().team.entity, &avatar(DANICA, 10000127)),
+        int(p().team.avatar_guid, GUID),
+    ];
+    let odette = [group(p().team.entity, &avatar(ODETTE, 10000126))];
+    let team = [member.as_slice(), &odette].map(|m| group(p().team.member, m));
+    combat.command(0, p().team.command, &team.concat());
+    let stat = props(p().stats.entry, &[(28, 800.0)]);
+    let stat = [stat.concat(), int(p().stats.avatar_guid, GUID)].concat();
+    combat.command(0, p().stats.command, &stat);
+    let mut burst = ability("Avatar_Illuga_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ExtraDamage_MasteryRatio", 1.0),
+        ("ExtraDamage_MoonRatio", 4.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio", 0.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio_Moon", 0.0),
+        ("_ABILITY_Illuga_MaxDamageCount", 3.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let skill = ability("Avatar_Zibai_ElementalArt_Extra", 5).concat();
+    add_ability(&mut combat, ODETTE, skill);
+    let odette = group(p().appear.entity, &avatar(ODETTE, 10000126));
+    combat.command(0, p().appear.command, &odette);
+    let reports = p().reaction.command;
+    let mastery = |effect, instance, value| {
+        let data = changes(effect, &[("Actor_ElemMasteryDelta", value)]);
+        buff(DANICA, instance, ODETTE, 30, 1, &data)
+    };
+    combat.command(900, reports, &buff(ODETTE, 20, DANICA, 12, 19, &[]));
+    let attack = |combat: &mut Combat, at, stamp| {
+        let body = hit(
+            ODETTE,
+            SLIME,
+            100.0,
+            stamp,
+            &[int(p().hit.element, 8), cast(ODETTE, 5).concat()],
+        );
+        combat.command(at, p().combat.command, &body);
+    };
+    attack(&mut combat, 1000, 1);
+    combat.command(1100, reports, &mastery("Relic_6.0_Support", 21, 120.0));
+    attack(&mut combat, 1200, 2);
+    // Given again at once.
+    combat.command(1300, reports, &mastery("Relic_6.0_Support", 21, 120.0));
+    attack(&mut combat, 1400, 3);
+    combat.command(1500, reports, &buff_end(DANICA, 21));
+    attack(&mut combat, 1600, 4);
+
+    let fight = &combat.fights[0];
+    let amounts = fight.hits.iter().map(|hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        lines.into_iter().flat_map(|line| line.stats).next()?.1
+    });
+    // One count of three for all.
+    let expected = [Some(800.0), Some(920.0), Some(920.0), None];
+    assert_eq!(amounts.collect::<Vec<_>>(), expected);
+    let given = fight.buffs.iter().filter(|b| b.target == ODETTE);
+    let given: Vec<_> = given
+        .map(|b| (b.stats[0].1.unwrap(), b.at, b.end))
+        .collect();
+    let expected = [
+        (800.0, 900, Some(1100)),
+        (920.0, 1100, Some(1500)),
+        (800.0, 1500, None),
+    ];
+    assert_eq!(given, expected);
+}
+
 /// Which hits Lauma's hymn is for is not known, so they are not counted.
 #[test]
 fn a_count_for_reactions_only_shows_on_the_hits_that_can_be() {
