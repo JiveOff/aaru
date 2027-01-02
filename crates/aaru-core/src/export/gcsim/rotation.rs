@@ -40,6 +40,17 @@ pub(super) const SKIRK: u64 = 10000114;
 
 pub(super) const MAVUIKA: u64 = 10000106;
 
+pub(super) const VARESA: u64 = 10000111;
+
+/// Held, her skill goes on as a sprint, 209 ms after the press in game. Tapped, no dash can
+/// follow before about 600 ms.
+const ONRUSH_MS: i64 = 400;
+
+/// Durin's second skills, a moment after the first: with the skill button, and with the
+/// attack button. Nothing in the game's data tells them from Kazuha's plunge.
+const DURIN_PURITY: u64 = 11233;
+const DURIN_DARKNESS: u64 = 11234;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Action {
     pub avatar: u64,
@@ -49,6 +60,8 @@ pub struct Action {
     pub(super) until: i64,
     /// Skill held instead of tapped, when it can be told.
     pub(super) held: bool,
+    /// A skill used with the attack button.
+    pub(super) by_attack: bool,
     /// When a walk cut it short, for a walk cancel or a dash walk.
     pub(super) walk: Option<i64>,
 }
@@ -129,6 +142,10 @@ impl Presses<'_> {
         // Back to the first one, the button is mashed while it cools down.
         if gear::is_main_skill(skill) {
             return false;
+        }
+        // Pressed too early, it still comes, once: whichever button was first.
+        if matches!(skill, DURIN_PURITY | DURIN_DARKNESS) {
+            return gear::is_main_skill(before);
         }
         // Another skill took its place, as Odette's second one. After Skirk's when held, it
         // comes by itself about 0.7 s later: likely the button let go.
@@ -276,6 +293,7 @@ pub(super) fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
                     at,
                     until: hit,
                     held: false,
+                    by_attack: false,
                     walk: None,
                 });
                 press = None;
@@ -290,12 +308,28 @@ pub(super) fn actions(fight: &Fight, end: i64, now: i64) -> Vec<Action> {
             at,
             until: at,
             held: cast.held,
+            by_attack: cast.skill == Some(DURIN_DARKNESS),
             walk: None,
         });
     }
     hold_skills(fight, start, &mut actions);
+    onrushes(&mut actions);
     walk_cancels(fight, start, &mut actions);
     actions
+}
+
+/// The sprint of Varesa's held skill looks like a dash.
+fn onrushes(actions: &mut Vec<Action>) {
+    for i in (1..actions.len()).rev() {
+        let [skill, dash] = [actions[i - 1], actions[i]];
+        if [skill.avatar, dash.avatar] == [VARESA; 2]
+            && (skill.kind, dash.kind) == (Move::Skill, Move::Dash)
+            && dash.at - skill.at < ONRUSH_MS
+        {
+            actions[i - 1].held = true;
+            actions.remove(i);
+        }
+    }
 }
 
 /// Marks the attacks and dashes cut short by a walk, itself cut short by the next action.

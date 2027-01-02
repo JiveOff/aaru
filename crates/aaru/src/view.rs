@@ -133,7 +133,7 @@ use crate::arrival::Arriving;
 use crate::assets::{LOGO_ICON, has_image};
 use crate::engine::{Engine, Model, Status};
 use crate::overlay::web::Stream;
-use crate::pictures::picture;
+use crate::pictures::{of_buff, picture};
 use crate::settings::Settings;
 use crate::text::Text;
 use crate::tray::Summary;

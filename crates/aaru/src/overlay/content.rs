@@ -272,6 +272,8 @@ pub(super) enum Talent {
 }
 
 pub(super) fn button(word: &str) -> Option<Talent> {
+    // A skill used with the attack button: Durin's.
+    let word = word.strip_suffix('N').unwrap_or(word);
     match word.chars().last()? {
         'E' => Some(Talent::Skill {
             held: word.ends_with("hE"),
