@@ -113,6 +113,7 @@ fn colors_characters_that_are_not_in_the_account() {
 #[test]
 fn tells_talents_from_attacks() {
     assert_eq!(button("E"), Some(Talent::Skill { held: false }));
+    assert_eq!(button("EN"), Some(Talent::Skill { held: false }));
     assert_eq!(button("hE"), Some(Talent::Skill { held: true }));
     assert_eq!(button("2hE"), Some(Talent::Skill { held: true }));
     assert_eq!(button("Q"), Some(Talent::Burst));

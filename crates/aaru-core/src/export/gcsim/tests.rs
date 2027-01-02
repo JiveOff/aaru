@@ -1,6 +1,6 @@
 use super::config::{KNOWN, key, max_level, target};
 use super::notation::turns_words;
-use super::rotation::{MAVUIKA, SKIRK, ends_spin, spins};
+use super::rotation::{MAVUIKA, SKIRK, VARESA, ends_spin, spins};
 use super::*;
 use crate::account::gear;
 use crate::account::roster::Roster;
@@ -113,6 +113,7 @@ fn walks_can_be_left_out() {
         at: 0,
         until: 0,
         held: false,
+        by_attack: false,
         walk,
     };
     let actions = [
@@ -247,6 +248,43 @@ fn counts_each_charge_of_a_skill() {
     // Two for Xiao.
     let xiao = [0, 400, 800].map(|at| (at, 10262));
     assert_eq!(skills(10000026, &xiao, &[]), "2E");
+}
+
+#[test]
+fn tells_which_button_ends_durins_skill() {
+    let durin = |presses: &[(i64, u64)]| skills(10000123, presses, &[]);
+    // Each followed by one hit of `Avatar_Durin_ElementalArt_White` in game.
+    assert_eq!(durin(&[(0, 11232), (141, 11233), (312, 11233)]), "2E");
+    assert_eq!(durin(&[(0, 11232), (218, 11233)]), "2E");
+    assert_eq!(durin(&[(0, 11232), (202, 11233), (358, 11233)]), "2E");
+    // The attack button, mashed, then later.
+    assert_eq!(durin(&[(0, 11232), (180, 11234), (350, 11234)]), "EN");
+    assert_eq!(durin(&[(0, 11232), (1500, 11234)]), "EN");
+    // Both buttons: only one skill comes.
+    assert_eq!(
+        durin(&[(0, 11232), (31, 11234), (187, 11233), (249, 11234)]),
+        "EN"
+    );
+    assert_eq!(durin(&[(0, 11232), (150, 11232)]), "E");
+}
+
+#[test]
+fn varesas_held_skill_is_not_a_dash() {
+    use Move::{Charged, Dash, Plunge, Skill};
+    let played = |avatar, dash| {
+        let fight = fight(&[
+            (0, avatar, Skill),
+            (dash, avatar, Dash),
+            (1720, avatar, Charged),
+            (2509, avatar, Plunge),
+            (3400, avatar, Dash),
+        ]);
+        turns_words(&rotation_so_far(&fight, i64::MAX), true).join(" ")
+    };
+    // A player's fight, 2027-01-02.
+    assert_eq!(played(VARESA, 209), "hE CPD");
+    assert_eq!(played(VARESA, 650), "E DCPD");
+    assert_eq!(played(SKIRK, 209), "E DCPD");
 }
 
 #[test]

@@ -20,6 +20,13 @@ pub fn turns(actions: &[Action], walks: bool) -> Vec<Turn> {
         for action in turn {
             let word = word(action, walks);
             let ends = !matches!(action.kind, Move::Normal(_) | Move::Skill | Move::Burst);
+            if action.by_attack
+                && let Some(last) = words.last_mut().filter(|last| *last == "E")
+            {
+                last.push_str(&word);
+                open = false;
+                continue;
+            }
             match words.last_mut().filter(|_| open && ends) {
                 Some(last) => last.push_str(&word),
                 None => words.push(word),
@@ -114,11 +121,12 @@ pub fn notation(fight: &Fight, names: &Names, walks: bool) -> String {
     turns.collect::<Vec<_>>().join(" > ")
 }
 
-/// "N3", "E", "hE", "N3W"…
+/// "N3", "E", "hE", "N3W"… "N" alone for a skill used with the attack button: "EN".
 pub fn word(action: &Action, walks: bool) -> String {
     let mut word = match action.kind {
         Move::Normal(steps) => format!("N{steps}"),
         Move::Skill if action.held => "hE".into(),
+        Move::Skill if action.by_attack => "N".into(),
         kind => letter(kind).into(),
     };
     if walks && action.walk.is_some() {
