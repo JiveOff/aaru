@@ -127,10 +127,22 @@ fn old_fights_get_the_right_origin() {
     let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
     fight.hits[0].origin = Origin::Other;
     fight.hits[0].ability = Some(hash("Avatar_Faruzan_Elemental_Art"));
+    // An attack with the weapon without any effect, then the sword of Raiden's burst.
+    let mut attack = fight.hits[0].clone();
+    (attack.ability, attack.step) = (None, Some(Move::Normal(1)));
+    let mut sword = attack.clone();
+    sword.element = Element::Electro;
+    sword.source = Source::Avatar {
+        entity: 16777217,
+        avatar: 10000052,
+        team: true,
+    };
+    fight.hits.extend([attack, sword]);
     save(&folder, &fight).unwrap();
     let read = load(&folder, fight.started().unwrap()).unwrap();
     let origins: Vec<_> = read.hits.iter().map(|h| h.origin).collect();
-    assert_eq!(origins, [Origin::Skill, Origin::Other]);
+    let expected = [Origin::Skill, Origin::Other, Origin::Attack, Origin::Burst];
+    assert_eq!(origins, expected);
     fs::remove_dir_all(&folder).unwrap();
 }
 

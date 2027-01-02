@@ -78,6 +78,11 @@ mod tests {
         // Some names are written another way.
         let faruzan = ability(hash("Avatar_Faruzan_Elemental_Art"));
         assert_eq!(faruzan, Some(Origin::Skill));
+        // Others say nothing: the talent that gives their numbers does.
+        let of = |name| ability(hash(name));
+        assert_eq!(of("Avatar_Mona_StarChart"), Some(Origin::Burst));
+        assert_eq!(of("Avatar_Mizuki_Talent_1_New"), Some(Origin::Passive));
+        assert_eq!(gadget(41023011), Some(Origin::Skill)); // Xiangling's Guoba
         let partner = "Avatar_Odette_ElementalArt_Partner_MoveAsist";
         assert_eq!(name(1666233809), Some(partner));
         assert_eq!(ability(1666233809), Some(Origin::Skill));

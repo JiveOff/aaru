@@ -76,7 +76,14 @@ impl Stats {
                 .child(text.percent(damage / share.damage.max(1.0)))
         });
         let origins = known.then_some(origins).into_iter().flatten();
-        let triggered = reactions.map(|own| self.triggered(share, own));
+        let mut own = reactions.unwrap_or_default();
+        // The damage can outlast the count, as for a reaction from before the fight.
+        for (reaction, _) in &share.reactions {
+            if !own.iter().any(|(r, _)| r == reaction) {
+                own.push((*reaction, 0));
+            }
+        }
+        let triggered = (!own.is_empty()).then(|| self.triggered(share, own));
         let details = (known || triggered.is_some()).then(|| {
             h_flex()
                 .pl(px(56.))
@@ -162,7 +169,7 @@ impl Stats {
                             .text_color(theme::reaction(reaction))
                             .child(text.reaction(reaction)),
                     )
-                    .child(format!("×{count}"))
+                    .when(count > 0, |this| this.child(format!("×{count}")))
                     .children(dealt)
             }))
     }

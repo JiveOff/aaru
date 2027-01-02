@@ -18,9 +18,8 @@ pub use self::tally::{Share, Tally};
 pub use self::vital::{Cause, Gauge, Particle, Shield, Special, Vital};
 use super::{OPENING_MS, client};
 use crate::account::roster::Roster;
-use crate::combat::buffs::Buff;
+use crate::combat::buffs::{self, Buff};
 use crate::combat::endgame::Endgame;
-use crate::combat::origins::hash;
 use crate::combat::reactions::Reaction;
 
 /// The damage of a reaction came up to 143 ms after it, on 300 of them.
@@ -281,23 +280,23 @@ impl Fight {
         self.field.drain(..known.saturating_sub(1));
     }
 
-    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action
-    /// or a change of character. Nothing is counted from there, neither time nor damage.
+    /// When the player began, up to `OPENING_MS` before the first hit dealt: with an action, or
+    /// a buff that they gave and that still counts for that hit. A change of character alone is
+    /// not enough. Nothing is counted from there, neither time nor damage.
     pub fn opening(&self) -> Option<i64> {
         let (first, _) = self.dealt()?;
         let during = |at: &i64| (first - OPENING_MS..first).contains(at);
         // Running to the enemy is not part of it.
         let moves = |c: &&Cast| matches!(c.kind, Move::Dash | Move::Jump);
         let casts = self.casts.iter().filter(|c| !moves(c)).map(|c| c.at);
-        let avatar = |id| self.own.get(&id);
-        let swaps = self.field.windows(2).filter_map(|pair| {
-            let [(_, before), (at, after)] = *pair else {
-                return None;
-            };
-            // Also sent for the same character, after a loading screen.
-            (avatar(before) != avatar(after)).then_some(at)
-        });
-        casts.chain(swaps).filter(during).min().or(Some(first))
+        let given = |b: &&Buff| {
+            use buffs::Origin::{Moonsign, Reaction, Resonance};
+            let from = b.origin();
+            let team = matches!(from, None | Some(Moonsign | Reaction | Resonance));
+            !team && b.end.is_none_or(|end| end > first)
+        };
+        let buffs = self.buffs.iter().filter(given).map(|b| b.at);
+        casts.chain(buffs).filter(during).min().or(Some(first))
     }
 
     pub fn started(&self) -> Option<i64> {
@@ -312,12 +311,7 @@ impl Fight {
     pub fn shares_of(&self, tally: Tally) -> Vec<Share> {
         let mut shares = tally.shares();
         for hit in tally.hits() {
-            let reaction = self.reaction_behind(hit);
-            let counted = |r: &Reaction| {
-                let mut own = self.reactions.iter().filter(|t| t.source == hit.source);
-                own.any(|t| t.reaction == *r)
-            };
-            let Some(reaction) = reaction.filter(counted) else {
+            let Some(reaction) = self.reaction_behind(hit) else {
                 continue;
             };
             let Some(share) = shares.iter_mut().find(|s| s.source == hit.source) else {
@@ -439,11 +433,10 @@ impl Fight {
     }
 
     /// The reaction whose damage this is. The packets do not tell: it has no effect of the
-    /// character, and comes just after the reaction. Only for those that hurt once, at once.
+    /// character, and comes just after the reaction, or again and again from the enemy itself.
     pub fn reaction_behind(&self, hit: &Hit) -> Option<Reaction> {
-        let seed = || hash("ElementAbility_StarSwirl_Ice");
-        if hit.ability.is_some_and(|ability| ability == seed()) {
-            return Some(Reaction::StellarSwirl);
+        if let Some(reaction) = hit.ability.and_then(Reaction::of_effect) {
+            return Some(reaction);
         }
         let named = hit.ability.is_some() || hit.gadget.is_some() || hit.step.is_some();
         if named || !matches!(hit.source, Source::Avatar { .. }) {
@@ -452,7 +445,11 @@ impl Fight {
         let recent =
             |r: &&Triggered| r.source == hit.source && (0..=REACTION_MS).contains(&(hit.at - r.at));
         let mut recent = self.reactions.iter().rev().filter(recent);
-        recent.find_map(|r| r.reaction.deals_at_once(hit.element).then_some(r.reaction))
+        let found =
+            recent.find_map(|r| r.reaction.deals_at_once(hit.element).then_some(r.reaction));
+        // The enemy hurts itself, one tick after another.
+        let ticks = || Reaction::ticking(hit.element).filter(|_| hit.attacker == hit.target);
+        found.or_else(ticks)
     }
 
     pub fn targets(&self) -> Vec<EntityId> {

@@ -19,8 +19,10 @@ Who triggered a reaction, and who buffs whom.
   Superconduct, which the packets send without any effect, object or step: a hit like that,
   of the right element, at most 200 ms after the reaction of the same character. It came
   within 150 ms for 272 of the 279 that match in shared fights. In one of them, 5 Stellar
-  Swirls of 5 have their Anemo hit 29 to 140 ms later. The seed's Cryo explosion has a name
-  (`ElementAbility_StarSwirl_Ice`).
+  Swirls of 5 have their Anemo hit 29 to 140 ms later. Without a reaction just before, a hit
+  that the enemy deals to itself is a tick of Burning or Electro-Charged. Those dealt by an
+  object of the world have its effect (`Reaction::of_effect`): the seed of Stellar Swirl, the
+  cores of Bloom, Hyperbloom and Burgeon, the cloud of Lunar-Charged.
 - Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
   not counted.
 - Electro-Charged and Burning tick with the enemy itself as the attacker and the world

@@ -382,6 +382,14 @@ fn tells_which_hits_are_the_damage_of_a_reaction() {
     assert_eq!(shares[0].reactions, [(Reaction::StellarSwirl, 200.0)]);
     let triggered = fight.hits.iter().map(|h| fight.triggered_by(h).len());
     assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0]);
+    // A reaction can hurt after its own count: the cores of another fight, or one tick more.
+    fight.hits[2].ability = Some(hash("ElementAbility_OverGrow_Mushroom_Electric"));
+    assert_eq!(behind(&fight)[2], Some(Reaction::Hyperbloom));
+    let mut burning = fight.hits[2].clone();
+    (burning.at, burning.ability, burning.element) = (9000, None, Element::Pyro);
+    assert_eq!(fight.reaction_behind(&burning), None);
+    burning.attacker = burning.target;
+    assert_eq!(fight.reaction_behind(&burning), Some(Reaction::Burning));
     // Two hits at once: only one of them triggered it.
     let same = fight.hits[0].clone();
     fight.hits.insert(
@@ -1972,8 +1980,8 @@ fn follows_who_buffs_whom() {
     let [line] = &fight.buff_lines(ODETTE, 3100)[..] else {
         panic!("one line");
     };
-    // From the first hit.
-    assert_eq!(line.spans, [(1000, 3000)]);
+    // Given before the first hit, and still there.
+    assert_eq!(line.spans, [(500, 3000)]);
 
     let names = Names::load(Lang::English).unwrap();
     let text = fight_file::export(fight, &names, false).unwrap().unwrap();
@@ -2018,13 +2026,17 @@ fn keeps_the_changes_of_character_before_the_first_hit() {
     let told: Vec<_> = stays.iter().map(|s| (s.avatar, s.words.len())).collect();
     assert_eq!(told, [(danica, 0), (odette, 0)]);
     // The buff shows from when it was given, while time and DPS start on the first hit.
-    assert_eq!(fight.opening(), Some(57_000));
+    assert_eq!(fight.opening(), Some(57_010));
     assert_eq!(
         fight.buff_lines(ODETTE, 61_000)[0].spans,
         [(57_010, 61_000)]
     );
     assert_eq!((fight.started(), fight.seconds()), (Some(60_000), 1.0));
     assert_eq!(fight.hit_buffs(&fight.hits[0])[0].len(), 1);
+    // Over before the first hit, a buff is no use; changing character alone neither.
+    let mut alone = fight.clone();
+    alone.buffs[0].end = Some(59_000);
+    assert_eq!(alone.opening(), Some(60_000));
 
     // Between two waves, once the fight looks over: it may go on.
     combat.command(61_100, p().engaged.command, &engaged(&[]));
@@ -2227,7 +2239,7 @@ fn follows_a_bonus_that_grows() {
             panic!("{lines:?}");
         };
         assert!(line.varies);
-        assert_eq!(line.spans, [(1100, 5000)]);
+        assert_eq!(line.spans, [(1000, 5000)]);
         assert!(line.stats.contains(&(Stat::Damage, Some(1.0))));
         assert_eq!(
             line.buff.name(Lang::English),
@@ -2870,8 +2882,8 @@ fn counts_the_hits_a_bonus_is_for() {
         let lines = lines.map(|l| (l.stats[0].1, l.on_field, l.hits, l.spans));
         lines.collect::<Vec<_>>()
     };
-    let odette = (some, Some(true), Some(2), vec![(1000, 1370), (2000, 3000)]);
-    let danica = (some, Some(false), Some(1), vec![(1000, 1200), (2000, 3000)]);
+    let odette = (some, Some(true), Some(2), vec![(900, 1370), (2000, 3000)]);
+    let danica = (some, Some(false), Some(1), vec![(900, 1200), (2000, 3000)]);
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
 }
 
