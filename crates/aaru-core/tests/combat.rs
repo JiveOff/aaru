@@ -3557,23 +3557,28 @@ fn razors_wolf_is_known_by_its_animation() {
     assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
 }
 
+fn heal(from: u64, to: u64, amount: f32, gained: f32) -> Vec<u8> {
+    let h = &p().heal;
+    let mut data = vec![
+        int(h.source, from),
+        int(h.target, to),
+        float(h.amount, amount),
+    ];
+    if gained > 0.0 {
+        data.push(float(h.gained, gained));
+    }
+    healing(&data)
+}
+
+fn healing(data: &[Vec<u8>]) -> Vec<u8> {
+    let data = group(p().combat.data, data);
+    let kind = int(p().combat.kind, p().combat.heal);
+    group(p().combat.entry, &[data, kind])
+}
+
 #[test]
 fn tells_who_heals() {
     let mut combat = combat();
-    let heal = |from, to, amount, gained: f32| {
-        let h = &p().heal;
-        let mut data = vec![
-            int(h.source, from),
-            int(h.target, to),
-            float(h.amount, amount),
-        ];
-        if gained > 0.0 {
-            data.push(float(h.gained, gained));
-        }
-        let data = group(p().combat.data, &data);
-        let kind = int(p().combat.kind, p().combat.heal);
-        group(p().combat.entry, &[data, kind])
-    };
     let command = p().combat.command;
     combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
     combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
@@ -3621,6 +3626,69 @@ fn tells_who_heals() {
           "food": true },
     ]);
     assert_eq!(serde_json::Value::from(heals), expected);
+}
+
+#[test]
+fn tells_which_effect_heals() {
+    const WALTZ: &str = "Avatar_Furina_PermanentSkill_1";
+    const SINGER: &str = "Avatar_Furina_ElementalArt_Goddess_Heal";
+    const TEAMWIDE: &str = "Avatar_Anastasya_PermanentSkill_4";
+    const UNKNOWN: u64 = 1_207_959_999;
+    let mut combat = combat();
+    let named = [
+        (WALTZ, 12),
+        (SINGER, 13),
+        (TEAMWIDE, 14),
+        ("Avatar_Furina_ElementalArt", 15),
+    ];
+    for (name, number) in named {
+        add_ability(&mut combat, ODETTE, ability(name, number).concat());
+    }
+    let command = p().combat.command;
+    combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let acts = |combat: &mut Combat, at, of, on, number| {
+        let head = [int(p().effect.number, number), int(p().effect.caster, on)];
+        let entry = [group(p().effect.head, &head), int(p().reaction.target, of)];
+        let entry = group(p().reaction.entry, &entry);
+        combat.command(at, p().reaction.command, &entry);
+    };
+    let heals = |combat: &mut Combat, at, to| {
+        combat.command(at, command, &heal(ODETTE, to, 300.0, 200.0));
+    };
+    // Not one that heals, then on somebody else, then too long before.
+    acts(&mut combat, 1080, ODETTE, DANICA, 15);
+    heals(&mut combat, 1100, DANICA);
+    acts(&mut combat, 1180, ODETTE, DANICA, 12);
+    heals(&mut combat, 1200, ODETTE);
+    heals(&mut combat, 1210, DANICA);
+    heals(&mut combat, 1300, DANICA);
+    acts(&mut combat, 1480, UNKNOWN, ODETTE, 14);
+    heals(&mut combat, 1500, DANICA);
+    // Two that fit, then one of them says its tag.
+    acts(&mut combat, 1510, ODETTE, DANICA, 12);
+    heals(&mut combat, 1520, DANICA);
+    let h = &p().heal;
+    let mut tagged = vec![int(h.source, ODETTE), int(h.target, DANICA)];
+    tagged.extend([
+        float(h.amount, 300.0),
+        group(h.tag, &[b"Furina_GoddessStatue".to_vec()]),
+    ]);
+    combat.command(1530, command, &healing(&tagged));
+
+    let heals = events(&combat, "heal").map(|e| e.get("ability").cloned());
+    let heals: Vec<_> = heals
+        .map(|name| name.and_then(|name| Some(name.as_str()?.to_owned())))
+        .collect();
+    let expected = [
+        None,
+        None,
+        Some(WALTZ),
+        None,
+        Some(TEAMWIDE),
+        None,
+        Some(SINGER),
+    ];
+    assert_eq!(heals, expected.map(|name| name.map(str::to_owned)));
 }
 
 fn events(combat: &Combat, kind: &str) -> impl Iterator<Item = serde_json::Value> {

@@ -60,6 +60,9 @@ pub struct Heal {
     pub amount: f32,
     /// What was really gained.
     pub gained: f32,
+    /// The effect that heals, when the game says it.
+    #[serde(default)]
+    pub ability: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
