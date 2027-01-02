@@ -1,14 +1,16 @@
-//! How far each character's skill is from being ready again. The game does not tell it: it
-//! comes from the uses, the length in the game's data, and what resets or shortens it.
+//! How far each character's skill and burst are from being ready again. The game does not tell
+//! it: it comes from the uses, the length in the game's data, and what resets or shortens it.
 
 use super::cooldowns::{length, name};
-use super::{Cast, CooldownChange, Fight, Move, Shift};
+use super::{Cast, Cause, CooldownChange, Fight, Move, Shift};
 use crate::account::gear;
 use crate::export::gcsim::{rotation, rotation_start};
 
 /// A use sooner than this part of the cooldown is another stage of the same skill.
 /// Otherwise, something not counted here made it ready sooner.
 const STAGE: f32 = 0.7;
+/// Two uses of a burst can be told this much closer than they were.
+const EARLY_MS: f32 = 500.0;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Recharge {
@@ -74,6 +76,22 @@ impl Recharge {
         Some((missing * level.length / 1000.0).max(0.0))
     }
 
+    /// Since when it is ready, after an earlier use.
+    pub fn ready_since(&self, at: i64) -> Option<i64> {
+        let next = self.levels.partition_point(|l| l.at < at);
+        let level = self.levels.get(next.checked_sub(1).filter(|i| *i > 0)?)?;
+        Some(level.when(1.0)).filter(|since| *since <= at)
+    }
+
+    /// From each use until it was ready again, or changed.
+    pub fn cooling(&self, end: i64) -> Vec<(i64, i64)> {
+        let slopes = self.slopes(i64::MIN / 2, end).into_iter();
+        slopes
+            .filter(|s| !s.ready)
+            .map(|s| (s.from, s.to))
+            .collect()
+    }
+
     pub fn slopes(&self, start: i64, end: i64) -> Vec<Slope> {
         let mut slopes = Vec::new();
         for (i, level) in self.levels.iter().enumerate() {
@@ -114,6 +132,26 @@ impl Fight {
         .collect()
     }
 
+    /// One per character who used their burst: as the energy it costs goes, and not at the
+    /// press, often made too early. The delay between both is always the same for a character.
+    pub fn burst_recharges(&self) -> Vec<Recharge> {
+        let team = self.team.iter();
+        team.filter_map(|avatar| {
+            let spent = self.vitals.iter().filter(|v| v.cause == Some(Cause::Burst));
+            let spent = spent.filter(|v| self.own.get(&v.entity) == Some(avatar));
+            let casts = self.casts.iter().filter(|c| c.avatar == *avatar && c.paid);
+            let uses = spent.filter_map(|v| {
+                let pressed = casts.clone().filter(|c| c.at <= v.at);
+                let cast = pressed.max_by_key(|c| c.at)?;
+                Some((v.at, cast.skill?))
+            });
+            let changes = self.cooldowns.iter().flatten();
+            let changes = changes.filter(|c| c.avatar == *avatar && c.kind == Move::Burst);
+            burst(*avatar, changes, uses.collect())
+        })
+        .collect()
+    }
+
     fn skills_pressed(&self) -> Vec<Cast> {
         let start = rotation_start(self, i64::MAX).unwrap_or_default();
         let actions = rotation(self).into_iter();
@@ -137,17 +175,50 @@ fn recharge<'a>(
     let (starts, changes): (Vec<&CooldownChange>, Vec<_>) =
         changes.partition(|c| c.shift == Shift::Start);
     let told = !starts.is_empty();
-    let mut uses: Vec<(i64, u64)> = if told {
+    let uses: Vec<(i64, u64)> = if told {
         let starts = starts.iter();
         starts.filter_map(|c| Some((c.at, c.skill?))).collect()
     } else {
         let own = pressed.iter().filter(|c| c.avatar == avatar);
         own.filter_map(|c| Some((c.at, c.skill?))).collect()
     };
+    let seconds = length(uses.first()?.1, !told);
+    follow(avatar, uses, &changes, seconds, told)
+}
+
+fn burst<'a>(
+    avatar: u64,
+    changes: impl Iterator<Item = &'a CooldownChange>,
+    uses: Vec<(i64, u64)>,
+) -> Option<Recharge> {
+    let changes: Vec<_> = changes.filter(|c| c.shift != Shift::Start).collect();
+    let (_, skill) = *uses.first()?;
+    // Flins has two, each with its own cooldown.
+    let same = uses.iter().all(|(_, other)| *other == skill);
+    let seconds = length(skill, true).filter(|_| same);
+    let mut found = follow(avatar, uses, &changes, seconds, true)?;
+    // Used before it was back: something that is not counted here shortens it.
+    let early = |at: &i64| {
+        let left = found.left(at - 1).unwrap_or_default();
+        left * 1000.0 > EARLY_MS
+    };
+    if found.uses.iter().any(early) {
+        found.levels.clear();
+    }
+    Some(found)
+}
+
+/// `sure`: every use is one, however close to the one before.
+fn follow(
+    avatar: u64,
+    mut uses: Vec<(i64, u64)>,
+    changes: &[&CooldownChange],
+    seconds: Option<f32>,
+    sure: bool,
+) -> Option<Recharge> {
     // Two skills that share the button start together.
     uses.dedup_by_key(|(at, _)| *at);
     let (_, skill) = *uses.first()?;
-    let seconds = length(skill, !told);
     let charges = gear::cast(skill).map_or(1, |cast| cast.charges) as f32;
     let mut recharge = Recharge {
         avatar,
@@ -155,7 +226,7 @@ fn recharge<'a>(
         resets: Vec::new(),
         levels: Vec::new(),
         charges,
-        told,
+        told: sure,
     };
     let length = seconds.map(|seconds| seconds * 1000.0);
     let mut now = Level {
@@ -166,13 +237,13 @@ fn recharge<'a>(
     recharge.levels.push(now);
 
     let uses = uses.into_iter().map(|(at, _)| (at, Shift::Start, 0));
-    let changes = changes.into_iter().map(|c| (c.at, c.shift, c.ability));
+    let changes = changes.iter().map(|c| (c.at, c.shift, c.ability));
     let mut events: Vec<_> = uses.chain(changes).collect();
     events.sort_by_key(|(at, ..)| *at);
     for (at, shift, ability) in events {
         let stock = now.stock_at(at, charges);
         let stock = match shift {
-            Shift::Start if !told && length.is_some() && stock < STAGE => continue,
+            Shift::Start if !sure && length.is_some() && stock < STAGE => continue,
             Shift::Start => {
                 recharge.uses.push(at);
                 stock.max(1.0) - 1.0
@@ -251,6 +322,27 @@ mod tests {
         assert!((found.left(40_000).unwrap() - 0.5).abs() < 0.01);
         let ready: Vec<_> = found.slopes(0, 45_000).iter().map(|s| s.ready).collect();
         assert_eq!(ready, [true, false, true, false, false, true]);
+    }
+
+    #[test]
+    fn a_burst_waits_from_its_cooldown_to_its_next_use() {
+        const RAIN_SWORD: u64 = 10385;
+        let uses = |second| vec![(1000, RAIN_SWORD), (second, RAIN_SWORD)];
+        let found = burst(XINGQIU, [].into_iter(), uses(24_000)).unwrap();
+        assert_eq!(found.ready_since(1000), None);
+        assert_eq!(found.ready_since(20_000), None);
+        assert_eq!(found.ready_since(24_000), Some(21_000));
+        // A little early is the clock; a lot is something not counted.
+        assert!(
+            burst(XINGQIU, [].into_iter(), uses(20_900))
+                .unwrap()
+                .is_known()
+        );
+        assert!(
+            !burst(XINGQIU, [].into_iter(), uses(15_000))
+                .unwrap()
+                .is_known()
+        );
     }
 
     #[test]

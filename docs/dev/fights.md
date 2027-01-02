@@ -339,6 +339,14 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   cooldown does not start whole with it (Childe, Wanderer, Zhongli) only shows its uses.
 - The length is the one of the game's data: what a passive, a constellation or the Anemo
   resonance takes off all along is not counted. The skill is then ready sooner than drawn.
+- A strip under each energy gauge (`gauges.rs`, `Fight::burst_recharges`) does the same for the
+  burst: gray while it cools down, then yellow until it is used, faint as long as the energy is
+  missing. The figure beside the Q is the whole wait. The gauge is brighter only once both are
+  there. Works on past fights too.
+- A burst's use is dated by the energy it takes, not by the press, often made early or several
+  times. It comes 0.02 to 1.7 s after, but always the same for a character: the wait is right,
+  and the strip ends under the Q. On 207 pairs of uses, none comes under the cooldown, but for
+  Flins, who has two bursts: no strip for a burst with two numbers, or used too early.
 - The starts of Xingqiu and of the others, and the changes other than a reset, were not checked
   on a recording.
 

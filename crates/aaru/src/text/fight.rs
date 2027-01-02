@@ -262,6 +262,39 @@ impl Text {
         }
     }
 
+    pub fn burst_cooling(&self, seconds: f32) -> String {
+        let left = self.still(seconds);
+        match self.lang {
+            Lang::English => format!("Burst cooldown: {left}"),
+            Lang::French => format!("Recharge du déchaînement : {left}"),
+        }
+    }
+
+    pub fn burst_back(&self, seconds: f32) -> String {
+        let seconds = self.one_decimal(seconds);
+        match self.lang {
+            Lang::English => format!("Burst off cooldown for {seconds} s"),
+            Lang::French => format!("Déchaînement rechargé depuis {seconds} s"),
+        }
+    }
+
+    /// `without`: the part of it that was spent without the energy.
+    pub fn burst_late(&self, seconds: f32, without: f32) -> String {
+        let late = self.one_decimal(seconds);
+        let mut words = match self.lang {
+            Lang::English => format!("Burst used {late} s after its cooldown"),
+            Lang::French => format!("Déchaînement lancé {late} s après sa recharge"),
+        };
+        if without >= 0.05 {
+            let without = self.one_decimal(without);
+            words += &match self.lang {
+                Lang::English => format!(", {without} s of it without the energy"),
+                Lang::French => format!(", dont {without} s sans l'énergie"),
+            };
+        }
+        words
+    }
+
     /// When the start is worked out.
     pub fn still_about(&self, seconds: f32) -> String {
         let seconds = self.one_decimal(seconds);
