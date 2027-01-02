@@ -391,6 +391,13 @@ count in the fight's total, not in any character's.
 With a `timer`, the game's own figure is the damage up to `last_hit` divided by `duration`.
 A tool that shows it says so.
 
+## Checking a file
+
+[`crates/fight-engine`](../crates/fight-engine) checks that a file holds together: the HP an
+enemy lost against the hits, the energy, who was on the field, gear that can exist. With the
+game's data and a `build`, it also works out the damage of some characters' hits. It cannot
+tell that a fight took place: nothing in the game signs one.
+
 ## Privacy
 
 A file is made to be shared. Writers:

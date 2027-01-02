@@ -1,0 +1,76 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "substats are grouped on one piece so that the totals are the ones of the character page",
+  "EM 339.3 and DEF 3,229.2: the page shows 339 and 3,229",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "100": "DEF, +32% of the weapon counted",
+  "700": "max HP without the +14% of her weapon",
+  "2500": "x1.6, no DEF of the enemy; EM 6 x 339 / 2339; base +14% and +7%",
+  "3400": "the a1 adds 60% of DEF after the x1.6 and the bonuses",
+  "12500": "without the a1",
+  "12600": "with it",
+  "14300": "Columbina's own, x1.6 too"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Zibai"},
+   {"ref": "c2", "key": "Columbina"}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 103, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Zibai", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 4, "skill": 10, "burst": 9}},
+    {"key": "Columbina", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 9, "burst": 10}}
+   ],
+   "weapons": [
+    {"key": "FluteOfEzpitzal", "level": 90, "ascension": 6, "refinement": 5, "location": "Zibai"},
+    {"key": "NocturnesCurtainCall", "level": 90, "ascension": 6, "refinement": 1, "location": "Columbina"}
+   ],
+   "artifacts": [
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Zibai", "substats": [{"key": "def", "value": 190.24}, {"key": "critDMG_", "value": 32.6}, {"key": "eleMas", "value": 79.3}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Zibai", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "def_", "location": "Zibai", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "def_", "location": "Zibai", "substats": []},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critDMG_", "location": "Zibai", "substats": []},
+    {"setKey": "SilkenMoonsSerenade", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Columbina", "substats": [{"key": "hp", "value": 1431.26}, {"key": "critDMG_", "value": 73.8}, {"key": "eleMas", "value": 23.4}]},
+    {"setKey": "SilkenMoonsSerenade", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Columbina", "substats": []},
+    {"setKey": "SilkenMoonsSerenade", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "SilkenMoonsSerenade", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "SilkenMoonsSerenade", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "Columbina", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -900, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "FluteOfEzpitzal", "stats": [{"stat": "def%", "value": 0.32}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Zibai_PermanentSkill_2", "stats": [{"stat": "em", "value": 60}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c1", "origin": "set", "ability": "SilkenMoonsSerenade_EM", "stats": [{"stat": "em", "value": 120}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c1", "origin": "set", "ability": "GleamingMoon", "stats": [{"stat": "lunar_charged_reaction", "value": 0.2}, {"stat": "lunar_bloom_reaction", "value": 0.2}, {"stat": "lunar_crystallize_reaction", "value": 0.2}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c1", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_charged_reaction", "value": 0.4}, {"stat": "lunar_bloom_reaction", "value": 0.4}, {"stat": "lunar_crystallize_reaction", "value": 0.4}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "SilkenMoonsSerenade_EM", "stats": [{"stat": "em", "value": 120}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "GleamingMoon", "stats": [{"stat": "lunar_charged_reaction", "value": 0.2}, {"stat": "lunar_bloom_reaction", "value": 0.2}, {"stat": "lunar_crystallize_reaction", "value": 0.2}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c2", "to": "c2", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_charged_reaction", "value": 0.4}, {"stat": "lunar_bloom_reaction", "value": 0.4}, {"stat": "lunar_crystallize_reaction", "value": 0.4}], "until": 60000},
+   {"t": -500, "type": "swap", "to": "c1"},
+   {"t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": 4052.5, "crit": true, "element": "geo", "origin": "attack", "action": "normal", "step": 1},
+   {"t": 400, "type": "hit", "from": "c1", "to": "e1", "damage": 3731.5, "crit": true, "element": "geo", "origin": "attack", "action": "normal", "step": 2},
+   {"t": 700, "type": "hit", "from": "c2", "to": "e1", "damage": 7792.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Avatar_Columbina_ElementalArt"},
+   {"t": 1000, "type": "hit", "from": "c1", "to": "e1", "damage": 2476.5, "crit": true, "element": "geo", "origin": "attack", "action": "normal", "step": 3},
+   {"t": 1900, "type": "hit", "from": "c1", "to": "e1", "damage": 6244.5, "crit": true, "element": "geo", "origin": "attack", "action": "normal", "step": 4},
+   {"t": 2500, "type": "hit", "from": "c1", "to": "e1", "damage": 20869.5, "crit": true, "element": "geo", "origin": "skill", "ability": "Avatar_Zibai_ElementalArt", "reaction": "lunar_crystallize"},
+   {"t": 3100, "type": "hit", "from": "c1", "to": "e1", "damage": 12357.5, "crit": true, "element": "geo", "origin": "skill", "ability": "Avatar_Zibai_ElementalArt_Extra"},
+   {"t": 3400, "type": "hit", "from": "c1", "to": "e1", "damage": 104812.5, "crit": true, "element": "geo", "origin": "skill", "ability": "Avatar_Zibai_ElementalArt_Extra", "reaction": "lunar_crystallize"},
+   {"t": 8000, "type": "buff", "from": "c2", "to": "c2", "origin": "weapon", "ability": "NocturnesCurtainCall", "stats": [{"stat": "hp%", "value": 0.14}, {"stat": "crit_damage", "value": 0.6, "reactions": ["lunar_charged", "lunar_bloom", "lunar_crystallize"]}], "until": 60000},
+   {"t": 11000, "type": "hit", "from": "c1", "to": "e1", "damage": 8588.5, "crit": true, "element": "geo", "origin": "burst", "ability": "Avatar_Zibai_ElementalBurst"},
+   {"t": 11300, "type": "hit", "from": "c1", "to": "e1", "damage": 118933.5, "crit": true, "element": "geo", "origin": "burst", "ability": "Avatar_Zibai_ElementalBurst", "reaction": "lunar_crystallize"},
+   {"t": 12500, "type": "hit", "from": "c1", "to": "e1", "damage": 99874.5, "crit": true, "element": "geo", "origin": "skill", "ability": "Avatar_Zibai_ElementalArt_Extra", "reaction": "lunar_crystallize"},
+   {"t": 12600, "type": "hit", "from": "c2", "to": "e1", "damage": 8237.5, "crit": true, "element": "hydro", "origin": "skill", "ability": "Avatar_Columbina_ElementalArt"},
+   {"t": 14300, "type": "hit", "from": "c2", "to": "e1", "damage": 74197.5, "crit": true, "element": "geo", "origin": "skill", "ability": "Columbina_ElementalArt_AvatarGadget", "reaction": "lunar_crystallize"}
+  ]
+ }
+}

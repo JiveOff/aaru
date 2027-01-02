@@ -54,6 +54,7 @@ Read only the one your work touches, and write what you learn there rather than 
 |---|---|
 | `crates/aaru-core/` | The engine, without any interface. One folder for each subject: `capture`, `protocol`, `combat`, `account`, `map`, `wishes`, `export` (gcsim, GOOD, UIAF, fight files), `online` (what Aaru asks on the Internet), `local` (Discord, WebSocket). |
 | `crates/aaru/` | The application: window, overlay, tray, settings. |
+| `crates/fight-engine/` | Checks that a genshin-fight file holds together, without Aaru: see "Checking a fight file" in [dev/fights.md](dev/fights.md). |
 | `x.rs` and `x/` | A module and its parts, one for each responsibility: a type lives with its `impl`, long tests in `x/tests.rs`. |
 | `config/protocol.toml`, `crates/aaru-core/src/protocol.rs` | Every command ID and field number, and how they are loaded. Change on each patch. |
 | `crates/aaru-core/src/capture/live.rs`, `crates/aaru-core/src/capture.rs` | Live capture loop (Windows and Linux). |

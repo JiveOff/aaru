@@ -1,0 +1,925 @@
+# What the game's formulas need and the file does not tell, by character. Everything else
+# comes from data/damage.json. Times are in milliseconds.
+
+# Compared with the hits of real fights: the others never give a finding.
+tried = ["Skirk"]
+
+# Some of what they give the team is not in the files of Aaru 0.1.6 and before: no finding with them.
+unread = [
+    "Candace",
+    "Columbina",
+    "Danica",
+    "Durin",
+    "KujouSara",
+    "Mika",
+    "RaidenShogun",
+    "Valeriy",
+    "Xianyun",
+]
+
+nightsoul = [
+    "Chasca",
+    "Citlali",
+    "Iansan",
+    "Ifa",
+    "Kachina",
+    "Kinich",
+    "Mavuika",
+    "Mualani",
+    "Ororon",
+    "Traveler",
+    "Varesa",
+    "Xilonen",
+]
+
+moonsign = [
+    "Aino",
+    "Columbina",
+    "Flins",
+    "Illuga",
+    "Ineffa",
+    "Jahoda",
+    "Lauma",
+    "Linnea",
+    "Nefer",
+    "Zibai",
+]
+
+# They also raise the hit that starts them: 8 of 8 and 5 of 5 in recordings. The others never do.
+prompt = ["Weapon_Catalyst_Sistrum", "Weapon_Sword_XochitlsTube"]
+
+# Bonuses for an element that are not among the stats: read when the hit lands, even for what keeps
+# the stats of its launch.
+at_impact = ["LevelBuff_TowerBuff_WindHurt_6_4"]
+
+# Flat damage that each share of a Lunar reaction gets too. Illuga's does not: no hit has it.
+on_shares = ["Avatar_Linnea_Constellation_1"]
+
+# What they give changes by steps: a new amount comes while the one before still lasts.
+replaced = [
+    { ability = "Weapon_Catalyst_Bludnye", stat = "atk" },
+    { ability = "Avatar_Vodyanitsa_ElementalArt", stat = "atk" },
+    { ability = "Avatar_Lauma_ElementalBurst", stat = "flat_damage" },
+    { ability = "Relic_RaiseDefenceAndRock", stat = "def" },
+]
+
+# The file tells what is left of it after each hit, and its giver takes some too. Up to 0.1.6, it
+# ends the last one too soon: the hit that takes it is supposed.
+[[counted_down]]
+ability = "Relic_HealToDamageExtra"
+lasts = 10000
+
+[[bond]]
+of = "Arlecchino"
+param = "Cur_HPDebts_Ratio"
+atk = "Arlecchino_FireAttack_CurAtk"
+state = [0.3, "_Plus"]
+instead_of = "Avatar_Arlecchino_HealToHpDebts"
+
+[[bond]]
+of = "Clorinde"
+constellation = 4
+param = "Clorinde_Constellation_4_final_ratio"
+each = "c4%1"
+most = "c4%2"
+
+# The same charges give something else to the whole team.
+[[consumed]]
+of = "Linnea"
+constellation = 1
+param = "AttackSkill_03_Damage"
+stat = "@def"
+each = "c1%6"
+most = "c1%5"
+times = { 1 = 1.0, 6 = 1.5 }
+instead_of = "Avatar_Linnea_Constellation_1"
+
+[[spared]]
+abilities = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
+constellation = 6
+kinds = ["normal", "charged"]
+
+# Only the landing takes it, and the file does not tell it from the fall.
+[[spared]]
+abilities = ["Avatar_Liuyun_ElementBurst_Drone"]
+kinds = ["plunge"]
+
+# The event has the amount of when it was given, but it follows a stat of who gave it.
+[[follows]]
+ability = "Avatar_Alyosha_PermanentSkill_2"
+stat = "@recharge"
+ratio = 0.35
+most = 0.7
+
+# The files have it without what raises her Elemental Mastery in the fight.
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "lunar_bloom"
+stat = "@em"
+number = "burst%4"
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "lunar_bloom"
+stat = "@em"
+number = "burst%4"
+ratio = 4.0
+constellation = 2
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "bloom"
+stat = "@em"
+number = "burst%3"
+
+[[follows]]
+ability = "Avatar_Lauma_ElementalBurst"
+reaction = "bloom"
+stat = "@em"
+number = "burst%3"
+ratio = 5.0
+constellation = 2
+
+# Older files do not tell these amounts.
+[[follows]]
+ability = "Avatar_Kazuha_PermanentSkill_2"
+stat = "@own_em"
+ratio = 0.0004
+untold = true
+
+[[follows]]
+ability = "Avatar_Candace_ElementalBurst"
+stat = "@hp"
+ratio = 0.000005
+untold = true
+
+# Each stack.
+[[follows]]
+ability = "Avatar_Clorinde_Talent_PassiveSkill"
+stat = "@atk"
+ratio = 0.2
+most = 600.0
+
+[[follows]]
+ability = "Avatar_Clorinde_Talent_PassiveSkill"
+constellation = 2
+stat = "@atk"
+ratio = 0.3
+most = 900.0
+
+# Not his last charged attack.
+[[follows]]
+ability = "Avatar_Itto_PermanentSkill_2"
+stat = "@def"
+ratio = 0.35
+maybe = true
+
+# One enemy at a time.
+[[follows]]
+ability = "Avatar_Liuyun_ElementBurst_Drone"
+stat = "@atk"
+ratio = 2.0
+most = 9000.0
+maybe = true
+
+[[follows]]
+ability = "Avatar_Liuyun_ElementBurst_Drone"
+constellation = 2
+stat = "@atk"
+ratio = 4.0
+most = 18000.0
+maybe = true
+
+# The file has the amount of her Elemental Mastery when her burst started.
+[[follows]]
+ability = "Avatar_Illuga_ElementalBurst"
+attack = "skill"
+stat = "@em"
+number = "burst%3"
+by_members = ["a2%1", "a2%2", "a2%3"]
+members = ["hydro", "geo"]
+
+[[follows]]
+ability = "Avatar_Illuga_ElementalBurst"
+reaction = "lunar_crystallize"
+stat = "@em"
+number = "burst%4"
+by_members = ["a2%4", "a2%5", "a2%6"]
+members = ["hydro", "geo"]
+
+[[follows]]
+ability = "Avatar_Linnea_Constellation_1"
+stat = "@def"
+number = "c1%4"
+
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "normal"
+stat = "@atk"
+ratio = 0.6
+
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "charged"
+stat = "@atk"
+ratio = 0.9
+
+[[follows]]
+ability = "Avatar_Mavuika_Constellation_2"
+attack = "burst"
+stat = "@atk"
+ratio = 1.2
+
+[[untold]]
+ability = "Bullet_Vodyanitsa_ElementalArt"
+value = 0.5
+
+# Four pieces of Golden Troupe.
+[[untold]]
+ability = "Relic_OffStageArtDamageUp"
+value = 0.25
+off_field = 2000
+
+# Grows from the start of her burst, not from when someone gets it. Seen in two recordings.
+# While she stays on the field after her burst, the file does not tell that she has it.
+[[grows]]
+of = "Yelan"
+ascension = 4
+ability = "Avatar_Yelan_ElementalBurst_Dice"
+stats = [{ stat = "damage" }]
+press = "burst"
+lasts = 15000
+wait = 1255
+every = 980
+first = 0.01
+step = 0.035
+most = 0.5
+
+# What older files leave out.
+[[resonance]]
+element = "pyro"
+ability = "TeamResonance_Fire_Lv2"
+stats = [{ stat = "atk%", value = 0.25 }]
+
+[[resonance]]
+element = "hydro"
+ability = "TeamResonance_Water_Lv2"
+stats = [{ stat = "hp%", value = 0.25 }]
+
+[[resonance]]
+element = "dendro"
+ability = "TeamResonance_Grass_Lv2"
+stats = [{ stat = "em", value = 50.0 }]
+
+[[given]]
+of = "Anastasya"
+constellation = 2
+ability = "Avatar_Anastasya_Constellation_2"
+team = true
+stats = [
+    { stat = "stellar_conduct_elevation", value = 0.05 },
+    { stat = "stellar_swirl_elevation", value = 0.05 },
+]
+
+[[given]]
+of = "Alyosha"
+ascension = 4
+ability = "Avatar_Alyosha_PermanentSkill_2"
+stats = [{ stat = "damage", attacks = ["skill", "burst"] }]
+
+# The others get theirs from the same ability, in the files.
+[[given]]
+of = "Citlali"
+constellation = 2
+ability = "Avatar_Citlali_ElementalArt_Handler"
+stats = [{ stat = "em", value = 125.0 }]
+
+[[given]]
+of = "Yelan"
+ascension = 1
+ability = "Avatar_Yelan_PermanentSkill_1"
+stats = [{ stat = "hp%" }]
+by_elements = [0.06, 0.12, 0.18, 0.3]
+
+# Each of her three samplers takes the element of a teammate who has one of these. One that stays
+# Geo is always active. The files only have what the others give.
+[[given]]
+of = "Xilonen"
+constellation = 2
+unless_all = ["pyro", "hydro", "cryo", "electro"]
+ability = "Avatar_Xilonen_Constellation_2"
+stats = [{ stat = "damage", value = 0.5 }]
+
+# Her charges, which files up to 0.1.6 do not tell.
+[[given]]
+of = "Linnea"
+constellation = 1
+ability = "Avatar_Linnea_Constellation_1"
+team = true
+maybe = true
+stats = [{ stat = "flat_damage", reactions = ["lunar_crystallize"] }]
+
+# Against the enemies that she marked.
+[[given]]
+of = "Nahida"
+constellation = 2
+ability = "Avatar_Nahida_Constellation_2"
+team = true
+maybe = true
+stats = [{ stat = "crit_damage", value = 0.2, reactions = ["lunar_bloom"] }]
+
+[[given]]
+of = "Flins"
+ascension = 1
+ability = "Avatar_Flins_MoonPhase"
+seen_with = "TeamAbility_MoonPhase"
+stats = [{ stat = "lunar_charged_reaction", value = 0.2 }]
+
+# His second passive gives more with his fourth constellation.
+[[given]]
+of = "Flins"
+ascension = 4
+constellation = 0
+ability = "Avatar_Flins_PermanentSkill_2"
+stats = [{ stat = "em", formula = ["@own_atk", 0.08, "*", 160.0, "min"] }]
+
+[[given]]
+of = "Flins"
+ascension = 4
+constellation = 4
+ability = "Avatar_Flins_PermanentSkill_2"
+stats = [{ stat = "em", formula = ["@own_atk", 0.1, "*", 220.0, "min"] }]
+
+# For the others. Some files only tell it for who came on the field first.
+[[given]]
+weapon = "AThousandFloatingDreams"
+ability = "Weapon_Catalyst_Ayus"
+others = true
+stats = [{ stat = "em" }]
+by_refinement = [40.0, 42.0, 44.0, 46.0, 48.0]
+
+# ATK that follows a stat: the file only tells it when the stat changes.
+[[given]]
+weapon = "StaffOfHoma"
+ability = "Weapon_Pole_Homa_MaxHpToAtk"
+stats = [{ stat = "atk", formula = ["@own_hp", "refined", "*"] }]
+by_refinement = [0.008, 0.01, 0.012, 0.014, 0.016]
+
+[[given]]
+weapon = "PrimordialJadeCutter"
+ability = "Weapon_Sword_Morax_HpToAtk"
+stats = [{ stat = "atk", formula = ["@own_hp", "refined", "*"] }]
+by_refinement = [0.012, 0.015, 0.018, 0.021, 0.024]
+
+[[given]]
+weapon = "StaffOfTheScarletSands"
+ability = "Weapon_Pole_Deshret"
+stats = [{ stat = "atk", formula = ["@own_em", "refined", "*"] }]
+by_refinement = [0.52, 0.65, 0.78, 0.91, 1.04]
+
+# Up to 80% of the base ATK, and 10% more at each refinement.
+[[given]]
+weapon = "EngulfingLightning"
+ability = "Weapon_Pole_Narukami"
+stats = [
+    { stat = "atk", formula = ["@own_recharge", 1.0, "-", 0.0, "max", "refined", "*", "refined", 0.7, "/", 0.4, "+", "min", "@base_atk", "*"] },
+]
+by_refinement = [0.28, 0.35, 0.42, 0.49, 0.56]
+
+# What the second level of the Moonsign adds to the bonus that they always have.
+[[given]]
+weapon = "BlackmarrowLantern"
+moonsign = 2
+ability = "Weapon_Catalyst_Ilmarinen"
+stats = [{ stat = "lunar_bloom_reaction" }]
+by_refinement = [0.12, 0.15, 0.18, 0.21, 0.24]
+
+[[given]]
+weapon = "ProspectorsShovel"
+moonsign = 2
+ability = "Weapon_Pole_Ilmarinen"
+stats = [{ stat = "lunar_charged_reaction" }]
+by_refinement = [0.12, 0.15, 0.18, 0.21, 0.24]
+
+# Less ATK and as much DEF instead with two enemies near. Never in a file.
+[[given]]
+weapon = "Deathmatch"
+ability = "Weapon_Pole_Dual"
+one_enemy = true
+stats = [{ stat = "atk%" }]
+by_refinement = [0.24, 0.30, 0.36, 0.42, 0.48]
+
+[[near]]
+weapon = "AquaSimulacra"
+ability = "Weapon_Bow_Kirin"
+values = [0.2, 0.25, 0.3, 0.35, 0.4]
+
+# Three times more with two characters of Nod-Krai, as the Moonsign's own effect.
+[[away]]
+set = "AubadeOfMorningstarAndMoon"
+ability = "Relic_6.3_Columbia"
+kept = 3000
+seen_with = "TeamAbility_MoonPhase"
+stats = [
+    { stat = "lunar_charged_reaction", value = 0.6 },
+    { stat = "lunar_bloom_reaction", value = 0.6 },
+    { stat = "lunar_crystallize_reaction", value = 0.6 },
+]
+
+[[blessed]]
+set = "ObsidianCodex"
+on_field = true
+stats = [{ stat = "damage", value = 0.15 }]
+
+[[blessed]]
+of = "Mavuika"
+constellation = 2
+ability = "Avatar_Mavuika_Constellation_2"
+stats = [{ stat = "base_atk", value = 200.0 }]
+
+[[brighter]]
+ability = "Weapon_Claymore_RadianceSword"
+more = 0.75
+
+[[unsaid]]
+ability = "Weapon_Bow_Ullr"
+stat = "crit_damage"
+reactions = ["stellar_conduct", "stellar_swirl"]
+values = [0.4, 0.52, 0.64, 0.76, 0.88]
+
+# Up to 0.1.6, the files only have the amount for the other attacks.
+[[unsaid]]
+ability = "Avatar_Illuga_ElementalBurst"
+stat = "flat_damage"
+reactions = ["lunar_crystallize"]
+
+# Each member brings a share. Her burst seals the three others, who leave her theirs: no file
+# tells her own amount.
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_PermanentSkill_1"
+stat = "crit_damage"
+each = 0.12
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
+
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_Constellation_1"
+stat = "atk%"
+each = 0.15
+elements = ["cryo"]
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
+
+[[shared]]
+of = "Anastasya"
+ability = "Avatar_Anastasya_Constellation_1"
+stat = "em"
+each = 60.0
+elements = ["pyro", "hydro", "dendro", "electro", "anemo", "geo"]
+before = 4
+told_by = "Avatar_Anastasya_PermanentSkill_1"
+usual = 0.12
+
+# For everyone.
+[[raised]]
+of = "Tartaglia"
+talent = "auto"
+by = 1
+
+[[raised]]
+of = "Skirk"
+talent = "skill"
+by = 1
+# For everyone, with a team of these elements only, all of them.
+team = ["hydro", "cryo"]
+
+# Keep the ATK, the CRIT DMG and the like of when they were launched.
+[[launched]]
+of = "Skirk"
+abilities = ["Avatar_SkirkNew_ExtraAttack", "Avatar_SkirkNew_ExtraAttack_Enhanced_Bullet"]
+after = ["charged"]
+within = 1500
+
+# The crystal blades of her first constellation. The number is the same one, unnamed.
+[[launched]]
+of = "Skirk"
+abilities = ["Avatar_SkirkNew_Pickable", 1189238326]
+after = ["charged", "skill", "burst"]
+# When the charged attack lands, not when it starts.
+landed = true
+within = 1500
+
+# The storm of his burst, with the element that it took in.
+[[launched]]
+of = "Venti"
+abilities = [64924168]
+after = ["burst"]
+within = 11000
+
+# His hounds.
+[[launched]]
+of = "Alyosha"
+abilities = ["Avatar_Alyosha_ElementalBurst"]
+after = ["burst"]
+all = true
+wait = 450
+within = 30000
+
+# Her sakura after a Superconduct. In a Polestar Field, a Stellar hit follows it (68 to 153 ms in
+# recordings, and never under 171 ms for the others). Without the field, nothing tells it.
+[[strengthened]]
+of = "YaeMiko"
+abilities = [
+    "Avatar_Yae_FoxTower_ThunderFall_Level1",
+    "Avatar_Yae_FoxTower_ThunderFall_Level2",
+    "Avatar_Yae_FoxTower_ThunderFall_Level3",
+    "Avatar_Yae_FoxTower_ThunderFall_Level4",
+    # Unnamed, on the same object.
+    2569458577,
+    1189238326,
+]
+stat = "@atk"
+ratio = "extra%1"
+followed_by = "Avatar_Yae_PermanentSkill_3"
+within = 160
+every = 2500
+
+# While her Herald of Frost is there.
+[[lent]]
+of = "Qiqi"
+ability = "Avatar_Qiqi_PermanentSkill_3"
+press = "skill"
+lasts = 17500
+reactions = ["stellar_conduct", "stellar_swirl"]
+value = 0.5
+
+# A mark that she leaves on enemies: the next Swirl of anyone on them takes it.
+[[marked]]
+of = "YumemizukiMizuki"
+constellation = 1
+stat = "@em"
+[marked.reactions]
+swirl = "c1%1"
+stellar_swirl = "c1%6"
+
+# Oz comes back once she is no longer the raven herself: 1.6 to 2.7 s in a real fight.
+[[slow]]
+of = "Fischl"
+press = "burst"
+within = 2700
+
+# The game's data has this pace, and real hits show it. What goes by her HP itself is never late.
+[[paced]]
+ability = "Avatar_Furina_PermanentSkill_2"
+every = 1000
+
+# Given again by each hit of a skill, not by normal attacks that count as skill damage.
+[[renewed]]
+ability = "Relic_ShieldCostUpWhenElementalArtHit"
+lasts = 3000
+
+# Half of it is for who is off the field: the file can have both for a while.
+[[highest]]
+ability = "Weapon_Catalyst_Nicole"
+
+# How many of the others dealt their own element, one of these, picks the value, in the game's order.
+[[allies]]
+params = [
+    "SkirkNew_PermanentSkill_2_NormalAttack_BonusRatio",
+    "SkirkNew_PermanentSkill_2_ElementalBurst_BonusRatio",
+]
+elements = ["hydro", "cryo"]
+within = 20000
+
+# Furina's guests take HP from the team when they start an attack. The time of each was measured.
+[[healthy]]
+gadget = 41089016
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 700
+after = 250
+
+[[healthy]]
+gadget = 41089015
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 1000
+after = 600
+
+[[healthy]]
+gadget = 41089013
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 1250
+after = 550
+
+# Nefer's Veils of Falsehood.
+[[count]]
+param = "_ABILITY_Nefer_PermanentSkill_1_Buff_Count"
+most = { 0 = 3, 2 = 5 }
+full = ["Avatar_Nefer_PermanentSkill_1", "burst"]
+
+# The beacons that Mitya's partner destroys.
+[[count]]
+param = "_ABILITY_Mitya_ShardCount_Destroy"
+most = { 0 = 4, 1 = 5 }
+
+# Her second hit, 1.3 times the first, lands 0 to 47 ms before her last shadow. So does the first
+# hit of the next attack at times, but its own shadow follows, 293 to 419 ms later.
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_ML_02_DPM"]
+beside = { before = "Avatar_Nefer_ExtraAttack" }
+span = [0, 150]
+without = [250, 600]
+
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_ML_01_DP"]
+beside = { before = "Avatar_Nefer_ExtraAttack" }
+span = [0, 150]
+without = [250, 600]
+never = true
+
+# Her shadows, after her first hit: 293 to 419 ms, 450 to 515 ms and 870 to 997 ms.
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_MLS_01_DPM", "ExAtk_MLS_02_DPM"]
+beside = { nameless = "charged" }
+span = [250, 700]
+
+[[beside]]
+of = "Nefer"
+params = ["ExAtk_MLS_03_DPM"]
+beside = { nameless = "charged" }
+span = [700, 1200]
+
+# The hit of her skill itself, 0.9 times those of Birgitta: 465 to 620 ms after the press.
+[[beside]]
+of = "Ineffa"
+params = ["EArtAttack"]
+beside = { press = "skill" }
+span = [0, 700]
+
+# The fourth Scarlet Seal of Yanfei.
+[[reserved]]
+of = "Yanfei"
+constellation = 6
+with = ["Feiyan_ExtraAttack_Weight_Damage_Lv04"]
+
+# Ayato's fifth stack of Namisen.
+[[reserved]]
+of = "KamisatoAyato"
+constellation = 2
+with = ["PropToDamageExtraRatio", 5.0]
+
+# The energy of her sword. With her last constellation, each stack brings a second one half of the
+# time. Exact in four fights: a hit 577 ms before it explodes does not count, 697 ms before does.
+[[stacked]]
+of = "Eula"
+param = "Elemental_Burst_Judgment_Ratio"
+since = "burst"
+after = "Avatar_Eula_ElementalBurst_Attack"
+kinds = ["normal", "skill", "burst"]
+every = 100
+lands = [570, 700]
+most = "burst%4"
+first = { 6 = 5 }
+more = { 6 = 1 }
+
+# Her Skyfrost Mantras: the hits that her Icy Quills raised since the skill before.
+[[stacked]]
+of = "Shenhe"
+constellation = 4
+param = "Buff_Talent_Level"
+since = "skill"
+taken = true
+with = ["Avatar_Shenhe_ElementalArt_Attack_L", "Avatar_Shenhe_ElementalArt_Attack_H"]
+every = 0
+most = "c4%2"
+
+# The special energy that the burst took, without the first 50 points.
+[[spent]]
+param = "SkirkNew_ElementalBurst_Num_Sum"
+over = 50
+# By constellation.
+most = { 0 = 12, 2 = 22 }
+
+# All her Fighting Spirit.
+[[spent]]
+param = "_ABILITY_Mavuika_BurstEnergy"
+over = 0
+most = { 0 = 200 }
+lasts = 7000
+
+# Her Resolve.
+[[gathered]]
+of = "RaidenShogun"
+params = { BurstDamageDelta = "burst%2", KatanaDamageDelta = "burst%3" }
+each = "burst%4"
+element = "electro"
+more = ["c1%1", "c1%2"]
+particle = "a1%1"
+every = 3000
+most = 60.0
+
+# Files that tell it have it with the ATK of before the fight.
+[[poured]]
+of = "Mavuika"
+ability = "Avatar_Mavuika_ElementalBurst"
+param = "_ABILITY_Mavuika_BurstEnergy"
+kind = "normal"
+ratio = "burst%4"
+listed = true
+
+[[poured]]
+of = "Mavuika"
+ability = "Avatar_Mavuika_ElementalBurst"
+param = "_ABILITY_Mavuika_BurstEnergy"
+kind = "charged"
+ratio = "burst%5"
+
+# Four pieces of Finale of the Deep Galleries: she never has Energy. Normal attacks and bursts
+# each stop the bonus of the other.
+[[bonus]]
+of = "Skirk"
+set = "FinaleOfTheDeepGalleries"
+kind = "normal"
+values = [0.6]
+stopped_by = "burst"
+stopped_for = 6000
+
+[[bonus]]
+of = "Skirk"
+set = "FinaleOfTheDeepGalleries"
+kind = "burst"
+values = [0.6]
+stopped_by = "normal"
+stopped_for = 6000
+
+# For files without her Bond of Life: the burst gives her enough for the limit, from level 7.
+[[bonus]]
+of = "Clorinde"
+constellation = 4
+kind = "burst"
+values = [2.0]
+without_bond = true
+
+# Her spark.
+[[bonus]]
+of = "Klee"
+kind = "charged"
+values = [0.5]
+maybe = true
+
+# While her burst lasts, by the Pyro members, with one more from her first constellation.
+[[bonus]]
+of = "Nahida"
+kind = "skill"
+abilities = ["Avatar_Nahida_ElementalArt"]
+by_member = { element = "pyro", more = 1 }
+values = ["burst%1", "burst%2"]
+maybe = true
+
+# The Veils of Falsehood that her burst takes.
+[[bonus]]
+of = "Nefer"
+kind = "burst"
+each = "burst%5"
+most = { 0 = 3, 2 = 5 }
+told_by = "Avatar_Nefer_ElementalBurst"
+
+# Havoc: Extinction, by the blades it absorbed. Her second constellation gives ATK with it: the
+# only trace of its start.
+[[bonus]]
+of = "Skirk"
+kind = "normal"
+element = "cryo"
+values = ["burst%4", "burst%5", "burst%6", "burst%7"]
+started = { skill = 11147, lasts = 15000, hits = 10, buff = "Avatar_SkirkNew_ElementalBurst", constellation = 2 }
+counted = { abilities = ["Avatar_SkirkNew_Pickable", 1189238326], around = 900 }
+
+# Her wave, by the Skyladders before it.
+[[critical]]
+of = "Linnea"
+constellation = 2
+param = "AttackSkill_03_Damage"
+value = "c2%3"
+with = "Avatar_Linnea_Constellation_2"
+
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_01"
+value = "c6%1"
+
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_02"
+value = "c6%2"
+
+[[critical]]
+of = "Xianyun"
+constellation = 6
+param = "Crane_FallingAttackRatio_03"
+value = "c6%3"
+
+# Lumi, whom her burst keeps longer.
+[[exposed]]
+of = "Linnea"
+ascension = 1
+ability = "Linnea_Partner_Handler"
+stat = "geo_resist"
+values = [-0.15, -0.3]
+presses = ["skill", "burst"]
+lasts = 25000
+
+# Her Pale Hymn, which some files up to 0.1.6 do not have. Her skill adds to it while it lasts, as
+# many as the Verdant Dew that it takes: the file does not tell how many, so this is the most.
+[[cast]]
+of = "Lauma"
+ascension = 0
+ability = "Avatar_Lauma_ElementalBurst"
+press = "burst"
+renewed = "skill"
+lasts = 16800
+hits = 36
+stats = [
+    { stat = "flat_damage", reactions = ["bloom", "burgeon", "hyperbloom"] },
+    { stat = "flat_damage", reactions = ["lunar_bloom"] },
+]
+
+[[cast]]
+of = "Lauma"
+ascension = 1
+moonsign = 2
+ability = "Avatar_Lauma_PermanentSkill_1"
+press = "skill"
+lasts = 20500
+stats = [
+    { stat = "crit_rate", reactions = ["lunar_bloom"], value = 0.1 },
+    { stat = "crit_damage", reactions = ["lunar_bloom"], value = 0.2 },
+]
+
+# The Primo Geovishaps, in the files that do not tell it yet. Only that of Cryo has been seen.
+[[infused]]
+of = [260501]
+element = "hydro"
+least = 0.3
+
+[[infused]]
+of = [260502]
+element = "pyro"
+least = 0.3
+
+[[infused]]
+of = [260503]
+element = "cryo"
+least = 0.3
+
+[[infused]]
+of = [260504]
+element = "electro"
+least = 0.3
+
+# Bosses whose resistances all change at once, by what was seen in real fights. Without a boss
+# here, a hit that its phase changes is not checked.
+[[phases]]
+of = [251352]
+changes = [2.0, -0.5]
+
+[[phases]]
+of = [263110]
+changes = [1.2, 0.7, -0.4]
+
+[[phases]]
+of = [221002]
+changes = [2.0]
+
+[[phases]]
+of = [240702, 291211]
+changes = [3.0]
+
+[[phases]]
+of = [263105]
+changes = [2.0, -0.7]
+
+[[phases]]
+of = [251401]
+changes = [2.0, -0.5]
+
+[[phases]]
+of = [263005]
+changes = [1.0, -0.7]
+
+[[phases]]
+of = [260503]
+changes = [2.0]

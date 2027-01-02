@@ -66,6 +66,9 @@ socket2 = { version = "0.6", features = ["all"] }
 [lints]
 workspace = true
 
+[dev-dependencies]
+fight-engine = { path = "../fight-engine" }
+
 [build-dependencies]
 flate2 = "1.1"
 protox = "0.10"

@@ -1,0 +1,87 @@
+{
+ "game_version": "not told",
+ "assumed": [
+  "Nefer's gear is the one of her page; Columbina's substats are grouped on one piece",
+  "the number of Veils is the one that fits; the page of her kit gives 3 at most",
+  "the buffs are events written by hand, with names that are not always the game's"
+ ],
+ "proves": {
+  "200": "no Veil yet; no DEF; EM +120 and CRIT DMG +36% with both effects of the weapon",
+  "700": "two Veils: the base x1.16",
+  "1000": "her own hit gets the Veils too, and has DEF",
+  "3300": "a normal attack: no Veil",
+  "3700": "the skill: no Veil",
+  "4300": "three Veils: x1.24 and EM +100",
+  "4600": "her base bonus stops at 14% from 800 EM",
+  "6100": "Columbina's own, x1",
+  "11400": "only one effect of the weapon: EM +80",
+  "12000": "no CRIT DMG from the weapon yet",
+  "17000": "three Veils: +37% each"
+ },
+ "not_followed": [],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [
+   {"ref": "c1", "key": "Nefer"},
+   {"ref": "c2", "key": "Columbina"}
+  ],
+  "enemies": [
+   {"ref": "e1", "level": 103, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "anemo": 0.1, "physical": 0.1}}
+  ],
+  "build": {
+   "characters": [
+    {"key": "Nefer", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 4, "skill": 10, "burst": 9}},
+    {"key": "Columbina", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 6, "skill": 9, "burst": 8}}
+   ],
+   "weapons": [
+    {"key": "ReliquaryOfTruth", "level": 90, "ascension": 6, "refinement": 1, "location": "Nefer"},
+    {"key": "NocturnesCurtainCall", "level": 90, "ascension": 6, "refinement": 1, "location": "Columbina"}
+   ],
+   "artifacts": [
+    {"setKey": "ObsidianCodex", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Nefer", "substats": [{"key": "critRate_", "value": 10.5}, {"key": "eleMas", "value": 44}, {"key": "atk_", "value": 4.7}, {"key": "critDMG_", "value": 19.4}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Nefer", "substats": [{"key": "critRate_", "value": 13.2}, {"key": "critDMG_", "value": 5.4}, {"key": "enerRech_", "value": 6.5}, {"key": "hp", "value": 478}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "eleMas", "location": "Nefer", "substats": [{"key": "atk_", "value": 11.1}, {"key": "hp", "value": 269}, {"key": "critRate_", "value": 7.4}, {"key": "critDMG_", "value": 17.9}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "eleMas", "location": "Nefer", "substats": [{"key": "critRate_", "value": 9.3}, {"key": "critDMG_", "value": 19.4}, {"key": "hp", "value": 239}, {"key": "hp_", "value": 4.1}]},
+    {"setKey": "NightOfTheSkysUnveiling", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critDMG_", "location": "Nefer", "substats": [{"key": "critRate_", "value": 8.6}, {"key": "eleMas", "value": 56}, {"key": "def_", "value": 5.1}, {"key": "atk", "value": 33}]},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Columbina", "substats": [{"key": "hp", "value": 1665.26}, {"key": "critDMG_", "value": 96.4}, {"key": "eleMas", "value": 21}]},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "hp_", "location": "Columbina", "substats": []},
+    {"setKey": "AubadeOfMorningstarAndMoon", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "Columbina", "substats": []}
+   ]
+  },
+  "events": [
+   {"t": -2000, "type": "swap", "to": "c1"},
+   {"t": -1500, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.1}], "until": 60000},
+   {"t": -1500, "type": "buff", "from": "c1", "to": "c2", "origin": "set", "ability": "NightOfTheSkysUnveiling", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.1}], "until": 60000},
+   {"t": -1500, "type": "buff", "from": "c2", "to": "c2", "origin": "set", "ability": "Relic_6.3_Columbia", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.6}], "until": 60000},
+   {"t": -1500, "type": "buff", "from": "c2", "to": "c2", "origin": "weapon", "ability": "NocturnesCurtainCall", "stats": [{"stat": "hp%", "value": 0.14}, {"stat": "crit_damage", "value": 0.6, "reactions": ["lunar_charged", "lunar_bloom", "lunar_crystallize"]}], "until": 60000},
+   {"t": -1400, "type": "buff", "from": "c2", "to": "c1", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.34}], "until": 60000},
+   {"t": -1400, "type": "buff", "from": "c2", "to": "c2", "origin": "burst", "ability": "Avatar_Columbina_ElementalBurst_MoonField", "stats": [{"stat": "lunar_bloom_reaction", "value": 0.34}], "until": 60000},
+   {"t": -900, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "ReliquaryOfTruth", "stats": [{"stat": "em", "value": 120}, {"stat": "crit_damage", "value": 0.36}], "until": 11300},
+   {"t": 200, "type": "hit", "from": "c1", "to": "e1", "damage": 19716.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 700, "type": "hit", "from": "c1", "to": "e1", "damage": 30494.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 1000, "type": "hit", "from": "c1", "to": "e1", "damage": 2852.5, "crit": true, "element": "dendro", "origin": "attack", "action": "charged", "step": 1},
+   {"t": 1400, "type": "hit", "from": "c1", "to": "e1", "damage": 22870.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 1450, "type": "hit", "from": "c1", "to": "e1", "damage": 5233.5, "crit": false, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 3200, "type": "hit", "from": "c1", "to": "e1", "damage": 6978.5, "crit": false, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 3300, "type": "hit", "from": "c1", "to": "e1", "damage": 1239.5, "crit": true, "element": "dendro", "origin": "attack", "action": "normal", "step": 1},
+   {"t": 3700, "type": "hit", "from": "c1", "to": "e1", "damage": 1744.5, "crit": false, "element": "dendro", "origin": "skill", "ability": "Avatar_Nefer_ElementalArt"},
+   {"t": 4000, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Nefer_PermanentSkill_1", "stats": [{"stat": "em", "value": 100}], "until": 30000},
+   {"t": 4300, "type": "hit", "from": "c1", "to": "e1", "damage": 3258.5, "crit": true, "element": "dendro", "origin": "attack", "action": "charged", "step": 1},
+   {"t": 4600, "type": "hit", "from": "c1", "to": "e1", "damage": 6649.5, "crit": false, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 4900, "type": "hit", "from": "c1", "to": "e1", "damage": 29058.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 5200, "type": "hit", "from": "c1", "to": "e1", "damage": 38744.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 6100, "type": "hit", "from": "c2", "to": "e1", "damage": 9186.5, "crit": true, "element": "dendro", "origin": "skill", "ability": "Avatar_Columbina_ElementalArt_Overgrow_BulletTrigger", "reaction": "lunar_bloom"},
+   {"t": 11300, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "ReliquaryOfTruth", "stats": [{"stat": "em", "value": 80}], "until": 12150},
+   {"t": 11400, "type": "hit", "from": "c1", "to": "e1", "damage": 1816.5, "crit": false, "element": "dendro", "origin": "skill", "ability": "Avatar_Nefer_ElementalArt"},
+   {"t": 12000, "type": "hit", "from": "c1", "to": "e1", "damage": 2913.5, "crit": true, "element": "dendro", "origin": "attack", "action": "charged", "step": 1},
+   {"t": 12150, "type": "buff", "from": "c1", "to": "c1", "origin": "weapon", "ability": "ReliquaryOfTruth", "stats": [{"stat": "em", "value": 120}, {"stat": "crit_damage", "value": 0.36}], "until": 30000},
+   {"t": 12300, "type": "hit", "from": "c1", "to": "e1", "damage": 29058.5, "crit": true, "element": "dendro", "origin": "attack", "ability": "Avatar_Nefer_ExtraAttack_MoonLight_Gadget", "reaction": "lunar_bloom"},
+   {"t": 17000, "type": "hit", "from": "c1", "to": "e1", "damage": 47743.5, "crit": true, "element": "dendro", "origin": "burst", "ability": "SkillObj_Nefer_ElementalBurst_Attacker"},
+   {"t": 17800, "type": "hit", "from": "c1", "to": "e1", "damage": 71615.5, "crit": true, "element": "dendro", "origin": "burst", "ability": "SkillObj_Nefer_ElementalBurst_Attacker"},
+   {"t": 17900, "type": "hit", "from": "c1", "to": "e1", "damage": 8146.5, "crit": true, "element": "dendro", "origin": "skill", "ability": "Avatar_Nefer_ElementalArt"}
+  ]
+ }
+}

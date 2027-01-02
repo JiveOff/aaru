@@ -1,0 +1,49 @@
+{
+ "game_version": "7.0",
+ "assumed": [],
+ "proves": {
+  "100": "before the +40% of her passive: 'in combat' starts with the first hit",
+  "500": "+40% Pyro on",
+  "1000": "the directive is absorbed before the hit: 1 stack of the set",
+  "1600": "bond 65% of max HP, read before the hit takes its 7.5%",
+  "2000": "bond x 0.925, 2 stacks",
+  "2400": "3 stacks"
+ },
+ "not_followed": [1600, 2000, 2400, 2900],
+ "fight": {
+  "format": "genshin-fight",
+  "version": 1,
+  "team": [{"ref": "c1", "key": "Arlecchino"}],
+  "enemies": [{"ref": "e1", "level": 105, "resistances": {"pyro": 0.1, "cryo": 0.1, "hydro": 0.1, "electro": 0.1, "dendro": 0.1, "geo": 0.1, "physical": -0.2, "anemo": 0.5}}],
+  "build": {
+   "characters": [
+    {"key": "Arlecchino", "level": 90, "constellation": 0, "ascension": 6, "talent": {"auto": 10, "skill": 9, "burst": 9}}
+   ],
+   "weapons": [
+    {"key": "StaffOfHoma", "level": 90, "ascension": 6, "refinement": 1, "location": "Arlecchino"}
+   ],
+   "artifacts": [
+    {"setKey": "FragmentOfHarmonicWhimsy", "slotKey": "flower", "level": 20, "rarity": 5, "mainStatKey": "hp", "location": "Arlecchino", "substats": [{"key": "critRate_", "value": 13.2}, {"key": "enerRech_", "value": 11.0}, {"key": "hp_", "value": 5.8}, {"key": "critDMG_", "value": 13.2}]},
+    {"setKey": "FragmentOfHarmonicWhimsy", "slotKey": "plume", "level": 20, "rarity": 5, "mainStatKey": "atk", "location": "Arlecchino", "substats": [{"key": "atk_", "value": 15.7}, {"key": "critDMG_", "value": 22.5}, {"key": "def", "value": 16}, {"key": "critRate_", "value": 6.2}]},
+    {"setKey": "FragmentOfHarmonicWhimsy", "slotKey": "sands", "level": 20, "rarity": 5, "mainStatKey": "atk_", "location": "Arlecchino", "substats": [{"key": "critRate_", "value": 14.4}, {"key": "critDMG_", "value": 13.2}, {"key": "eleMas", "value": 21}, {"key": "def", "value": 19}]},
+    {"setKey": "FragmentOfHarmonicWhimsy", "slotKey": "goblet", "level": 20, "rarity": 5, "mainStatKey": "pyro_dmg_", "location": "Arlecchino", "substats": [{"key": "critRate_", "value": 3.1}, {"key": "critDMG_", "value": 27.2}, {"key": "atk", "value": 54}, {"key": "hp", "value": 239}]},
+    {"setKey": "GladiatorsFinale", "slotKey": "circlet", "level": 20, "rarity": 5, "mainStatKey": "critRate_", "location": "Arlecchino", "substats": [{"key": "atk", "value": 18}, {"key": "def", "value": 23}, {"key": "critDMG_", "value": 31.9}, {"key": "def_", "value": 12.4}]}
+   ]
+  },
+  "events": [
+   {"t": -5000, "type": "buff", "from": "c1", "to": "c1", "origin": "other", "ability": "Stygian", "stats": [{"stat": "hp%", "value": 0.2}, {"stat": "atk%", "value": 0.2}, {"stat": "def%", "value": 0.2}]},
+   {"t": -10, "type": "swap", "to": "c1"},
+   {"t": 100, "type": "hit", "from": "c1", "to": "e1", "damage": 396, "crit": false, "element": "pyro", "origin": "skill", "ability": "Avatar_Arlecchino_ElementalArt"},
+   {"t": 200, "type": "buff", "from": "c1", "to": "c1", "origin": "passive", "ability": "Avatar_Arlecchino_PermanentSkill_3", "stats": [{"stat": "pyro_damage", "value": 0.4}]},
+   {"t": 500, "type": "hit", "from": "c1", "to": "e1", "damage": 16488, "crit": true, "element": "pyro", "origin": "skill", "ability": "Avatar_Arlecchino_ElementalArt"},
+   {"t": 700, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "Fragment1", "stats": [{"stat": "damage", "value": 0.18}]},
+   {"t": 1000, "type": "hit", "from": "c1", "to": "e1", "damage": 14293, "crit": true, "element": "pyro", "origin": "attack", "ability": "Avatar_Arlecchino_ExtraAttack_Hit", "action": "charged", "step": 1},
+   {"t": 1600, "type": "hit", "from": "c1", "to": "e1", "damage": 19794, "crit": true, "element": "pyro", "origin": "attack", "ability": "Avatar_Arlecchino_Normal", "action": "normal", "step": 1},
+   {"t": 1700, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "Fragment2", "stats": [{"stat": "damage", "value": 0.18}]},
+   {"t": 2000, "type": "hit", "from": "c1", "to": "e1", "damage": 5880, "crit": false, "element": "pyro", "origin": "attack", "ability": "Avatar_Arlecchino_Normal", "action": "normal", "step": 2},
+   {"t": 2200, "type": "buff", "from": "c1", "to": "c1", "origin": "set", "ability": "Fragment3", "stats": [{"stat": "damage", "value": 0.18}]},
+   {"t": 2400, "type": "hit", "from": "c1", "to": "e1", "damage": 24495, "crit": true, "element": "pyro", "origin": "attack", "ability": "Avatar_Arlecchino_Normal", "action": "normal", "step": 3},
+   {"t": 2900, "type": "hit", "from": "c1", "to": "e1", "damage": 5058, "crit": false, "element": "pyro", "origin": "attack", "ability": "Avatar_Arlecchino_Normal", "action": "normal", "step": 4}
+  ]
+ }
+}
