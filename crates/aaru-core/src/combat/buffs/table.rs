@@ -440,11 +440,11 @@ pub(crate) trait Known {
 }
 
 /// What a step adds to the hits themselves, sorted by what limits it. `own` when it is on
-/// whoever gives it.
+/// whoever gives it. `since`: when a count starts, if the game does not tell.
 pub(crate) fn bonuses(
     effect: u64,
     number: u64,
-    at: i64,
+    since: i64,
     own: bool,
     known: &impl Known,
 ) -> Vec<(Stats, Limits)> {
@@ -483,8 +483,8 @@ pub(crate) fn bonuses(
             count: evaluate(count, value).map(|count| count.round() as u32),
             shared: given.shared,
             since: match &count[..] {
-                [Token::Name(name)] => known.told_at(hash(name)).unwrap_or(at),
-                _ => at,
+                [Token::Name(name)] => known.told_at(hash(name)).unwrap_or(since),
+                _ => since,
             },
         });
         let only = given.only();
@@ -531,6 +531,8 @@ pub(crate) fn depends(effect: u64, number: u64, param: u64) -> bool {
     let step = step(effect, number).map(|(_, step)| step);
     step.is_some_and(|step| step.bonuses.iter().any(|given| given.uses(param)))
 }
+
+pub(crate) static MASTERY: LazyLock<u64> = LazyLock::new(|| hash("FIGHT_PROP_ELEMENT_MASTERY"));
 
 /// Whether this is the energy that a burst needs, for Raiden Shogun's skill.
 pub(crate) fn is_burst_energy(name: u64) -> bool {

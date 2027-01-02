@@ -7,7 +7,7 @@ use super::{
     Applied, Cast, Combat, Element, EntityId, Giver, Kind, Move, Source, Started, Triggered,
     running, unfinished,
 };
-use crate::combat::buffs::{self, Buff, Lasts};
+use crate::combat::buffs::{self, Buff, Lasts, Stat};
 use crate::combat::holds;
 use crate::combat::reactions::Reaction;
 use crate::protocol;
@@ -128,6 +128,36 @@ impl Combat {
     }
 
     fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
+        let before = self.added_mastery(target);
+        self.change_buff(at, target, entry, data);
+        if self.added_mastery(target) != before {
+            self.give_with_new_mastery(at, target);
+        }
+    }
+
+    /// What buffs add to the EM of a character: the stats of their page do not have it.
+    fn added_mastery(&self, entity: EntityId) -> f32 {
+        let on = self.buffs.iter().filter(|b| b.target == entity);
+        let stats = on.flat_map(|b| &b.stats);
+        let mastery = stats.filter(|(stat, _)| *stat == Stat::Mastery);
+        mastery.filter_map(|(_, value)| *value).sum()
+    }
+
+    /// The game works out at each hit the damage that goes by the EM of whoever gives it.
+    fn give_with_new_mastery(&mut self, at: i64, caster: EntityId) {
+        let concerned =
+            |g: &&Giver| g.caster == caster && buffs::depends(g.effect, g.step, *buffs::MASTERY);
+        let givers: Vec<Giver> = self.givers.iter().filter(concerned).copied().collect();
+        for giver in givers {
+            let running = |b: &&Buff| (b.target, b.number) == (giver.target, giver.number);
+            let stacks = self.buffs.iter().filter(running).filter_map(Buff::stacks);
+            // The count goes on.
+            let since = stacks.map(|stacks| stacks.since).min();
+            self.replace_bonuses(at, giver, since.unwrap_or(at));
+        }
+    }
+
+    fn change_buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
         let int = |message: Option<Message>, field| message.and_then(|m| m.int(field));
@@ -212,7 +242,7 @@ impl Combat {
                 lasts,
             };
             self.givers.push(giver);
-            self.give(at, giver);
+            self.give(at, giver, at);
         }
         // An enemy's own effects are only worth showing when we know what they do.
         if stats.is_empty() || own && stats.iter().any(|(_, value)| value.is_none()) {
@@ -326,10 +356,10 @@ impl Combat {
         self.started.retain(|(caster, ..), _| stays(*caster));
     }
 
-    fn give(&mut self, at: i64, giver: Giver) {
+    fn give(&mut self, at: i64, giver: Giver, since: i64) {
         let Giver { effect, step, .. } = giver;
         let own = giver.caster == giver.target;
-        for (stats, limits) in buffs::bonuses(effect, step, at, own, &(&*self, giver)) {
+        for (stats, limits) in buffs::bonuses(effect, step, since, own, &(&*self, giver)) {
             self.start_buff(Buff {
                 at,
                 end: None,
@@ -352,13 +382,17 @@ impl Combat {
         };
         let givers: Vec<Giver> = self.givers.iter().filter(concerned).copied().collect();
         for giver in givers {
-            let (target, number) = (giver.target, giver.number);
-            buffs::end_bonuses(&mut self.buffs, target, number, at);
-            if let Some(fight) = unfinished(&mut self.fights, self.end) {
-                buffs::end_bonuses(&mut fight.buffs, target, number, at);
-            }
-            self.give(at, giver);
+            self.replace_bonuses(at, giver, at);
         }
+    }
+
+    fn replace_bonuses(&mut self, at: i64, giver: Giver, since: i64) {
+        let (target, number) = (giver.target, giver.number);
+        buffs::end_bonuses(&mut self.buffs, target, number, at);
+        if let Some(fight) = unfinished(&mut self.fights, self.end) {
+            buffs::end_bonuses(&mut fight.buffs, target, number, at);
+        }
+        self.give(at, giver, since);
         self.buffs.retain(|b| b.end.is_none());
     }
 
@@ -591,7 +625,11 @@ impl buffs::Known for (&Combat, Giver) {
     fn param(&self, name: u64) -> Option<f32> {
         let (combat, giver) = self;
         let ability = giver.ability.map(|ability| (giver.caster, ability));
-        ability.and_then(|ability| combat.amount(ability, name))
+        let amount = ability.and_then(|ability| combat.amount(ability, name))?;
+        if name == *buffs::MASTERY {
+            return Some(amount + combat.added_mastery(giver.caster));
+        }
+        Some(amount)
     }
 
     fn theirs(&self, name: u64) -> Option<f32> {

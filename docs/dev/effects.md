@@ -102,8 +102,8 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
     do not tell it from the other hits, so a bonus of this kind shows on each hit of the right
     element, and its hits are not counted. Illuga's burst also has an amount for attacks, from the
     same count: those attacks are counted, Zibai's Lunar ones among them, not the damage of the
-    reaction itself (the Moondrifts). Checked on a shared fight with constellation 2, which
-    answers every 7th: 12 of 12.
+    reaction itself (the Moondrifts). Checked on two shared fights with constellation 2, which
+    answers every 7th: 24 of 24.
   - A plunge has hits on the way down and one at the end, and the packets give the same effect to
     both: a bonus for the end only, such as Xianyun's, is `some_attacks` and shows on no hit.
 - "Elevated" damage is a property of its own (`...EffectFactor`), which the packets tell like
@@ -118,6 +118,11 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
 - Vodyanitsa's skill goes to Stellar Swirl instead for some characters
   (`_ABILITY_Vodyanitsa_StarSwirl_AlterMark`).
 - Amounts that depend on a character's stats (`FIGHT_PROP_*`) use the latest `[stats]`.
+- Those do not have the EM that buffs add, and the game works out the bonuses on hits at each of
+  them: Aaru adds it, and works them out again when it changes (`give_with_new_mastery`), with the
+  same count. Checked on two shared fights with Illuga: 816 EM, then 936 and 1,127 with buffs, give
+  the damage of every normal attack of Zibai. The ATK and DEF of whoever gives a bonus still are
+  those out of a fight.
 - Stellar-Conduct's field (`TeamAbility_StarSuperconductor`): the game sends the number of stacks
   to each character (`_StarSuperconductor_AllCountGV_OnAvatar`, 0 to 12), then puts the effect
   back, about every 4 s. The amounts come from two tables of the game's data (`FIELD_TABLES` in
