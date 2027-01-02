@@ -364,6 +364,9 @@ puts links in the old folder (`%APPDATA%\Aaru`, `~/.config/Aaru`), in
 
 - `<UID>` leads to `accounts/<UID>`, with a junction on Windows: unlike a symbolic link, it needs no
   right. An account first played in the older Aaru is moved to the others at the next launch.
+- On Linux, `aaru.sock` leads to the socket in use while Aaru is open: two that are open would
+  write the same accounts. On Windows, both versions already use the same name. It is the `Link` of
+  `crates/aaru/src/instance.rs`, which goes at the same time.
 - An account deleted in the older Aaru only loses its link, and comes back. The older one downloads
   the images again, and on Linux it does not find the keys for Teyvat.me.
 

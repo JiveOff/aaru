@@ -201,6 +201,7 @@ mod system {
     /// socket of the one that is leaving, and give way to it.
     #[derive(Default)]
     pub struct Claim {
+        link: Option<Link>,
         socket: Option<Socket>,
         /// The one of the folders used before, until the change is over.
         before: Option<Socket>,
@@ -225,6 +226,32 @@ mod system {
     struct Socket {
         listener: UnixListener,
         path: PathBuf,
+    }
+
+    /// An older version only knows the socket of the old folder. This leads it to the one in use,
+    /// and goes with `folders::links`.
+    struct Link {
+        path: PathBuf,
+        to: PathBuf,
+    }
+
+    impl Link {
+        /// `None`: there is no old folder, or something else is there.
+        fn make(path: &Path, to: &Path) -> Option<Self> {
+            std::os::unix::fs::symlink(to, path).ok()?;
+            Some(Self {
+                path: path.into(),
+                to: to.into(),
+            })
+        }
+    }
+
+    impl Drop for Link {
+        fn drop(&mut self) {
+            if fs::read_link(&self.path).is_ok_and(|to| to == self.to) {
+                let _ = fs::remove_file(&self.path);
+            }
+        }
     }
 
     pub fn claim() -> Result<Option<Claim>> {
@@ -262,7 +289,11 @@ mod system {
                 return Ok(None);
             }
         }
-        Ok(claim.enter(layouts, used)?.then_some(claim))
+        if !claim.enter(layouts, used)? {
+            return Ok(None);
+        }
+        claim.lead_older(layouts, used);
+        Ok(Some(claim))
     }
 
     /// The new lock and socket come before the old ones go.
@@ -273,6 +304,10 @@ mod system {
         work: impl FnOnce(),
     ) -> bool {
         let mut changing = claim.take().unwrap_or_default();
+        if used.is_single() {
+            // It would find itself through it.
+            changing.link = None;
+        }
         match changing.enter(layouts, used) {
             Ok(true) => {}
             Ok(false) => return false,
@@ -280,6 +315,7 @@ mod system {
         }
         work();
         changing.leave_others(used);
+        changing.lead_older(layouts, used);
         let is_claim = !changing.locks.is_empty() || changing.socket.is_some();
         *claim = is_claim.then_some(changing);
         true
@@ -360,6 +396,19 @@ mod system {
             if !self.socket.as_ref().is_some_and(answers_before) {
                 self.locks.retain(|lock| lock.is_of(&used.data));
             }
+        }
+
+        /// Once the socket of the old folder is free.
+        fn lead_older(&mut self, layouts: &[Folders], used: &Folders) {
+            let answers = self
+                .socket
+                .as_ref()
+                .is_some_and(|it| it.path == used.socket);
+            if self.link.is_some() || !answers || used.is_single() {
+                return;
+            }
+            let old = layouts.iter().find(|it| it.is_single());
+            self.link = old.and_then(|old| Link::make(&old.socket, &used.socket));
         }
 
         pub fn asked(&self) -> Option<Asked> {
@@ -577,12 +626,48 @@ mod tests {
             assert!(open(&layouts, used).is_none());
             assert!(older.accept().is_ok());
             assert!(!layouts[1].socket.exists());
-            // One that crashed leaves its file, which would keep the old folder from going.
+            // One that crashed leaves its file.
             drop(older);
             let first = open(&layouts, used).unwrap();
-            assert_eq!(old.exists(), used == 0);
+            assert_eq!(old.is_symlink(), used == 1);
             drop(first);
         }
+    }
+
+    /// It only tries the socket of the old folder.
+    #[cfg(unix)]
+    #[test]
+    fn an_older_one_calls_the_first() {
+        let place = Place::new("older-calls");
+        let layouts = layouts(&place, "run");
+        let old = &layouts[0].socket;
+        let calls = |first: &Claim| {
+            drop(UnixStream::connect(old).unwrap());
+            assert_eq!(first.asked(), Some(Asked::Open));
+        };
+        let first = open(&layouts, 1).unwrap();
+        calls(&first);
+        drop(first);
+        assert!(!old.is_symlink());
+        let mut moved = open(&layouts, 0);
+        assert!(change(&mut moved, &layouts, &layouts[1], || {}));
+        calls(moved.as_ref().unwrap());
+        // One that crashes leaves its link, and the older one takes its place.
+        std::mem::forget(moved);
+        fs::remove_file(&layouts[1].socket).unwrap();
+        assert!(UnixStream::connect(old).is_err());
+        fs::remove_file(old).unwrap();
+        let _older = UnixListener::bind(old).unwrap();
+        assert!(!old.is_symlink());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn without_an_old_folder_there_is_no_link() {
+        let place = Place::new("no-old");
+        let layouts = [Folders::single(&place.old()), place.folders(&[])];
+        assert!(open(&layouts, 1).is_some());
+        assert!(!place.old().exists());
     }
 
     /// From one layout to the other, both ways: another one can open at any moment.
@@ -598,12 +683,16 @@ mod tests {
             assert!(nobody());
             assert!(change(&mut first, &one, &one[to], || assert!(nobody())));
             assert!(open(&other, to).is_none());
-            if from != to {
-                assert!(!one[from].socket.exists());
-            }
-            // Nothing is kept but what is used.
-            let old = claim_among(&other[..1], &other[0]).unwrap();
-            assert_eq!(old.is_some(), to == 1);
+            // Nothing is kept but what is used, and the link for an older one.
+            assert_eq!(one[0].socket.is_symlink(), to == 1);
+            assert_eq!(one[1].socket.exists(), to == 1);
+            let old = File::open(place.old()).unwrap();
+            // A program that another test starts holds it for a moment too.
+            let is_free = (0..50).any(|_| {
+                std::thread::sleep(Duration::from_millis(2));
+                old.try_lock().is_ok()
+            });
+            assert_eq!(is_free, to == 1);
             drop(old);
             drop(first);
             assert!(open(&other, to).is_some());
@@ -626,7 +715,9 @@ mod tests {
                     while lock.try_lock().is_err() {
                         std::hint::spin_loop();
                     }
-                    layouts[used].socket.exists()
+                    // A link leads to the one that is still there.
+                    let socket = &layouts[used].socket;
+                    socket.exists() && !socket.is_symlink()
                 });
                 if leaves_by_change {
                     change(&mut claim, &layouts, &layouts[1], || {});
@@ -660,6 +751,8 @@ mod tests {
         let layouts = layouts(&place, "run");
         let mut first = open(&layouts, 1);
         assert!(change(&mut first, &layouts, &layouts[1], || {}));
+        // As if the second one had looked there before.
+        fs::remove_file(&layouts[0].socket).unwrap();
         let mut second = open(&layouts, 0);
         assert!(!change(&mut second, &layouts, &layouts[1], || panic!()));
         assert!(second.is_none());
@@ -691,7 +784,7 @@ mod tests {
                 ask(old, on_old);
                 ask(new, on_new);
             }));
-            assert!(!old.exists());
+            assert!(old.is_symlink());
             let claim = claim.unwrap();
             assert_eq!(claim.asked(), asked, "{on_old:?}, {on_new:?}");
             assert_eq!(claim.asked(), None);
