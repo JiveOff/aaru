@@ -139,7 +139,10 @@ impl Fight {
         team.filter_map(|avatar| {
             let spent = self.vitals.iter().filter(|v| v.cause == Some(Cause::Burst));
             let spent = spent.filter(|v| self.own.get(&v.entity) == Some(avatar));
-            let casts = self.casts.iter().filter(|c| c.avatar == *avatar && c.paid);
+            let casts = self
+                .casts
+                .iter()
+                .filter(|c| c.avatar == *avatar && c.kind == Move::Burst);
             let uses = spent.filter_map(|v| {
                 let pressed = casts.clone().filter(|c| c.at <= v.at);
                 let cast = pressed.max_by_key(|c| c.at)?;
@@ -193,9 +196,9 @@ fn burst<'a>(
 ) -> Option<Recharge> {
     let changes: Vec<_> = changes.filter(|c| c.shift != Shift::Start).collect();
     let (_, skill) = *uses.first()?;
-    // Flins has two, each with its own cooldown.
-    let same = uses.iter().all(|(_, other)| *other == skill);
-    let seconds = length(skill, true).filter(|_| same);
+    // Flins has a second one that costs energy too, usable almost at once.
+    let usual = uses.iter().all(|(_, skill)| gear::is_main_burst(*skill));
+    let seconds = length(skill, true).filter(|_| usual);
     let mut found = follow(avatar, uses, &changes, seconds, true)?;
     // Used before it was back: something that is not counted here shortens it.
     let early = |at: &i64| {
@@ -343,6 +346,13 @@ mod tests {
                 .unwrap()
                 .is_known()
         );
+    }
+
+    #[test]
+    fn a_second_burst_that_costs_energy_is_not_followed() {
+        let uses = vec![(0, 11209), (30_000, 11209)];
+        let flins = burst(10000120, [].into_iter(), uses).unwrap();
+        assert!(!flins.is_known());
     }
 
     #[test]
