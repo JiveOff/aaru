@@ -27,6 +27,7 @@ made-up values.
 | `date` | no | Player's local day, `YYYY-MM-DD`. No time of day |
 | `mode` | no | See below. Missing outside the endgame modes, or if unknown |
 | `timer` | no | The game's own timer, if it timed the fight. See below |
+| `records` | no | Event types that the writer looked for, among those added later: see below |
 | `team` | yes | The player's characters, in team order |
 | `enemies` | yes | Enemies hit or attacking during the fight |
 | `build` | no | The team's gear, see below |
@@ -43,6 +44,9 @@ made-up values.
 the first to the last hit. `start` and `last_hit`, the last hit the game counted, are in
 milliseconds like the `t` of an event, and `duration` is the time the game shows, in
 milliseconds. It is missing if the timer was not seen to stop.
+
+`records` tells a fight without such an event from a file whose writer did not know them.
+Only `cooldown` is listed today: a file where it is missing says nothing about the cooldowns.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format, and `special_energy`, for a character whose burst does not use energy:
@@ -302,8 +306,14 @@ the hits.
 
 It is told when the effect comes, whether or not the player uses the skill again. Without
 `reset`, `seconds` nor `share`, the amount is not known. It may come when nothing was left of the
-cooldown. A writer may not know every effect of this kind, and the game does not tell when a
-cooldown starts: a file without any proves nothing.
+cooldown. The event does not tell when a cooldown starts.
+
+Aaru does not tell what these do to a cooldown, because the game's data describes it in another
+way: Arlecchino's burst, Cyno's skill, Danica's second constellation, the Electro Traveler's
+skill, Eula's burst, Gaming's skill, Itto's second constellation, Ningguang's second
+constellation, Qiqi's passive, Razor's burst, Varka's skill and first passive, Venti's burst and
+Hexerei bonus, and Xianyun's skill. Neither does it tell a share taken off every cooldown, such
+as the Anemo resonance's, nor what the events and the game modes change.
 
 ### `move`: something the character did
 

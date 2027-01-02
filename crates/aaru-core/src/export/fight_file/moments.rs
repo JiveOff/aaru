@@ -23,7 +23,7 @@ pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnM
         };
         add(cast.at, event);
     }
-    for change in fight.cooldowns.iter().filter(|c| c.at <= end) {
+    for change in fight.cooldowns.iter().flatten().filter(|c| c.at <= end) {
         let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
         let (share, seconds) = match change.shift {
             Shift::Reset => (None, None),

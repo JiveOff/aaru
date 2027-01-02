@@ -8,7 +8,7 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Gauge, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Fight, Gait, Gauge, Move, Source};
 use aaru_core::export::fight_file;
 use aaru_core::export::gcsim;
 use aaru_core::lang::Lang;
@@ -4005,4 +4005,16 @@ fn tells_the_cooldowns_that_an_effect_resets_or_shortens() {
     let shorter = serde_json::json!({ "t": 900, "type": "cooldown", "of": "c2",
         "action": "skill", "seconds": -1.0, "ability": FURY });
     assert_eq!(changes, [reset(-900), reset(700), shorter]);
+
+    let names = Names::load(Lang::English).unwrap();
+    let records = |fight: &Fight| {
+        let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+        let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+        file.get("records").cloned()
+    };
+    let mut fight = combat.fights[0].clone();
+    assert_eq!(records(&fight), Some(serde_json::json!(["cooldown"])));
+    // Saved before the changes were kept.
+    fight.cooldowns = None;
+    assert_eq!(records(&fight), None);
 }

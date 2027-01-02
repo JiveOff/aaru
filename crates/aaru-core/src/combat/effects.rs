@@ -146,13 +146,7 @@ impl Combat {
         let step = int(head, p.step).unwrap_or_default();
         if let Some(effect) = effect {
             self.shield_starts(at, (target, number), caster, effect, step);
-            self.cooldown_changes(
-                at,
-                (target, caster),
-                ability.map(|(_, number)| number),
-                effect,
-                step,
-            );
+            self.cooldown_changes((at, target), caster, ability, (effect, step));
         }
         if !buffs::follows(self.kind(target)) {
             return;

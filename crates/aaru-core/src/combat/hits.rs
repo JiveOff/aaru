@@ -319,7 +319,7 @@ impl Combat {
         fight.motions.extend(early);
         let mut early = std::mem::take(&mut self.early_cooldowns);
         early.retain(|c| at - c.at <= OPENING_MS);
-        fight.cooldowns.extend(early);
+        fight.cooldowns.get_or_insert_default().extend(early);
         fight.buffs = buffs;
         fight.auras = auras;
         fight.field.extend(&self.played);

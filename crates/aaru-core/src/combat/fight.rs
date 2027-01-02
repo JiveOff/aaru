@@ -93,8 +93,8 @@ pub struct Fight {
     pub stage: Option<u64>,
     pub team: Vec<u64>,
     pub casts: Vec<Cast>,
-    /// What reset or shortened a cooldown. Empty for the fights saved before this was kept.
-    pub cooldowns: Vec<CooldownChange>,
+    /// What reset or shortened a cooldown. `None` for the fights saved before this was kept.
+    pub cooldowns: Option<Vec<CooldownChange>>,
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.
     pub distances: Vec<Distance>,
@@ -211,7 +211,9 @@ impl Fight {
         self.pauses.retain(|(start, _)| *start < at);
         next.casts.retain(|c| at - c.at <= OPENING_MS);
         next.motions.retain(|m| at - m.at <= OPENING_MS);
-        next.cooldowns.retain(|c| at - c.at <= OPENING_MS);
+        if let Some(cooldowns) = &mut next.cooldowns {
+            cooldowns.retain(|c| at - c.at <= OPENING_MS);
+        }
         // The last distance before still holds.
         let known = next.distances.partition_point(|d| d.at <= at);
         next.distances.drain(..known.saturating_sub(1));
@@ -266,7 +268,9 @@ impl Fight {
         self.shields.retain(|s| s.at < at);
         self.casts.retain(|c| c.at < at);
         self.motions.retain(|m| m.at < at);
-        self.cooldowns.retain(|c| c.at < at);
+        if let Some(cooldowns) = &mut self.cooldowns {
+            cooldowns.retain(|c| c.at < at);
+        }
         self.distances.retain(|d| d.at < at);
         self.reactions.retain(|r| r.at < at);
         self.applications.retain(|a| a.at < at);

@@ -49,11 +49,10 @@ enum Slot {
 impl Combat {
     pub(super) fn cooldown_changes(
         &mut self,
-        at: i64,
-        (target, caster): (EntityId, EntityId),
-        ability: Option<u64>,
-        effect: u64,
-        step: u64,
+        (at, target): (i64, EntityId),
+        caster: EntityId,
+        ability: Option<(EntityId, u64)>,
+        (effect, step): (u64, u64),
     ) {
         let Some(given) = TABLE.get(&effect).and_then(|(_, steps)| steps.get(&step)) else {
             return;
@@ -74,7 +73,7 @@ impl Combat {
                 Some(ratio) if ratio <= -1.0 => Shift::Reset,
                 Some(ratio) => Shift::Share(ratio),
                 None => {
-                    let amount = |name: &str| self.amount((caster, ability?), hash(name));
+                    let amount = |name: &str| self.amount(ability?, hash(name));
                     match evaluate(&given.seconds, amount) {
                         Some(0.0) => continue,
                         seconds => Shift::Seconds(seconds),
@@ -96,7 +95,7 @@ impl Combat {
 
     fn cooldown_change(&mut self, change: CooldownChange) {
         if let Some(fight) = running(&mut self.fights, self.end) {
-            fight.cooldowns.push(change);
+            fight.cooldowns.get_or_insert_default().push(change);
         } else {
             self.early_cooldowns.push_back(change);
             self.early_cooldowns
