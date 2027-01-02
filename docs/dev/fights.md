@@ -343,6 +343,9 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   burst: gray while it cools down, then yellow until it is used, faint as long as the energy is
   missing. The figure beside the Q is the whole wait. The gauge is brighter only once both are
   there. Works on past fights too.
+- Mavuika (from 100 of 200) and Skirk (from 50 of 100) hit harder with more: waiting for it is
+  a choice. Only the time spent off cooldown with a full gauge counts for them, and the mouse
+  tells how full it was. Seen in exported fights: 121 to 200 for Mavuika, 63 to 79 for Skirk.
 - A burst's use is dated by the energy it takes, not by the press, often made early or several
   times. It comes 0.02 to 1.7 s after, but always the same for a character: the wait is right,
   and the strip ends under the Q. On 207 pairs of uses, none comes under the cooldown, but for

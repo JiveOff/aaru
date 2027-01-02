@@ -278,6 +278,23 @@ impl Text {
         }
     }
 
+    /// For a burst stronger with more: `full` is how long it stayed full, unused.
+    pub fn burst_at(&self, amount: f32, max: f32, full: Option<f32>) -> String {
+        let [amount, max] = [amount, max].map(|v| self.number(f64::from((v + 0.01).floor())));
+        let mut words = match self.lang {
+            Lang::English => format!("Burst used at {amount} / {max}"),
+            Lang::French => format!("Déchaînement lancé à {amount} / {max}"),
+        };
+        if let Some(full) = full {
+            let full = self.one_decimal(full);
+            words += &match self.lang {
+                Lang::English => format!(", ready and full for {full} s"),
+                Lang::French => format!(", prêt et plein depuis {full} s"),
+            };
+        }
+        words
+    }
+
     /// `without`: the part of it that was spent without the energy.
     pub fn burst_late(&self, seconds: f32, without: f32) -> String {
         let late = self.one_decimal(seconds);

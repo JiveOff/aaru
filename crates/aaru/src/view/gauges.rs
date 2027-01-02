@@ -117,6 +117,17 @@ impl Row<'_> {
         let from = recharge.ready_since(used)?;
         let before = self.changes.partition_point(|v| v.at < used);
         let before = self.changes[..before].iter().rev();
+        if self.special.is_some() {
+            // Usable from half, but stronger with more: waiting for it is a choice.
+            let max = self.max()?;
+            let full = before.take_while(|v| v.value >= max - 0.01).last()?;
+            let from = from.max(full.at);
+            return Some(Wait {
+                from,
+                filled: from,
+                used,
+            });
+        }
         let full = before.take_while(|v| self.is_ready(v)).last();
         let filled = full.map_or(used, |v| v.at.max(from));
         Some(Wait { from, filled, used })
@@ -305,10 +316,13 @@ impl Stats {
                 .absolute()
                 .top(px(4.))
                 .right(relative(1. - axis.place(wait.used)))
-                .mr(px(11.))
+                .mr(px(10.))
                 .text_size(px(10.))
                 .line_height(px(14.))
                 .text_color(theme::accent())
+                .px(px(3.))
+                .rounded(px(3.))
+                .bg(theme::background().opacity(0.75))
                 .child(format!("+{} s", self.text().one_decimal(wait.lost())))
         });
         track(("gauge", index), row.avatar, hint).child(
@@ -400,6 +414,17 @@ impl Stats {
     /// Where its burst stands, once it was used.
     fn burst_news(&self, row: &Row, from: i64, to: i64) -> Option<String> {
         let text = self.text();
+        if row.special.is_some()
+            && let Some(at) = row.bursts().find(|at| (from..to).contains(at))
+        {
+            let spent = row.changes.iter().find(|v| v.at == at && is_burst(v))?;
+            let wait = row.waits().find(|w| w.used == at);
+            return Some(text.burst_at(
+                -spent.change?,
+                spent.max?,
+                wait.map(Wait::lost).filter(|lost| *lost >= 0.05),
+            ));
+        }
         if let Some(wait) = row.waits().find(|w| (from..to).contains(&w.used)) {
             return Some(text.burst_late(wait.lost(), wait.without_energy()));
         }
@@ -517,7 +542,7 @@ mod tests {
     use super::{Axis, Cause, Gauge, News, Row, Step, Vital, pickups, steps_seen, theme};
     use aaru_core::combat::{Cast, Element, Fight, Move};
 
-    use super::Wait;
+    use super::{Special, Wait};
 
     fn vital(at: i64, value: f32, change: f32, cause: Cause) -> Vital {
         Vital {
@@ -603,6 +628,41 @@ mod tests {
             used: 24_500,
         };
         assert_eq!(row.waits().collect::<Vec<_>>(), [wait]);
+    }
+
+    #[test]
+    fn a_burst_usable_from_half_only_waits_once_full() {
+        const MAVUIKA: u64 = 10000106;
+        let press = |at| Cast {
+            at,
+            avatar: MAVUIKA,
+            kind: Move::Burst,
+            paid: true,
+            skill: Some(11065),
+            held: false,
+        };
+        let waits = |reached: f32| {
+            let changes = [
+                vital(1000, 0.0, -100.0, Cause::Burst),
+                vital(22_000, reached, reached, Cause::Talent),
+                vital(24_000, 0.0, -reached, Cause::Burst),
+            ];
+            let fight = Fight {
+                team: vec![MAVUIKA],
+                own: [(1, MAVUIKA)].into(),
+                casts: vec![press(950), press(23_950)],
+                vitals: changes.to_vec(),
+                ..Fight::default()
+            };
+            let row = Row {
+                special: Special::of(MAVUIKA),
+                recharge: fight.burst_recharges().pop(),
+                ..row(&changes)
+            };
+            row.waits().map(|w| (w.from, w.used)).collect::<Vec<_>>()
+        };
+        assert_eq!(waits(75.0), []);
+        assert_eq!(waits(100.0), [(22_000, 24_000)]);
     }
 
     #[test]
