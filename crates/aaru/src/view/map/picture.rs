@@ -31,7 +31,9 @@ impl Stats {
         let text = self.text().map;
         let words = (!note.words.is_empty()).then(|| note.words.clone());
         let words = words.map(|words| small_text(words).whitespace_normal());
-        let button = note.picture.clone().map(|address| {
+        // The note can date from before the switch.
+        let picture = note.picture.clone().filter(|_| self.settings.images);
+        let button = picture.map(|address| {
             let button = Button::new("map-picture")
                 .framed()
                 .icon(Icon::new(IconName::Image))
@@ -48,6 +50,9 @@ impl Stats {
     }
 
     fn open_picture(&mut self, address: String, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.settings.images {
+            return;
+        }
         let focus = cx.focus_handle();
         // For the keys.
         focus.focus(window, cx);
