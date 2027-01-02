@@ -164,7 +164,9 @@ under a hit once clicked (`crates/aaru/src/view/buffs.rs`).
   `ItemAbilities.json`. They have no name: their text is shown. The server
   puts them on the team, as it does for food. Food was seen on a recording (22 messages): its effect
   comes in the usual report (command 6247, kind 1), with the hash of its name, no caster, no amount,
-  and `server` in its head. Benedictions should come the same way: **not seen on a recording yet**.
+  and `server` in its head. Benedictions come the same way, with their amount: seen in the Abyss on
+  2027-01-02 (Elemental Mastery +80 on both teams and in the next chamber, ATK +20%), 60 to
+  120 ms after command 5339.
 - When the team is sent again (loading screen, restarted challenge), the game puts the
   effects back on it without ending the old ones: those are forgotten.
 - The name's hash comes with each start, also when a projectile or a summon is the

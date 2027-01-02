@@ -2795,6 +2795,46 @@ fn a_benediction_comes_from_nobody() {
     assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
 }
 
+/// On whoever is on the field, and nothing tells its amount.
+#[test]
+fn half_of_an_abyss_floor_raises_one_element() {
+    const PLACE: u64 = 9001;
+    let report = |target, instance, data: &[Vec<u8>]| {
+        let head = [
+            int(p().effect.caster, PLACE),
+            int(p().effect.instance, instance),
+            int(p().effect.number, 12),
+        ];
+        let entry = [
+            int(p().reaction.kind, p().effect.kind),
+            int(p().reaction.target, target),
+            group(p().effect.head, &head),
+            group(p().reaction.data, data),
+        ];
+        group(p().reaction.entry, &entry)
+    };
+    let given = [changes("LevelBuff_TowerBuff_WindHurt_6_4", &[])];
+    let ended = [int(p().effect.ended, 1)];
+    let mut combat = combat();
+    combat.command(0, p().reaction.command, &report(ODETTE, 1, &given));
+    let body = hit(ODETTE, SLIME, 100.0, 1, &[]);
+    combat.command(20, p().combat.command, &body);
+    combat.command(50, p().reaction.command, &report(ODETTE, 1, &ended));
+    combat.command(50, p().reaction.command, &report(DANICA, 2, &given));
+
+    let found = |buff: &buffs::Buff| (buff.target, buff.at, buff.end);
+    let buffs = &combat.fights[0].buffs;
+    let times: Vec<_> = buffs.iter().map(found).collect();
+    assert_eq!(times, [(ODETTE, 0, Some(50)), (DANICA, 50, None)]);
+    for buff in buffs {
+        assert_eq!(buff.origin(), Some(buffs::Origin::LeyLine));
+        assert_eq!(
+            buff.stats,
+            [(Stat::ElementDamage(Element::Anemo), Some(0.75))]
+        );
+    }
+}
+
 /// Flat damage on a number of hits: some for the character on the field, some for the
 /// others. The packets give both numbers, never what is left.
 #[test]
