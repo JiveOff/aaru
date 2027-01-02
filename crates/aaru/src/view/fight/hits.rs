@@ -268,7 +268,7 @@ impl Stats {
                 .text_color(theme::reaction(reaction))
                 .child(div().truncate().child(text.reaction(reaction))),
             (Source::Avatar { .. }, None) => {
-                let direct = hit.direct().map(|reaction| {
+                let direct = hit.direct.map(|reaction| {
                     div()
                         .truncate()
                         .text_color(theme::reaction(reaction))

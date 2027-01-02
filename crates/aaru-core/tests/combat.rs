@@ -420,30 +420,42 @@ fn tells_which_hits_are_the_damage_of_a_reaction() {
     assert_eq!(triggered.collect::<Vec<_>>(), [1, 0, 0, 0]);
 }
 
+/// The same name covers both of Lauma's: only the place tells. Nefer's shadows have no name.
 #[test]
-fn tells_which_attacks_count_as_a_reaction() {
+fn tells_which_hits_count_as_a_reaction() {
     let mut combat = combat();
-    combat.command(950, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
-    let mut hit = combat.fights[0].hits[0].clone();
-    let mut counts_as = |name, gadget, element| {
-        (hit.ability, hit.gadget, hit.element) = (Some(hash(name)), gadget, element);
-        hit.direct()
+    let added = ability("Avatar_Lauma_ElementalArt_Hold", 7);
+    let entry = [
+        int(p().abilities.entity, ODETTE),
+        group(p().abilities.data, &[group(p().abilities.added, &added)]),
+    ];
+    let named = group(p().abilities.entry, &entry);
+    combat.command(0, p().abilities.command, &named);
+    let shadow = 2_687_501_584;
+    let object = [
+        int(p().local_gadget.owner, ODETTE),
+        int(p().local_gadget.id, shadow),
+        int(p().local_gadget.kind, 41122004),
+    ];
+    combat.command(0, p().local_gadget.command, &object.concat());
+    let mut strike = |caster, place, stamp| {
+        let from = [
+            int(p().hit.ability_caster, caster),
+            int(p().hit.ability_number, 7),
+            int(p().hit.ability_place, place),
+        ];
+        let from = [group(p().hit.ability, &from)];
+        let hit = hit(caster, SLIME, 100.0, stamp, &from);
+        combat.command(1000 + stamp as i64, p().combat.command, &hit);
     };
-    let shadows = "Avatar_Nefer_ExtraAttack";
+    strike(ODETTE, 66075, 1);
+    strike(ODETTE, 262683, 2);
+    strike(shadow, 32779, 3);
+    strike(shadow, 66075, 4);
+    let fight = &combat.fights[0];
+    let counts_as: Vec<_> = fight.hits.iter().map(|h| fight.counts_as(h)).collect();
     let bloom = Some(Reaction::LunarBloom);
-    assert_eq!(counts_as(shadows, Some(41122004), Element::Dendro), bloom);
-    assert_eq!(counts_as(shadows, None, Element::Dendro), None);
-    let moon = "Avatar_Columbina_ElementalArt";
-    let charged = Some(Reaction::LunarCharged);
-    assert_eq!(counts_as(moon, Some(41125002), Element::Electro), charged);
-    let crystal = Some(Reaction::LunarCrystallize);
-    assert_eq!(counts_as(moon, Some(41125002), Element::Geo), crystal);
-    assert_eq!(counts_as(moon, None, Element::Hydro), None);
-    let flins = "Avatar_Flins_ElementalArt_Q";
-    assert_eq!(counts_as(flins, None, Element::Electro), charged);
-    // Some of its hits count, others do not.
-    let lauma = "Avatar_Lauma_ElementalArt_Hold";
-    assert_eq!(counts_as(lauma, None, Element::Dendro), None);
+    assert_eq!(counts_as, [None, bloom, bloom, None]);
 }
 
 /// As seen on 7.3: the enemy hurts itself, and only the number of the world's effect tells
@@ -1590,7 +1602,7 @@ fn exports_a_fight_without_anything_personal() {
     let without = fight_file::export(fight, &names, false).unwrap().unwrap();
     assert!(!without.contains("build"));
     let mut lunar = fight.clone();
-    lunar.hits[0].ability = Some(hash("Avatar_Flins_Talent_MoonShockAttack"));
+    lunar.hits[0].direct = Some(Reaction::LunarCharged);
     let lunar = fight_file::export(&lunar, &names, false).unwrap().unwrap();
     assert!(lunar.contains("\"lunar_charged\"") && !without.contains("counts_as"));
 }

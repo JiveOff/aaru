@@ -479,7 +479,7 @@ impl Fight {
     /// The reaction that this damage counts as, dealt by the reaction itself or by an attack
     /// such as Nefer's shadows.
     pub fn counts_as(&self, hit: &Hit) -> Option<Reaction> {
-        self.reaction_behind(hit).or_else(|| hit.direct())
+        self.reaction_behind(hit).or(hit.direct)
     }
 
     pub fn targets(&self) -> Vec<EntityId> {
