@@ -3581,6 +3581,36 @@ fn a_bonus_that_follows_a_stat_can_have_a_limit() {
     }
 }
 
+/// Yelan's dice are never announced: the game only counts the seconds on them.
+#[test]
+fn yelans_passive_grows_each_second() {
+    const DICE: u64 = 2_687_501_601;
+    const EFFECT: &str = "Avatar_Yelan_ElementalBurst_Dice";
+    let mut combat = combat();
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let start = |target| buff(target, 900, DICE, 1, 0, &changes(EFFECT, &[]));
+    combat.command(1100, p().reaction.command, &start(DANICA));
+    let amount = |combat: &Combat, target| match on(combat, target)[..] {
+        [(stat, Some(amount))] if stat.key() == "damage" => (amount * 1000.0).round(),
+        ref stats => panic!("{stats:?}"),
+    };
+    assert_eq!(amount(&combat, DANICA), 10.0);
+    for (level, expected) in [(1.0, 45.0), (2.0, 80.0), (14.0, 500.0)] {
+        let at = 1100 + level as i64 * 1000;
+        let body = hit(DANICA, SLIME, 100.0, at as u64, &[]);
+        combat.command(at, p().combat.command, &body);
+        let told = changed_param(DICE, 1, "Tick_Level", level);
+        combat.command(at, p().reaction.command, &told);
+        assert_eq!(amount(&combat, DANICA), expected);
+    }
+    // It goes on for the next one on the field.
+    combat.command(15_500, p().reaction.command, &buff_end(DANICA, 900));
+    combat.command(15_500, p().reaction.command, &start(ODETTE));
+    assert_eq!(amount(&combat, ODETTE), 500.0);
+    assert!(on(&combat, DANICA).is_empty());
+}
+
 /// Itto's combo is not known to be told each time it changes.
 #[test]
 fn a_bonus_that_may_not_count_has_no_amount() {

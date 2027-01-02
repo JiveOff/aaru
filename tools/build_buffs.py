@@ -160,6 +160,9 @@ KNOWN_VALUES = {"_ABILITY_Vodyanitsa_StarSwirl_AlterMark"}
 ENERGY_VALUE = "_ABILITY_Shougun_LocalAvatarEnergy"
 # Only ever set to this.
 FIXED_VALUES = {"_ABILITY_Alyosha_PermanentSkill2_ChargeZero": 0.0, "_ABILITY_Player_Element_Mastery_Lower_Limit": 0.0}
+# Effects of an object that the game never announces: only the parameters that change are told.
+# The others come from this talent, which has one level, and those that count start at 0.
+NEVER_TOLD = {"Avatar_Yelan_ElementalBurst_Dice": ("Yelan_PermanentSkill_2", ["Tick_Level"])}
 # Not 0 on Danica alone, while another step gives her the same bonus.
 OTHERS_VALUES = {"_ABILITY_Danica_C2_SelfDamageExtraActive"}
 # Only set on a character, and looked for on the enemy: always 0.
@@ -818,6 +821,17 @@ def main():
                     params |= zip(row["paramNameList"], row["paramValueList"])
                 params = {p: v for p, v in params.items() if p in used and v}
                 out[name] = {"params": params, "steps": steps}
+    for name, (group, counters) in NEVER_TOLD.items():
+        rows = [row["paramList"] for row in tables["ProudSkill"] if row.get("openConfig") == group]
+        actions = [a for config in talents for a in config.get(group, []) if a.get("abilityName") == name]
+        fixed = {
+            a["paramSpecial"]: rows[0][int(a["paramDelta"].removeprefix("%")) - 1]
+            for a in actions
+            if a.get("paramSpecial")
+        }
+        if len(rows) != 1 or not fixed:
+            sys.exit(f"{group}: not the talent that it was")
+        out[name]["params"] |= fixed | dict.fromkeys(counters, 0.0)
     for effect in out.values():
         for bonus in (b for step in effect["steps"].values() for b in step.get("bonuses", [])):
             if key := bonus.get("against"):
