@@ -242,7 +242,12 @@ impl Combat {
             let reactions = fight.reactions.iter_mut().map(|r| &mut r.source);
             let applications = fight.applications.iter_mut().map(|a| &mut a.source);
             let buffs = fight.buffs.iter_mut().map(|b| &mut b.source);
-            for source in hits.chain(reactions).chain(applications).chain(buffs) {
+            let heals = fight.heals.iter_mut().map(|h| &mut h.source);
+            let particles = fight.particles.iter_mut().map(|p| &mut p.source);
+            let shields = fight.shields.iter_mut().chain(self.shields.values_mut());
+            let shields = shields.map(|s| &mut s.source);
+            let given = buffs.chain(heals).chain(particles).chain(shields);
+            for source in hits.chain(reactions).chain(applications).chain(given) {
                 if let Source::Avatar { entity, team, .. } = source {
                     *team |= self.own.contains(entity);
                 }

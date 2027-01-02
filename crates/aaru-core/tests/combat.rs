@@ -220,12 +220,18 @@ fn claims_hits_received_before_the_team() {
     let appear = group(p().appear.entity, &avatar(ODETTE, 10000150));
     combat.command(0, p().appear.command, &appear);
     combat.command(10, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let shield = changes("Avatar_Noel_Skill_S", &[]);
+    let shield = buff(WORLD, 1, ODETTE, 3, 6, &shield);
+    combat.command(10, p().reaction.command, &shield);
     let member = group(p().team.entity, &avatar(ODETTE, 10000150));
     combat.command(20, p().team.command, &group(p().team.member, &[member]));
     combat.command(30, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
     let shares = combat.fights[0].shares();
     assert_eq!(shares.len(), 1);
     assert_eq!(shares[0].source, odette());
+    combat.command(500, p().reaction.command, &buff_end(WORLD, 1));
+    let shield = combat.fights[0].shields[0];
+    assert_eq!((shield.source, shield.end), (odette(), Some(500)));
 }
 
 #[test]

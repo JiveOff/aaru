@@ -307,6 +307,7 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   Without a shield, the two were the same in every hit looked at.
 - The player's game can miss a shield that was just put, and sends the whole amount: that hit
   is in `Fight::taken`, as it was before.
+- The object behind a Crystallize shield does not lead to a character: its `from` is `null`.
 - The HP of a shield are never told. Its message of kind 16 is the time or the element left.
 
 ## HP and energy

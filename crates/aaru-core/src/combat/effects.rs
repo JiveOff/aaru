@@ -323,6 +323,7 @@ impl Combat {
         self.buffs.retain(|b| stays(b.target));
         self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
+        self.shields.retain(|_, s| s.target.is_none_or(stays));
         self.cryo.retain(|target, _| stays(*target));
         self.auras.retain(|(target, _), _| stays(*target));
         self.started.retain(|(caster, ..), _| stays(*caster));
