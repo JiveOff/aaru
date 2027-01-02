@@ -3030,6 +3030,76 @@ fn counts_the_hits_a_bonus_is_for() {
     assert_eq!([shown(ODETTE), shown(DANICA)], [[odette], [danica]]);
 }
 
+/// Illuga's burst has one count and two amounts: for the attacks, Zibai's Lunar-Crystallize ones
+/// too, and for the damage of Lunar-Crystallize. Seen in a shared fight: the reaction's own damage
+/// takes nothing from the count.
+#[test]
+fn attacks_and_reactions_can_share_a_count() {
+    let mut combat = combat();
+    let mut burst = ability("Avatar_Illuga_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ExtraDamage_MasteryRatio", 1.0),
+        ("ExtraDamage_MoonRatio", 4.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio", 0.0),
+        ("Illuga_PermanentSkill_2_DamageExtra_FinalRatio_Moon", 0.0),
+        ("FIGHT_PROP_ELEMENT_MASTERY", 700.0),
+        ("_ABILITY_Illuga_MaxDamageCount", 2.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let skill = ability("Avatar_Zibai_ElementalArt_Extra", 5).concat();
+    add_ability(&mut combat, ODETTE, skill);
+    let odette = group(p().appear.entity, &avatar(ODETTE, 10000150));
+    combat.command(0, p().appear.command, &odette);
+    let start = buff(ODETTE, 20, DANICA, 12, 19, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let geo = || int(p().hit.element, 8);
+    let attack = || vec![geo(), cast(ODETTE, 5).concat()];
+    let hits = [attack(), vec![geo()], attack(), attack()];
+    for (stamp, extra) in (1..).zip(hits) {
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &extra);
+        combat.command(900 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let amounts = |hit: &aaru_core::combat::Hit| {
+        let [lines, _] = fight.hit_buffs(hit);
+        let stats = lines.into_iter().flat_map(|line| line.stats);
+        stats.map(|(_, value)| value.unwrap()).collect::<Vec<_>>()
+    };
+    let both = vec![700.0, 2800.0];
+    let expected = [both.clone(), vec![], both, vec![]];
+    assert_eq!(fight.hits.iter().map(amounts).collect::<Vec<_>>(), expected);
+    assert_eq!(fight.buff_lines(ODETTE, 2000)[0].spans, [(1000, 1200)]);
+}
+
+/// Which hits Lauma's hymn is for is not known, so they are not counted.
+#[test]
+fn a_count_for_reactions_only_shows_on_the_hits_that_can_be() {
+    let mut combat = combat();
+    let mut burst = ability("Avatar_Lauma_ElementalBurst", 12).concat();
+    for (name, value) in [
+        ("ElementalBurst_DamageExtra", 5.0),
+        ("ElementalBurst_DamageExtra_MoonOvergrow", 4.0),
+        ("FIGHT_PROP_ELEMENT_MASTERY", 700.0),
+        ("_ABILITY_Lauma_ElementalBurst_BuffCount_1", 1.0),
+    ] {
+        burst.extend(param(name, value));
+    }
+    add_ability(&mut combat, DANICA, burst);
+    let start = buff(ODETTE, 20, DANICA, 12, 19, &[]);
+    combat.command(900, p().reaction.command, &start);
+    let [hydro, dendro] = [2, 3];
+    for (stamp, element) in (1..).zip([dendro, hydro, dendro]) {
+        let extra = [int(p().hit.element, element)];
+        let body = hit(ODETTE, SLIME, 100.0, stamp, &extra);
+        combat.command(900 + stamp as i64 * 100, p().combat.command, &body);
+    }
+    let fight = &combat.fights[0];
+    let on = fight.hits.iter().map(|hit| fight.hit_buffs(hit)[0].len());
+    assert_eq!(on.collect::<Vec<_>>(), [1, 0, 1]);
+}
+
 /// For Song of Days Past, they give what is left after each hit, in the same message as the hit or
 /// just before it.
 #[test]
