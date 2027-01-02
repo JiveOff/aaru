@@ -301,10 +301,13 @@ impl Fight {
         let moves = |c: &&Cast| matches!(c.kind, Move::Dash | Move::Jump);
         let casts = self.casts.iter().filter(|c| !moves(c)).map(|c| c.at);
         let given = |b: &&Buff| {
-            use buffs::Origin::{Moonsign, Reaction, Resonance};
+            use buffs::Origin::{Benediction, LeyLine, Moonsign, Reaction, Resonance};
             let from = b.origin();
-            let team = matches!(from, None | Some(Moonsign | Reaction | Resonance));
-            !team && b.end.is_none_or(|end| end > first)
+            let nobody = matches!(
+                from,
+                None | Some(Benediction(_) | LeyLine | Moonsign | Reaction | Resonance)
+            );
+            !nobody && b.end.is_none_or(|end| end > first)
         };
         let buffs = self.buffs.iter().filter(given).map(|b| b.at);
         casts.chain(buffs).filter(during).min().or(Some(first))

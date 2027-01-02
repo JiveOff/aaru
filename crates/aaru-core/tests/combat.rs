@@ -2882,6 +2882,8 @@ fn a_benediction_comes_from_nobody() {
     assert_eq!(found, [from(701001), from(701020)]);
     assert_eq!(buffs[0].stats, [(Stat::AtkRatio, Some(0.2))]);
     assert_eq!(buffs[1].stats, for_attacks("damage:skill:", Some(0.2)));
+    // The player gave neither.
+    assert_eq!(combat.fights[0].opening(), Some(20));
 }
 
 /// Both are number 2 on the character: the server counts its own apart.
@@ -2944,6 +2946,7 @@ fn half_of_an_abyss_floor_raises_one_element() {
     let buffs = &combat.fights[0].buffs;
     let times: Vec<_> = buffs.iter().map(found).collect();
     assert_eq!(times, [(ODETTE, 0, Some(50)), (DANICA, 50, None)]);
+    assert_eq!(combat.fights[0].opening(), Some(20));
     for buff in buffs {
         assert_eq!(buff.origin(), Some(buffs::Origin::LeyLine));
         assert_eq!(
