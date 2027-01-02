@@ -2050,3 +2050,43 @@ fn furinas_guests_count_who_has_enough_hp() {
     assert_eq!(accepted(slice::from_ref(&one)), [true; 4]);
     assert_eq!(accepted(&[one, hp(4500, "c2", 49.0)]), [true; 4]);
 }
+
+#[test]
+fn a_burst_waits_for_its_cooldown() {
+    let mut tables = tables();
+    tables["cooldowns"] = json!({
+        "talents": { "7": { "kind": "burst", "seconds": 15.0 } },
+        "anyone": { "burst": [["Furina", 2]] },
+    });
+    let file = |second: i64| {
+        let uses = [0, second].into_iter().flat_map(|t| {
+            [
+                json!({ "t": t, "type": "press", "by": "c1", "action": "burst", "skill": 7 }),
+                // Mashed: nothing came out.
+                json!({ "t": t + 900, "type": "press", "by": "c1", "action": "burst", "skill": 7 }),
+                json!({
+                    "t": t + 1000, "type": "energy", "of": "c1", "value": 0, "max": 60,
+                    "change": -60, "cause": "burst",
+                }),
+            ]
+        });
+        fight(uses.collect())
+    };
+    let check = |file: &Value, tables: &Value| {
+        let file = fight_engine::read(&file.to_string()).expect("a valid file");
+        let tables = Tables::read(&tables.to_string()).expect("valid tables");
+        let report = fight_engine::check_with(&file, &tables);
+        let check = report.topic(Topic::Cooldowns).expect("a check");
+        (check.confirmed, check.unchecked, check.findings.len())
+    };
+    assert_eq!(check(&file(15_000), &tables), (1, 0, 0));
+    // The gear of the other one is not in the file: nobody knows their constellation.
+    assert_eq!(check(&file(13_000), &tables), (0, 1, 0));
+    tables["cooldowns"]["anyone"] = json!({});
+    assert_eq!(check(&file(13_000), &tables), (0, 0, 1));
+    tables["cooldowns"]["talents"]["7"]["shortened"] = json!([["Skirk", 1]]);
+    assert_eq!(check(&file(13_000), &tables), (0, 0, 1));
+    let mut abyss = file(13_000);
+    abyss["mode"] = json!({ "type": "abyss", "floor": 12, "chamber": 1 });
+    assert_eq!(check(&abyss, &tables), (0, 1, 0));
+}

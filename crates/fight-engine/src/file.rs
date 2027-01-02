@@ -13,10 +13,17 @@ pub const ALLY: &str = "ally";
 pub struct File {
     pub(crate) format: String,
     pub(crate) version: u32,
+    pub(crate) mode: Option<Mode>,
     pub(crate) team: Vec<Member>,
     pub(crate) enemies: Vec<Enemy>,
     pub(crate) build: Option<Build>,
     pub(crate) events: Vec<Event>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Mode {
+    #[serde(rename = "type")]
+    pub name: String,
 }
 
 #[derive(Debug, Deserialize)]

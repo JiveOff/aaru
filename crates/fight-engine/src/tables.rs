@@ -46,8 +46,30 @@ pub struct Tables {
     /// The damage of reactions, by level of the character.
     #[serde(default)]
     pub(crate) reaction_levels: Vec<f64>,
+    #[serde(default)]
+    pub(crate) cooldowns: Cooldowns,
     /// The main stat of an artifact, by stars, stat and level.
     artifacts: HashMap<u32, HashMap<String, Vec<f64>>>,
+}
+
+#[derive(Debug, Default, Deserialize)]
+pub(crate) struct Cooldowns {
+    pub talents: HashMap<u64, Cooldown>,
+    /// Who can shorten those of the whole team, by kind of talent.
+    pub anyone: HashMap<String, Vec<(String, u32)>>,
+}
+
+#[derive(Debug, Deserialize)]
+pub(crate) struct Cooldown {
+    /// `skill` or `burst`.
+    pub kind: String,
+    pub seconds: f64,
+    /// What shortens every cooldown does not count.
+    #[serde(default)]
+    pub fixed: bool,
+    /// Who can shorten it, with the constellation that it takes.
+    #[serde(default)]
+    pub shortened: Vec<(String, u32)>,
 }
 
 /// At level 1, with its curve.

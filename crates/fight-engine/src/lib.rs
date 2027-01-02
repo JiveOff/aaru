@@ -4,6 +4,7 @@
 //! counted as such, and what does not add up is worth a closer look.
 
 mod buffs;
+mod cooldowns;
 mod enemies;
 mod field;
 mod file;
@@ -44,9 +45,11 @@ pub fn check(file: &File) -> Report {
     }
 }
 
-/// Also works out the damage of the hits from what the characters wear and the buffs.
+/// Also the time between two bursts, and the damage of the hits worked out from what the characters
+/// wear and the buffs.
 pub fn check_with(file: &File, tables: &Tables) -> Report {
     let mut report = check(file);
+    report.checks.push(cooldowns::check(file, tables));
     report.checks.push(formula::check(file, tables));
     report
 }

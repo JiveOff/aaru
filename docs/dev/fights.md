@@ -367,7 +367,8 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 `crates/fight-engine` reads a genshin-fight file: no packet, no network, and no game data of
 its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the tests of
 `crates/aaru-core/tests/combat.rs` pass every fight that they export through it.
-`--tables data/damage.json`, before the files, also works out the damage: see below.
+`--tables data/damage.json`, before the files, also looks at cooldowns and works out the damage:
+see below.
 
 - It says "consistent" or "look closer", never that a fight is real or that someone
   cheated: a file made up with care is consistent too, and so is a packet read wrong
@@ -380,6 +381,12 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
 - HP and energy of the team: each amount is the one before plus `change`, within its maximum,
   and a burst needs its energy.
 - Presses and moves are those of the character on the field, give or take 0.5 s.
+- With the tables, a burst does not come back before the end of its cooldown (`src/cooldowns.rs`).
+  Its `energy` event tells when it was used, a `press` does not. `tools/cooldowns.py` finds who can
+  shorten a cooldown in the game's data, with the constellation that it takes: with them in the
+  team, in the Abyss, the Theater and the Miliastra, a short wait is not checked instead of a
+  finding. Right 195 times out of 199 on real fights, no finding (2027-01-02). Skills need more: no
+  event tells yet when one was really used.
 - Buffs do not end before they start, and a constellation's needs that constellation in `build`.
 - `build`: levels, refinements and artifacts that can exist, down to the rolls of their
   substats at 4 and 5 stars.

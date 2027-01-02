@@ -12,6 +12,7 @@ import json
 import sys
 
 import build_buffs as buffs
+from cooldowns import cooldowns
 from formulas import FOLDERS, WORN, Formulas, name_hash, names
 from source import DATA, source, text_files, write
 
@@ -372,6 +373,14 @@ def build(commit, t, text, formulas):
         "set_effects": effects,
         "reaction_levels": [r["playerElementLevelCo"] for r in t["ElementCoeff"] if r.get("level")],
         "artifacts": artifacts,
+        "cooldowns": cooldowns(
+            formulas,
+            [a for a in t["Avatar"] if a["id"] in AVATARS and a["id"] not in TRAVELERS and named(a)],
+            {d["id"]: d for d in t["AvatarSkillDepot"]},
+            {s["id"]: s for s in t["AvatarSkill"]},
+            t["AvatarTalent"],
+            named,
+        ),
     }
     print({k: len(v) for k, v in table.items() if k != "commit"})
     return table

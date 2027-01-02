@@ -39,6 +39,8 @@ pub enum Topic {
     Buffs,
     /// What the characters wear can exist.
     Gear,
+    /// The time between two bursts.
+    Cooldowns,
     /// The damage against the stats, talents, buffs and resistances behind it.
     Formula,
 }
@@ -141,6 +143,7 @@ pub enum Problem {
     ImpossibleArtifact { owner: String, slot: String },
     TwiceTheSlot { owner: String, slot: String },
     WrongDamage { expected: f64, damage: f64 },
+    TooSoon { waited: f64, cooldown: f64 },
 }
 
 impl fmt::Display for Finding {
@@ -195,6 +198,10 @@ impl fmt::Display for Problem {
             Self::WrongDamage { expected, damage } => {
                 write!(f, "a hit of {damage:.0} should deal {expected:.0}")
             }
+            Self::TooSoon { waited, cooldown } => write!(
+                f,
+                "a burst came back after {waited:.1} s, with a cooldown of {cooldown:.1} s"
+            ),
         }
     }
 }
