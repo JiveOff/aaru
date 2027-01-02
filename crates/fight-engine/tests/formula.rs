@@ -1110,21 +1110,33 @@ fn a_thundercloud_shares_its_damage() {
 
 #[test]
 fn a_clam_gathers_what_its_wearer_heals() {
+    let mut tables = tables();
+    tables["sets"]["OceanHuedClam"] = json!({});
     let heal = |before: i64, from: &str, amount: f64| {
         json!({
             "t": 5000 - before, "type": "heal", "from": from, "to": "c2", "amount": amount,
             "gained": 0,
         })
     };
-    let check = |heals: &[Value], damage: f64| {
+    let check_with = |pieces: usize, heals: &[Value], damage: f64| {
         let hit = json!({
             "t": 5000, "type": "hit", "from": "c1", "to": "e1", "element": "physical",
             "ability": "Relic_HealAndHolyNova", "damage": damage, "crit": false,
         });
-        let check = formula(&fight(heals.iter().cloned().chain([hit]).collect()));
+        let mut file = fight(heals.iter().cloned().chain([hit]).collect());
+        let mut piece = file["build"]["artifacts"][0].clone();
+        piece["setKey"] = json!("OceanHuedClam");
+        let slots = ["plume", "circlet", "flower", "sands"];
+        let worn = slots.iter().take(pieces).map(|slot| {
+            piece["slotKey"] = json!(slot);
+            piece.clone()
+        });
+        file["build"]["artifacts"] = worn.collect();
+        let check = formula_with(&file, &tables);
         assert_eq!(check.findings, []);
         check.confirmed + check.inferred
     };
+    let check = |heals: &[Value], damage: f64| check_with(4, heals, damage);
     // 0.9 x 0.9 of 3,000. Not those of the other one, nor those of the bubble before.
     let heals = [
         heal(4000, "c1", 500.0),
@@ -1137,6 +1149,7 @@ fn a_clam_gathers_what_its_wearer_heals() {
         assert_eq!(check(&heals, wrong), 0);
     }
     assert_eq!(check(&[], 2430.0), 0);
+    assert_eq!(check_with(3, &heals, 2430.0), 0);
     let most = [heal(3100, "c1", 29_000.0), heal(1000, "c1", 2000.0)];
     assert_eq!(check(&most, 24_300.0), 1);
     // One that comes with the burst may count or not.

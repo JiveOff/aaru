@@ -6,6 +6,7 @@ use super::{Reason, resisted};
 use crate::file::{ALLY, What};
 
 const ABILITY: &str = "Relic_HealAndHolyNova";
+const SET: &str = "OceanHuedClam";
 const SHARE: f64 = 0.9;
 /// What it can gather.
 const MOST: f64 = 30_000.0;
@@ -27,6 +28,10 @@ pub(super) fn amounts(
     (blow.ability.hash() == Some(crate::file::hash(ABILITY))).then(|| {
         let from = blow.from.as_deref().filter(|from| *from != ALLY);
         let from = from.ok_or(Reason::Character)?;
+        let sheet = scene.sheet(from).ok_or(Reason::Gear)?;
+        if !sheet.wears(SET, 4) {
+            return Err(Reason::Gear);
+        }
         let resistance = scene.resistance(strike, "physical").ok_or(Reason::Enemy)?;
         let left = resisted(resistance + scene.shift(place));
         let heals: Vec<_> = heals(scene, from, strike.t).collect();
