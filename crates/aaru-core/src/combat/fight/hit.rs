@@ -6,6 +6,9 @@ use super::EntityId;
 use crate::combat::origins::{self, Origin};
 use crate::combat::reactions::Reaction;
 
+/// The sword of her burst takes the place of her spear, and deals the damage of the burst.
+const RAIDEN: u64 = 10000052;
+
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Hit {
     /// Unix milliseconds.
@@ -47,14 +50,24 @@ impl Hit {
         self.indirect || self.gadget.is_some()
     }
 
-    /// Looks for the origin again: fights saved up to 0.1.6 have none for some skills and
-    /// bursts, such as Faruzan's skill.
+    /// Looks for the origin once more: with all that the hit tells, and in the fights saved up
+    /// to 0.1.6, which have none for some skills and bursts, such as Faruzan's skill.
     pub(in crate::combat) fn reread(&mut self) {
-        if self.origin == Origin::Other
-            && let Some(origin) = self.ability.and_then(origins::ability)
-        {
-            self.origin = origin;
+        if self.origin != Origin::Other {
+            return;
         }
+        let ability = self.ability.and_then(origins::ability);
+        let known = ability.or_else(|| origins::gadget(self.gadget?));
+        // Most attacks with the weapon have no effect to tell them.
+        self.origin = known.unwrap_or(match (self.step, self.source) {
+            (Some(_), Source::Avatar { avatar, .. })
+                if avatar == RAIDEN && self.element == Element::Electro =>
+            {
+                Origin::Burst
+            }
+            (Some(_), Source::Avatar { .. }) => Origin::Attack,
+            _ => Origin::Other,
+        });
     }
 }
 

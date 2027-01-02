@@ -120,6 +120,29 @@ fn old_fights_get_the_right_button() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+/// Mizuki sprinting in her drift used to count as two more skills.
+#[test]
+fn old_fights_forget_the_sprints_saved_as_skills() {
+    let folder = std::env::temp_dir().join(format!("sprints-{}", std::process::id()));
+    let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
+    let drift = aaru_core::combat::Cast {
+        kind: Move::Skill,
+        paid: false,
+        skill: Some(11092),
+        ..fight.casts[0]
+    };
+    let sprint = |at| aaru_core::combat::Cast {
+        at,
+        skill: Some(11094),
+        ..drift
+    };
+    fight.casts = vec![drift, sprint(drift.at + 770), sprint(drift.at + 2090)];
+    save(&folder, &fight).unwrap();
+    let read = load(&folder, fight.started().unwrap()).unwrap();
+    assert_eq!(read.casts, [drift]);
+    fs::remove_dir_all(&folder).unwrap();
+}
+
 /// Faruzan's skill used to be saved without its origin.
 #[test]
 fn old_fights_get_the_right_origin() {
@@ -127,10 +150,22 @@ fn old_fights_get_the_right_origin() {
     let mut fight: Fight = serde_json::from_str(SAVED).unwrap();
     fight.hits[0].origin = Origin::Other;
     fight.hits[0].ability = Some(hash("Avatar_Faruzan_Elemental_Art"));
+    // An attack with the weapon without any effect, then the sword of Raiden's burst.
+    let mut attack = fight.hits[0].clone();
+    (attack.ability, attack.step) = (None, Some(Move::Normal(1)));
+    let mut sword = attack.clone();
+    sword.element = Element::Electro;
+    sword.source = Source::Avatar {
+        entity: 16777217,
+        avatar: 10000052,
+        team: true,
+    };
+    fight.hits.extend([attack, sword]);
     save(&folder, &fight).unwrap();
     let read = load(&folder, fight.started().unwrap()).unwrap();
     let origins: Vec<_> = read.hits.iter().map(|h| h.origin).collect();
-    assert_eq!(origins, [Origin::Skill, Origin::Other]);
+    let expected = [Origin::Skill, Origin::Other, Origin::Attack, Origin::Burst];
+    assert_eq!(origins, expected);
     fs::remove_dir_all(&folder).unwrap();
 }
 

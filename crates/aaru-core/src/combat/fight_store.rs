@@ -13,6 +13,7 @@ use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 
+use crate::account::gear;
 use crate::combat::{Cast, Fight, Hit};
 
 const EXTENSION: &str = ".json.gz";
@@ -44,6 +45,9 @@ pub fn load(folder: &Path, at: i64) -> Result<Fight> {
     GzDecoder::new(file).read_to_end(&mut json)?;
     let mut fight: Fight =
         serde_json::from_slice(&json).with_context(|| path.display().to_string())?;
+    // Up to 0.1.6, sprints such as Mizuki's in her drift were saved as skills.
+    let is_cast = |skill| gear::cast(skill).is_some();
+    fight.casts.retain(|c| c.skill.is_none_or(is_cast));
     fight.casts.iter_mut().for_each(Cast::reread);
     fight.hits.iter_mut().for_each(Hit::reread);
     fight.absorbed.iter_mut().for_each(Hit::reread);

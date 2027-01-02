@@ -16,6 +16,10 @@ How attacks become `N1`, `E` or `Q`, and how far the gcsim export is from the ga
   the public data. `STANCES` does the same for shots, by the effect that fires
   them, and `N` alone counts the shots that look the same (Clorinde).
 - Aimed shots come from `Avatar_*_ShootArrow_Aiming`.
+- Some presses drawn as a skill only move the character: the sprints of Mizuki (in her drift),
+  Iansan, Sandrone and Vesna, those of Ayaka and Mona, the special jumps. `tools/build_gear.py`
+  leaves them out, by their cost in stamina or their name. Mizuki's were counted as more skills
+  up to 0.1.6; they are also left out of the saved fights when they are opened.
 - `hE`, a held skill: the press itself (`[cast]`) is the same as for a tap. What tells it
   comes 0.1 to 0.4 s later, in the reports of effects (`[effect]` in `protocol.toml`):
   some steps only follow a hold. `data/holds.toml` lists them, built by

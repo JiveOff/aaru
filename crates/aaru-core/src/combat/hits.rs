@@ -215,7 +215,7 @@ impl Combat {
             .get(&attacker)
             .or_else(|| self.made_by.get(&caster?));
         let ability = self.effect(strike);
-        Hit {
+        let mut hit = Hit {
             at,
             attacker,
             owner,
@@ -237,7 +237,9 @@ impl Combat {
             impact: result
                 .message(p.hit.collision)
                 .and_then(|collision| point(collision.message(p.hit.point)?)),
-        }
+        };
+        hit.reread();
+        hit
     }
 
     pub(super) fn count(&mut self, hit: Hit, absorbed: f32) {

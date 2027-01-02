@@ -29,7 +29,7 @@ Co-op has not been tested yet: fights with other players may be wrong or incompl
 - **A timeline of the fight** under the DPS chart: who is on the field and what they play,
   the energy of each character, when their burst was ready, their HP, and the particles
   wasted on a full gauge. The **reactions** of each character are marked there, and so are
-  the swaps and buffs from just before the first hit. Zoom in with Ctrl and the mouse wheel,
+  what you prepared just before the first hit. Zoom in with Ctrl and the mouse wheel,
   or switch from the DPS to **each hit**, one by one.
 - **Buffs and debuffs** on the same timeline: who buffs whom, when and by how much. Click a
   hit to see what was active when it landed, on your character and on the enemy.

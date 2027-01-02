@@ -1,8 +1,11 @@
 //! Elemental reactions, as the game reports them each time one is triggered.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
 use serde::{Deserialize, Serialize};
 
-use crate::combat::Element;
+use crate::combat::{Element, origins};
 
 /// Numbers above this one are newer than the public lists.
 const LAST_LISTED: u64 = 37;
@@ -127,6 +130,26 @@ impl Reaction {
             Element::Pyro => Some(Self::Burning),
             _ => None,
         }
+    }
+
+    /// The reaction that this effect of the world is the damage of.
+    pub(crate) fn of_effect(hash: u64) -> Option<Self> {
+        static EFFECTS: LazyLock<HashMap<u64, Reaction>> = LazyLock::new(|| {
+            let named = [
+                ("StarSwirl_Ice", Reaction::StellarSwirl),
+                ("OverGrow_Mushroom_Seed", Reaction::Bloom),
+                // Nilou's cores, and those of Lunar-Bloom.
+                ("OverGrow_Alter_Mushroom_Seed", Reaction::Bloom),
+                ("OverGrow_Mushroom_Fire", Reaction::Burgeon),
+                ("OverGrow_Mushroom_Electric", Reaction::Hyperbloom),
+                ("Electric_Trigger", Reaction::LunarCharged),
+            ];
+            let hashed = |name| origins::hash(&format!("ElementAbility_{name}"));
+            named
+                .map(|(name, reaction)| (hashed(name), reaction))
+                .into()
+        });
+        EFFECTS.get(&hash).copied()
     }
 
     /// "electro_charged", as in the fight format. `None` if it has no known name.
