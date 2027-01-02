@@ -501,14 +501,30 @@ params = [
 elements = ["hydro", "cryo"]
 within = 20000
 
-# Furina's guests take HP from the team when they start an attack.
+# Furina's guests take HP from the team when they start an attack. The time of each was measured.
 [[healthy]]
-of = "Furina"
+gadget = 41089016
 param = "ExtraDMGRatio"
 above = 0.5
 each = 0.1
-within = 1200
-after = 300
+within = 700
+after = 250
+
+[[healthy]]
+gadget = 41089015
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 1000
+after = 600
+
+[[healthy]]
+gadget = 41089013
+param = "ExtraDMGRatio"
+above = 0.5
+each = 0.1
+within = 1250
+after = 550
 
 # Nefer's Veils of Falsehood.
 [[count]]

@@ -574,20 +574,15 @@ impl<'a> Scene<'a> {
             let Some(place) = team.iter().position(|member| member.name == level.of) else {
                 continue;
             };
-            if event.t > from && counts.is_empty() {
-                counts.extend(count(&shares));
+            if event.t > from {
+                counts.push(count(&shares)?);
             }
             shares[place] = Some(level.value / level.max?);
-            if event.t > from {
-                counts.extend(count(&shares));
-            }
         }
-        if counts.is_empty() {
-            counts.extend(count(&shares));
-        }
+        counts.push(count(&shares)?);
         counts.sort_unstable();
         counts.dedup();
-        (!counts.is_empty()).then_some(counts)
+        Some(counts)
     }
 
     /// Whether the file tells an amount of this effect.

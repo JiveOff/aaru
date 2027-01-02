@@ -452,7 +452,7 @@ pub(super) struct Allies {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Healthy {
-    pub of: String,
+    pub gadget: u64,
     pub param: String,
     pub above: f64,
     pub each: f64,

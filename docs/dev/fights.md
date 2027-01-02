@@ -535,8 +535,8 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   takes up to 1 s to follow her HP: 14 real hits only fit with the one from before. The data has
   such a pace for others (Nahida, Raiden, Flins): no real hit needed it.
 - `[[healthy]]`: Furina's guests hit 10% harder for each member of the team above 50% HP when their
-  attack starts, 0.3 to 1.2 s before the hit. Counted from the `hp` events; when the count changes in
-  between, each one is tried, and all of them when the file does not tell the HP.
+  attack starts, 0.25 to 1.25 s before the hit, by guest. Counted from the `hp` events; when the
+  count changes in between, each one is tried, and all of them when the file does not tell the HP.
 - `[[highest]]`: amounts of one effect that do not add up. Nicole's weapon gives 26% to who is on the
   field, and 13% to a Hexerei character off it: the file has both for a while.
 - `[[marked]]`: a mark on enemies that adds flat damage to the next reaction on them, which no event

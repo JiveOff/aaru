@@ -1,5 +1,7 @@
 //! Made-up numbers, with the expected damage worked out by hand.
 
+use std::slice;
+
 use fight_engine::{Check, Problem, Reason, Tables, Topic};
 use serde_json::{Value, json};
 
@@ -2028,7 +2030,8 @@ fn furinas_guests_count_who_has_enough_hp() {
     });
     let hp = |t: i64, of: &str, value: f64| json!({ "t": t, "type": "hp", "of": of, "value": value, "max": 100.0 });
     let check = |events: &[Value], ratio: f64| {
-        let hit = normal(5000, "physical", 1, false, 103.5 * ratio);
+        let mut hit = normal(5000, "physical", 1, false, 103.5 * ratio);
+        hit["gadget"] = json!(41_089_016);
         let file = fight(events.iter().cloned().chain([hit]).collect());
         let check = formula_with(&swapped(&file), &swapped(&tables));
         check.confirmed + check.inferred
@@ -2038,11 +2041,12 @@ fn furinas_guests_count_who_has_enough_hp() {
     assert_eq!(accepted(&both), [false, false, true, false]);
     // What the attack takes comes after the count.
     let [one, two] = both;
-    let taken = [one.clone(), two.clone(), hp(4900, "c2", 49.0)];
+    let taken = [one.clone(), two.clone(), hp(4800, "c2", 49.0)];
     assert_eq!(accepted(&taken), [false, false, true, false]);
     let low = [one.clone(), two.clone(), hp(3000, "c2", 49.0)];
     assert_eq!(accepted(&low), [false, true, false, false]);
     let close = [one.clone(), two, hp(4500, "c2", 49.0)];
     assert_eq!(accepted(&close), [false, true, true, false]);
-    assert_eq!(accepted(&[one]), [true; 4]);
+    assert_eq!(accepted(slice::from_ref(&one)), [true; 4]);
+    assert_eq!(accepted(&[one, hp(4500, "c2", 49.0)]), [true; 4]);
 }
