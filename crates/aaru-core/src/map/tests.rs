@@ -261,15 +261,39 @@ fn each_kind_of_puzzle_has_its_name_and_picture() {
 fn a_note_is_short() {
     let answer = |text: &str| format!(r#"{{"data":{{"info":{{"content":"{text}"}}}}}}"#);
     assert_eq!(
-        note(answer(" Defeat\\n3 slimes ").as_bytes()).unwrap(),
+        note(answer(" Defeat\\n3 slimes ").as_bytes())
+            .unwrap()
+            .words,
         "Defeat 3 slimes"
     );
     assert_eq!(
         note(answer(&"é".repeat(999)).as_bytes())
             .unwrap()
+            .words
             .chars()
             .count(),
         NOTE + 1
     );
     assert!(note(br#"{"data":null}"#).is_err());
+}
+
+#[test]
+fn a_note_can_have_a_picture_of_the_site() {
+    let picture = |address: &str| {
+        let answer = format!(r#"{{"data":{{"info":{{"img":"{address}"}}}}}}"#);
+        note(answer.as_bytes()).unwrap().picture
+    };
+    let known = "https://act-upload.hoyoverse.com/upload/wiki-ys-map/2024/11/20/2/b7_30.png";
+    assert_eq!(picture(known).as_deref(), Some(known));
+    for other in [
+        "",
+        "http://act-upload.hoyoverse.com/a.png",
+        "https://example.org/a.png",
+        "https://example.org/.hoyoverse.com/a.png",
+        "https://hoyoverse.com.example.org/a.png",
+        "https://act-upload.hoyoverse.com/a.png?b=c",
+        "https://me@act-upload.hoyoverse.com/a.png",
+    ] {
+        assert_eq!(picture(other), None, "{other}");
+    }
 }

@@ -4,7 +4,8 @@ use aaru_core::map::Kind as ChestKind;
 use aaru_core::map::world::{Challenge, Chest, Cover, Progress, State};
 
 use super::camera::Camera;
-use super::side::{mark_rows, note_rows};
+use super::picture::Note;
+use super::side::mark_rows;
 use super::state::state_of;
 use super::{Chosen, draw, floating, spot};
 use crate::view::*;
@@ -22,8 +23,7 @@ impl Stats {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let text = self.text().map;
-        let note = self.map_view.note(model);
-        let note = note.map(|note| small_text(note).whitespace_normal());
+        let note = self.note_of(model, cx);
         let mut ticked = None;
         let (at, kind, chest) = match self.map_view.chosen? {
             Chosen::Challenge(group, config) => {
@@ -87,16 +87,14 @@ impl Stats {
         };
         let by_hand = chest.and_then(|c| c.marked).map(|_| self.marked_words());
         let mark = mark.map(|marked| self.mark_button(which, marked, cx));
-        let rows = guards.len()
-            + usize::from(beside.is_some())
-            + note_rows(note.is_some())
-            + mark_rows(mark.is_some());
+        let rows =
+            guards.len() + usize::from(beside.is_some()) + note.rows + mark_rows(mark.is_some());
         let body = detail
             .into_iter()
             .chain(told.and_then(|_| self.words_on(model, which)))
             .chain(by_hand)
             .chain(beside)
-            .chain(note)
+            .chain(note.body)
             .chain(guards)
             .chain(facts.map(small_text))
             .chain(mark);
@@ -130,7 +128,7 @@ impl Stats {
         camera: &Camera,
         scale: f32,
         id: u64,
-        note: Option<Div>,
+        note: Note,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
@@ -161,8 +159,11 @@ impl Stats {
             div().text_color(theme::secondary()).child(detail)
         });
         let facts = self.facts(puzzle.at, None).map(small_text);
-        let rows = note_rows(note.is_some()) + mark_rows(mark.is_some());
-        let body = std::iter::once(detail).chain(note).chain(facts).chain(mark);
+        let rows = note.rows + mark_rows(mark.is_some());
+        let body = std::iter::once(detail)
+            .chain(note.body)
+            .chain(facts)
+            .chain(mark);
         let head = (name, badge, draw::color(state));
         let place = camera.place(puzzle.at, view.bounds.get(), scale);
         Some(self.card(place, puzzle.at, head, rows, body))

@@ -20,7 +20,10 @@ place, and a route can be odd. If something looks wrong,
   to see only those on the map, and again to bring the rest back. The list of worlds shows how
   many are left in the others.
   The eye of a category hides all of it at once, then brings back what you had chosen in it.
-  Under the ground, it shows the plan of the floor you are on, or of the one you pick.
+  Under the ground, it shows the plan of the floor you are on, or of the one you pick. Two sheets
+  on a point, as in the game, mean that it is under the ground: blue when its floor is the one shown.
+  Many points have a picture that a player took: a button on their card shows it, as it can give
+  the solution away.
   It changes world with you.
 - **Names** of nations, regions and places on the map. Under a nation
   or a region, how much of it you have explored. The game does not count the smaller places apart.

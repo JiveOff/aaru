@@ -164,7 +164,7 @@ impl Stats {
         model: &Model,
         camera: &Camera,
         scale: f32,
-        note: Option<Div>,
+        note: Note,
     ) -> Option<AnyElement> {
         let view = &self.map_view;
         let (quest, at) = (view.quest()?, view.quest_place()?);
@@ -184,10 +184,10 @@ impl Stats {
         let title = self.quest_texts.title(quest).to_owned();
         let chapter = self.quest_texts.chapter(quest);
         let approximate = view.point_of_start().is_none().then_some(text.approximate);
-        let rows = note_rows(note.is_some() || approximate.is_some());
+        let rows = note.rows.max(note_rows(approximate.is_some()));
         let body = chapter.map(|chapter| div().text_color(theme::secondary()).child(chapter));
         let body = body.into_iter().chain(first.map(small_text));
-        let body = body.chain(note);
+        let body = body.chain(note.body);
         let body = body.chain(approximate.map(small));
         let gems =
             (quest.primogems > 0).then(|| div().child(primogems(self.text(), quest.primogems)));

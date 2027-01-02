@@ -182,6 +182,10 @@
 - `v1/map/point/info` gives what a player wrote about a point, often nothing: asked when the
   point is chosen. For a chest locked by something unknown, it is the one of the nearest puzzle, 25 m at most, which also says
   what may lock it when the game does not: "Sealed Chest" at 6 m from the one under brambles.
+- The same answer has a picture (`img`) for nearly every point: 78 of 80 taken at random on 2027-01-02. It can spoil the
+  solution, so the card only has a button, and nothing is asked before the click. Aaru asks the
+  site for a smaller one (`x-oss-process`: 100 KB instead of 2 to 9 MB, checked on two of its four
+  hosts), only from `*.hoyoverse.com`. It is never written to disk, and let go with its window.
 - The puzzles are the group 186 of the site, whose names are asked too, in the player's language.
   The game does not say whether most are solved: the map only shows where they are, and the card
   says so, except for the kinds that are followed (`Puzzle::is_followed`). A challenge
@@ -234,13 +238,13 @@
   and without the game. 558 points that the site only flags as underground stay at the surface.
 - A step of a route or a quest that is clicked shows its floor, until the player is on it: then the
   map follows them again. One picked in the list stays.
+- Two sheets on a disc (`paint_layers`), as in the game: under the ground, blue when its floor is the
+  one shown (`Mark::layers`). Points that the site only flags as underground (`icon_sign`), without a
+  floor, have none: there is no plan to open.
 - The overlay shows the plan behind the radar and the guide, and the floor of what is on another
   one. OBS has the same.
 
 ## Names on the map
-- Two sheets on a disc (`paint_layers`), as in the game: under the ground, blue when its floor is the
-  one shown (`Mark::layers`). Points that the site only flags as underground (`icon_sign`), without a
-  floor, have none: there is no plan to open.
 
 - `crates/aaru-core/src/map/regions.rs` asks the site for its names (`v1/map/map_anchor/list`), in the player's language:
   the regions of each map, and the places inside, each with the rectangle that it covers. The name goes
