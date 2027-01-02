@@ -36,6 +36,8 @@ pub(super) struct FloorView {
     here: Option<u64>,
     /// Picked by hand. Otherwise, the map follows the player.
     picked: Option<Level>,
+    /// Picked for a place to go to: once the player is on it, the map follows them again.
+    until_there: bool,
     pub(super) shown: Level,
     /// Its plan is there. Those before it are leaving.
     plan: Option<u64>,
@@ -73,15 +75,32 @@ impl FloorView {
         self.shown.has(self.of_point(id))
     }
 
+    /// The floor of a place that the map goes to.
     pub(super) fn open(&mut self, floor: Option<u64>) {
-        let level = Level::of(floor);
-        if self.known.is_some() && !(self.shown == Level::All && floor.is_none()) {
-            self.picked = Some(level);
+        let covered = match self.picked {
+            Some(level) => level != Level::All,
+            None => self.here.is_some(),
+        };
+        if self.known.is_some() && (floor.is_some() || covered) {
+            self.pick(Level::of(floor));
+            self.until_there = true;
         }
     }
 
     pub(super) fn open_all(&mut self) {
-        self.picked = Some(Level::All);
+        self.pick(Level::All);
+    }
+
+    fn pick(&mut self, level: Level) {
+        self.picked = Some(level);
+        self.until_there = false;
+    }
+
+    fn arrive(&mut self, here: Option<u64>) {
+        self.here = here;
+        if self.until_there && self.picked == Some(Level::of(here)) {
+            self.follow();
+        }
     }
 
     /// `playing`: on this map. `in_sight`: whether some of this floor is.
@@ -107,7 +126,10 @@ impl MapView {
             let floor = floor.around(model.world.floor, self.map.place(at))?;
             Some(floor.id)
         });
-        self.floors.here = here;
+        match playing {
+            Some(_) => self.floors.arrive(here),
+            None => self.floors.here = None,
+        }
         let bounds = self.bounds.get();
         let near = camera.zoom >= PICTURES_FROM && bounds.size.width > px(0.);
         let [first, last] = camera.sight(bounds, 0.);
@@ -355,7 +377,7 @@ impl Stats {
             .children(is_here.then(|| dot(draw::player())))
             .children(count.map(small_text))
             .on_click(cx.listener(move |this, _, _, cx| {
-                this.map_view.floors.picked = Some(level);
+                this.map_view.floors.pick(level);
                 cx.notify();
             }))
             .into_any_element()
@@ -383,6 +405,26 @@ mod tests {
         assert_eq!(view.choose(true, |_| true), Level::Surface);
         view.follow();
         assert_eq!(view.choose(true, |_| true), Level::Surface);
+    }
+
+    #[test]
+    fn shows_the_floor_of_a_place_until_the_player_is_there() {
+        let mut view = FloorView {
+            known: Some(Arc::new(Floors::default())),
+            ..FloorView::default()
+        };
+        view.open(Some(1));
+        view.arrive(None);
+        assert_eq!(view.picked, Some(Level::Floor(1)));
+        view.arrive(Some(1));
+        assert_eq!(view.picked, None);
+        // Back to the surface, from under the ground.
+        view.open(None);
+        assert_eq!(view.picked, Some(Level::Surface));
+        // Picked in the list, it stays.
+        view.pick(Level::Floor(1));
+        view.arrive(Some(1));
+        assert_eq!(view.picked, Some(Level::Floor(1)));
     }
 
     #[test]

@@ -232,6 +232,8 @@
   checked with a real walk.**
 - On the page, the points of the other floors are hidden, at the surface too, except from afar
   and without the game. 558 points that the site only flags as underground stay at the surface.
+- A step of a route or a quest that is clicked shows its floor, until the player is on it: then the
+  map follows them again. One picked in the list stays.
 - The overlay shows the plan behind the radar and the guide, and the floor of what is on another
   one. OBS has the same.
 
