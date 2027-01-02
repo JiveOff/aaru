@@ -66,6 +66,7 @@ Read only the one your work touches, and write what you learn there rather than 
 | `crates/aaru-core/src/account/quests.rs`, `config/quest_points.toml` | Which World Quests the points of the official map stand for. |
 | `crates/aaru-core/src/online/images/map_picture.rs`, `crates/aaru/src/view/map/picture.rs` | The picture that a player put on a point, and its window. |
 | `crates/aaru-core/src/map/regions.rs`, `crates/aaru/src/view/map/names.rs` | The names of the nations, regions and places on the map. |
+| `crates/aaru-core/src/map/wanderer.rs` | Where the Unusual Hilichurl was seen, and where it is not. |
 | `crates/aaru-core/src/map/found.rs` | The points that the player marked as found on the Map page. |
 | `crates/aaru-core/src/account/sessions.rs`, `crates/aaru/src/view/sessions.rs` | When each account was played, and the list in the settings. |
 | `crates/aaru-core/src/map/ticks.rs`, `crates/aaru/src/view/map/import.rs` | The points that the player ticked on the official map, and the window to paste them. `crates/aaru-core/src/map/teyvat_map.rs` reads those of Teyvat.me's map. |

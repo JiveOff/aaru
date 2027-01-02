@@ -52,7 +52,7 @@ pub(super) struct Mark {
     pub size: f32,
     /// Under the ground, and whether its floor is the one shown.
     pub layers: Option<bool>,
-    /// Enemies that are not back.
+    /// Enemies that are not there now.
     pub beaten: bool,
 }
 

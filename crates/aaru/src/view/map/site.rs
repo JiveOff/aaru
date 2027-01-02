@@ -1,8 +1,10 @@
 //! Everything else that the official map has, by group: off until the player turns it on.
 
+use aaru_core::account::achievements::TABLE;
 use aaru_core::account::quests::{self, LABEL};
 use aaru_core::map::camps;
 use aaru_core::map::routes::{Gate, Kind as GateKind};
+use aaru_core::map::wanderer::{self, Spot};
 use aaru_core::map::world::Progress;
 use aaru_core::map::{Group, Label, Official, PUZZLES, Place, Puzzle};
 
@@ -245,6 +247,17 @@ impl MapView {
         points.into_iter().collect()
     }
 
+    /// What is known of the places of the Unusual Hilichurl.
+    fn wandering(&self, model: &Model, group: u64, label: u64) -> HashMap<u64, Spot> {
+        if label != wanderer::LABEL {
+            return HashMap::new();
+        }
+        let now = Local::now().timestamp_millis();
+        let places = self.found(group, label);
+        let spots = model.wanderer.spots(self.map, places, now);
+        spots.into_iter().collect()
+    }
+
     /// The points of the kinds turned on. From afar, those of a kind that are close to each
     /// other make a pile.
     pub(super) fn places(
@@ -278,9 +291,16 @@ impl MapView {
             let beaten = self.beaten(model, group, label.id);
             let (beaten, places): (Vec<&Place>, Vec<&Place>) =
                 places.into_iter().partition(|p| beaten.contains_key(&p.id));
+            let spots = self.wandering(model, group, label.id);
+            let (known, places): (Vec<&Place>, Vec<&Place>) =
+                places.into_iter().partition(|p| spots.contains_key(&p.id));
+            let is_here = |p: &&Place| matches!(spots[&p.id], Spot::Here(_));
+            let (here, empty): (Vec<&Place>, Vec<&Place>) = known.into_iter().partition(is_here);
             let all = [
                 (places, None, false),
                 (beaten, None, true),
+                (empty, None, true),
+                (here, Some(State::Ready), false),
                 (open, Some(State::Ready), false),
                 (ticked, Some(State::Opened), false),
             ];
@@ -628,16 +648,23 @@ impl Stats {
         }
         let text = self.text();
         let back = view.beaten(model, group, label.id).get(&id).copied();
+        let spot = view.wandering(model, group, label.id).remove(&id);
         let words = match () {
             () if finished => Some(secondary(text.quests.point_done)),
             () if ticked => self.ticked_words(model),
             () => back.map(|at| secondary(format!("{} {}.", text.map.back_at, clock(at, "%H:%M")))),
         };
+        let words = words.or_else(|| {
+            let (words, at) = text.map.wanderer.words(spot?);
+            Some(secondary(format!("{words} {}.", clock(at, "%H:%M"))))
+        });
         let facts = self.facts(at, None).map(small_text);
         let quests = self.quest_lines(model, id);
-        let rows = rows + quests.len();
+        let count = (label.id == wanderer::LABEL).then(|| self.times_beaten(model));
+        let rows = rows + quests.len() + usize::from(count.is_some());
         let body = words
             .into_iter()
+            .chain(count.flatten())
             .chain(quests)
             .chain(note.body)
             .chain(facts);
@@ -647,8 +674,10 @@ impl Stats {
             text.quests.is_done
         } else if ticked {
             text.map.import.ticked
-        } else if back.is_some() {
+        } else if back.is_some() || matches!(spot, Some(Spot::Beaten(_))) {
             text.map.beaten
+        } else if let Some(spot) = spot {
+            text.map.wanderer.badge(spot)
         } else if open {
             text.quests.is_open
         } else {
@@ -658,11 +687,25 @@ impl Stats {
         let name = name.map_or_else(|| label.name.clone().into(), SharedString::from);
         let state = match () {
             () if ticked => Some(State::Opened),
-            () => open.then_some(State::Ready),
+            () => (open || matches!(spot, Some(Spot::Here(_)))).then_some(State::Ready),
         };
         let head = (name, badge, draw::color(state));
         let on_screen = camera.place(at, view.bounds.get(), scale);
         Some(self.card(on_screen, at, head, rows, body))
+    }
+
+    /// The achievement for beating the Unusual Hilichurl, and how far the player is.
+    fn times_beaten(&self, model: &Model) -> Option<Div> {
+        let all = wanderer::ACHIEVEMENTS.iter();
+        let mut all = all.filter_map(|id| TABLE.achievements.iter().find(|a| a.id == *id));
+        let progress = |id| model.account.achievements.get(&id);
+        let next = all.find(|a| !progress(a.id).is_some_and(|p| p.done))?;
+        let current = progress(next.id)?.current.min(next.progress);
+        let title = self.achievement_texts.title(next.id);
+        Some(small_text(format!(
+            "{title} · {current} / {}",
+            next.progress
+        )))
     }
 
     pub(super) fn site_rows(&self, query: &str, cx: &mut Context<Self>) -> Vec<AnyElement> {
