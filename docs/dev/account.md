@@ -5,7 +5,7 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 ## Accounts
 
 - `%APPDATA%\Aaru\<UID>\` holds one account's `characters.json`,
-  `account.json`, `history.jsonl`, `marks.json`, `wishes.json` and the `fights` folder.
+  `account.json`, `history.jsonl`, `marks.json`, `wishes.json`, `gifts.json` and the `fights` folder.
   Settings and `protocol.toml` stay in `Aaru\` and are shared.
 - The UID is only known with the profile, which may come after the characters
   and the inventory. Until the character list arrives, messages about the player
@@ -116,6 +116,19 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
 - Seen in a capture: a single wish and a ten-pull on the character banner, with
   3-star weapons and a 4-star character. Never seen: a 4-star weapon, a 5-star, a
   character the player did not have, other banners.
+
+### Characters that no wish gave
+
+- `crates/aaru-core/src/wishes/gifts.rs`, shown by `crates/aaru/src/view/gifts.rs` on the Wishes page.
+  A character counts for one copy, each constellation for another, and so does a Stella Fortuna not
+  used yet. Less the wishes for that character, the rest came from elsewhere, or from a wish that
+  the game forgot: nothing tells them apart, so only the player says it.
+- Each character has two Stella Fortuna in the game's data, 1100 (or 5000 from the character 100 on)
+  and 6000 plus its number. Both are counted. Which one an event gives was not seen in a capture.
+- Copies past the sixth constellation are not known: the game turns them into something else.
+- The Travelers, their doubles and the Manekins are left out.
+- `gifts.json` is only what the player typed. It is read again before each change, and a damaged
+  one is set aside.
 
 ## History of the currencies
 

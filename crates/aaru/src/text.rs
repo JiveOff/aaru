@@ -14,6 +14,7 @@ mod exploration;
 mod export;
 mod fight;
 mod fights;
+mod gifts;
 mod goals;
 mod inventory;
 mod ledger;
@@ -79,6 +80,7 @@ pub struct Text {
     pub export: &'static export::Export,
     pub fight: &'static fight::Fight,
     pub fights: &'static fights::Fights,
+    pub gifts: &'static gifts::Gifts,
     pub goals: &'static goals::Goals,
     pub inventory: &'static inventory::Inventory,
     pub ledger: &'static ledger::Ledger,
@@ -141,6 +143,7 @@ static ENGLISH: Text = Text {
     export: &export::ENGLISH,
     fight: &fight::ENGLISH,
     fights: &fights::ENGLISH,
+    gifts: &gifts::ENGLISH,
     goals: &goals::ENGLISH,
     inventory: &inventory::ENGLISH,
     ledger: &ledger::ENGLISH,
@@ -203,6 +206,7 @@ static FRENCH: Text = Text {
     export: &export::FRENCH,
     fight: &fight::FRENCH,
     fights: &fights::FRENCH,
+    gifts: &gifts::FRENCH,
     goals: &goals::FRENCH,
     inventory: &inventory::FRENCH,
     ledger: &ledger::FRENCH,

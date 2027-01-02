@@ -437,3 +437,20 @@ fn the_account_being_played_cannot_be_deleted() {
     model.wish_outcome = WishOutcome::Reading(0);
     assert!(!model.can_delete(Some(2)));
 }
+
+#[test]
+fn what_the_player_says_of_a_character_changes_at_once() {
+    use aaru_core::wishes::gifts::{Gift, Source};
+
+    let mut model = model();
+    let version = model.version;
+    let gift = Gift {
+        avatar: 10000021,
+        copies: 1,
+        source: Source::Event,
+        note: String::new(),
+    };
+    model.tell_gifts(|gifts| gifts.add(gift.clone())).unwrap();
+    assert_eq!(model.gifts.of(10000021).next(), Some(&gift));
+    assert!(model.version > version);
+}

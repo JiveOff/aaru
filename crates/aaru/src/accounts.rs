@@ -25,6 +25,7 @@ use aaru_core::map::unfinished::Shelf;
 use aaru_core::map::world::World;
 use aaru_core::protocol::Command;
 use aaru_core::wishes::History;
+use aaru_core::wishes::gifts::Gifts;
 use aaru_core::{protocol, wishes};
 use chrono::Local;
 
@@ -33,7 +34,7 @@ pub use self::files::{
     note_alert, saved_ledger, saved_wishes, write,
 };
 use self::files::{
-    adopt, folder, list, read, saved_fights, saved_marks, saved_sessions, set_aside,
+    adopt, folder, list, read, saved_fights, saved_gifts, saved_marks, saved_sessions, set_aside,
 };
 use crate::alerts::Said;
 use crate::engine::{Engine, KEPT_HISTORY, Model, Status};
@@ -51,6 +52,9 @@ pub const GOALS: &str = "goals.json";
 pub const MARKS: &str = "marks.json";
 
 pub const WISHES: &str = "wishes.json";
+
+/// Where the characters that no wish gave come from, as the player said.
+pub const GIFTS: &str = "gifts.json";
 
 pub const LEDGER: &str = "ledger.json";
 
@@ -83,9 +87,9 @@ pub const SESSIONS: &str = "sessions.json";
 pub const FIGHTS: &str = "fights";
 
 /// Everything kept about an account. A new file must be added here.
-const ALL: [&str; 18] = [
+const ALL: [&str; 19] = [
     ROSTER, ACCOUNT, HISTORY, GOALS, MARKS, WISHES, LEDGER, CHESTS, CHALLENGES, HARVEST, TICKS,
-    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED,
+    FOUND, PASSED, TRAIL, SESSIONS, FIGHTS, ALERTS, UNFINISHED, GIFTS,
 ];
 
 /// The game sends everything at once when a player logs in, in no known order.
@@ -137,6 +141,7 @@ impl Model {
         self.wishes = uid
             .and_then(|uid| saved_wishes(uid).ok())
             .unwrap_or_default();
+        self.gifts = saved_gifts(uid).unwrap_or_default();
         self.ledger = uid
             .and_then(|uid| saved_ledger(uid).ok())
             .unwrap_or_default()
@@ -166,6 +171,7 @@ impl Model {
         self.unfinished = Shelf::default();
         self.goals.clear();
         self.wishes = History::default();
+        self.gifts = Gifts::default();
         self.ledger = Arc::default();
         self.ledger_outcome = Outcome::default();
         self.uid = None;
@@ -331,6 +337,7 @@ impl Model {
         }
         self.uid = Some(uid);
         self.wishes = saved_wishes(uid).unwrap_or_default();
+        self.gifts = saved_gifts(Some(uid)).unwrap_or_default();
         self.ledger = saved_ledger(uid).unwrap_or_default().into();
         (self.unsaved.roster, self.unsaved.harvest) = (true, true);
         self.unsaved.account = true;
@@ -370,6 +377,23 @@ impl Model {
         self.found.mark(map, point, found);
         self.save_now(FOUND, serde_json::to_vec(&self.found));
         self.touch();
+    }
+
+    /// Changes what the player said of their characters. Read again first: the file may have been
+    /// locked when the account was loaded, and nothing else could give it back.
+    pub fn tell_gifts(&mut self, change: impl FnOnce(&mut Gifts)) -> io::Result<()> {
+        let path = file(self.uid, GIFTS).filter(|_| self.persistent && self.uid.is_some());
+        if path.is_some() {
+            self.gifts = saved_gifts(self.uid)?;
+        }
+        let mut gifts = self.gifts.clone();
+        change(&mut gifts);
+        if let Some(path) = path {
+            gifts.save(&path)?;
+        }
+        self.gifts = gifts;
+        self.touch();
+        Ok(())
     }
 
     pub fn alerts_said(&self) -> Said {
