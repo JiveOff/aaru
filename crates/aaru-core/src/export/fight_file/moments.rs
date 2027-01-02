@@ -52,6 +52,12 @@ pub(super) fn hits(fight: &Fight, refs: &mut Refs, add: &mut impl FnMut(i64, Eve
             add(hit.at, Event::Absorbed(blow));
         }
     }
+    let end = fight.last_at();
+    for hit in fight.blocked.iter().filter(|h| Some(h.at) <= end) {
+        if let Some(blow) = refs.blow(hit) {
+            add(hit.at, Event::Blocked(blow));
+        }
+    }
 }
 
 pub(super) fn reactions(fight: &Fight, refs: &mut Refs, add: &mut impl FnMut(i64, Event)) {

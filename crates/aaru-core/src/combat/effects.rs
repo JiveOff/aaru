@@ -82,6 +82,8 @@ impl Combat {
             if kind == Some(p.effect.kind) {
                 self.buff(at, target, entry, data);
                 self.effect_step(at, target, entry, data);
+            } else if kind == Some(p.particle.made) {
+                self.makes_energy(at, target, entry, data);
             } else if kind == Some(p.effect.timer) {
                 self.aura_told(at, target, entry, data);
                 self.timer(at, target, entry, data);
@@ -98,6 +100,7 @@ impl Combat {
     }
 
     fn taken_off(&mut self, at: i64, target: EntityId, number: u64) {
+        self.shield_ends(at, (target, number));
         buffs::end(&mut self.buffs, target, number, at);
         self.ended
             .retain(|b| b.end.is_some_and(|end| at - end < LINGER_MS));
@@ -117,6 +120,13 @@ impl Combat {
         }
     }
 
+    /// The effect that the packet names, or the one that has this number on its caster.
+    fn named(&self, ability: Option<(EntityId, u64)>, data: Option<Message>) -> Option<u64> {
+        let p = &protocol::current().effect;
+        let told = data.and_then(|d| d.message(p.effect)?.int(p.effect_hash));
+        told.or_else(|| self.abilities.get(&ability?).copied())
+    }
+
     fn buff(&mut self, at: i64, target: EntityId, entry: Message, data: Option<Message>) {
         let p = &protocol::current().effect;
         let head = entry.message(p.head);
@@ -126,15 +136,20 @@ impl Combat {
         };
         // Also when the end of the one before was missed.
         self.taken_off(at, target, number);
-        if int(data, p.ended) == Some(1) || !buffs::follows(self.kind(target)) {
+        if int(data, p.ended) == Some(1) {
             return;
         }
         let caster = int(head, p.caster).unwrap_or(target);
         let ability = int(head, p.number).map(|number| (caster, number));
-        let effect = int(data.and_then(|d| d.message(p.effect)), p.effect_hash)
-            .or_else(|| self.abilities.get(&ability?).copied());
+        let effect = self.named(ability, data);
         // The first step is left out.
         let step = int(head, p.step).unwrap_or_default();
+        if let Some(effect) = effect {
+            self.shield_starts(at, (target, number), caster, effect, step);
+        }
+        if !buffs::follows(self.kind(target)) {
+            return;
+        }
         let own = caster == target && matches!(self.kind(target), Some(Kind::Monster(_)));
         let effect = effect.or_else(|| {
             let (_, number) = ability.filter(|_| own)?;
@@ -146,14 +161,7 @@ impl Combat {
         if let Some(effect) = effect {
             self.aura_starts(at, (target, number), effect, step);
         }
-        let told = data.into_iter().flat_map(|d| d.messages(p.property));
-        let mut told = told
-            .filter_map(|property| {
-                let name = property.message(p.property_name)?.int(p.effect_hash)?;
-                // A zero value is left out.
-                Some((name, property.float(p.property_value).unwrap_or_default()))
-            })
-            .peekable();
+        let mut told = amounts(data).peekable();
         let computed = effect.and_then(|effect| {
             buffs::computed(effect, step, |name| match own {
                 // What the enemy's effects share can change without a new start.
@@ -250,14 +258,11 @@ impl Combat {
         };
         // It does not go down during a pause.
         let until = self.stopped.unwrap_or(at) + ms(left);
-        let timer = Lasts {
-            from: until - ms(100.0),
-            until,
-        };
+        let timer = Lasts::new(until - ms(100.0), until);
         let mut started = self.started.iter_mut();
         let found = started.find(|(_, s)| s.place == Some(place));
         let driver = found.map(|(key, started)| {
-            started.timer = Some(timer);
+            started.timer = Some(timer.same_unit(started.timer));
             *key
         });
         let started = &self.started;
@@ -283,7 +288,7 @@ impl Combat {
         buffs
             .chain(givers)
             .flatten()
-            .for_each(|lasts| *lasts = timer);
+            .for_each(|lasts| *lasts = lasts.retold(timer));
     }
 
     fn own_effect(&mut self, id: EntityId, number: u64, step: u64) -> Option<u64> {
@@ -315,6 +320,7 @@ impl Combat {
         self.buffs.retain(|b| stays(b.target));
         self.ended.retain(|b| stays(b.target));
         self.givers.retain(|g| stays(g.target));
+        self.shields.retain(|_, s| s.target.is_none_or(stays));
         self.cryo.retain(|target, _| stays(*target));
         self.auras.retain(|(target, _), _| stays(*target));
         self.started.retain(|(caster, ..), _| stays(*caster));
@@ -611,4 +617,15 @@ impl buffs::Known for (&Combat, Giver) {
         let told = combat.shared_params.get(&(giver.caster, name));
         told.map(|(_, at)| *at)
     }
+}
+
+/// The stats that the packet tells, by the hash of their name.
+fn amounts(data: Option<Message<'_>>) -> impl Iterator<Item = (u64, f32)> {
+    let p = &protocol::current().effect;
+    let told = data.into_iter().flat_map(|d| d.messages(p.property));
+    told.filter_map(|property| {
+        let name = property.message(p.property_name)?.int(p.effect_hash)?;
+        // A zero value is left out.
+        Some((name, property.float(p.property_value).unwrap_or_default()))
+    })
 }

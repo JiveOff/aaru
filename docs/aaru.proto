@@ -363,7 +363,7 @@ message Event {
   string type = 1;
   sint32 t = 2;
 
-  // hit and absorbed
+  // hit, absorbed and blocked
   optional string from = 3;
   optional string to = 4;
   optional double damage = 5;
@@ -422,8 +422,17 @@ message Event {
   // motion
   optional string state = 31;
 
+  // heal, with from and to
+  optional double amount = 40;
+  optional double gained = 41;
+  optional bool food = 42;
+
+  // particle, with from, until, element, ability and ability_hash
+  optional bool orb = 43;
+
   // position, with of: the two axes of the ground around the height
   repeated double at = 36;
 
-  // application uses from, to and element; swap uses to
+  // application uses from, to and element; swap uses to; energy uses from;
+  // shield uses from, to, until, ability and ability_hash
 }

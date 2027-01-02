@@ -407,6 +407,7 @@ mod tests {
             max: Some(100.0),
             change: Some(change),
             cause: Some(cause),
+            maker: None,
         }
     }
 

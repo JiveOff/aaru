@@ -1132,6 +1132,10 @@
               "energy",
               "special_energy",
               "bond",
+              "heal",
+              "shield",
+              "blocked",
+              "particle",
               "buff",
               "press",
               "move",
@@ -1286,6 +1290,20 @@
           },
           "only": {
             "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "HP given by a `heal`."
+          },
+          "gained": {
+            "type": "number",
+            "description": "HP really gained."
+          },
+          "food": {
+            "type": "boolean"
+          },
+          "orb": {
+            "type": "boolean"
           },
           "value": {
             "type": "number"

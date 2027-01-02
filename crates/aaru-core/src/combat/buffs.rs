@@ -15,8 +15,8 @@ pub use self::lines::{Line, sum};
 pub(crate) use self::stat::element_key;
 pub use self::stat::{Attack, Bonus, Scope, Stat};
 pub(crate) use self::table::{
-    Known, OwnEffects, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
-    is_burst_energy, is_cryo, is_resonance, lasts, told, uses_event,
+    Known, OwnEffects, Reach, bonuses, computed, depends, driver, fight_prop, follows, has_bonuses,
+    is_burst_energy, is_cryo, is_resonance, lasts, shield, shield_name, told, uses_event,
 };
 use self::table::{Step, TABLE, names, step};
 use crate::combat::origins::hash;
@@ -106,6 +106,50 @@ pub struct Buff {
 pub struct Lasts {
     pub from: i64,
     pub until: i64,
+    /// Its length in the game's data: hits that slow it down move `from` and `until`.
+    whole: i64,
+    /// Its timer counts seconds.
+    seconds: bool,
+}
+
+impl Lasts {
+    /// The time that a hundred takes at the rate of a timer in percent.
+    const SECONDS: i64 = 100_000;
+
+    pub(crate) fn new(from: i64, until: i64) -> Self {
+        Self {
+            from,
+            until,
+            whole: until - from,
+            seconds: false,
+        }
+    }
+
+    /// Some timers count seconds, one by one, and not percent. While hits slow them down, only
+    /// what came before tells.
+    pub(crate) fn same_unit(self, before: Option<Self>) -> Self {
+        let hundred = self.until - self.from;
+        let before = self.seconds || before.is_some_and(|before| before.seconds);
+        let seconds = hundred == Self::SECONDS || before && hundred > Self::SECONDS;
+        Self { seconds, ..self }
+    }
+
+    /// What the game told of this one. In seconds, a hundred is not the whole.
+    pub(crate) fn retold(self, timer: Self) -> Self {
+        let Self { until, seconds, .. } = timer.same_unit(Some(self));
+        let hundred = timer.until - timer.from;
+        let length = if seconds {
+            hundred * self.whole / Self::SECONDS
+        } else {
+            hundred
+        };
+        Self {
+            from: until - length,
+            until,
+            whole: self.whole,
+            seconds,
+        }
+    }
 }
 
 /// When a bonus applies, besides the kind of hit.
@@ -208,7 +252,7 @@ impl Buff {
     /// Share and milliseconds left. `None` too when it goes on after its end: it was given
     /// again without a word.
     pub(crate) fn time_left(&self, now: i64) -> Option<(f32, i64)> {
-        let Lasts { from, until } = self.lasts?;
+        let Lasts { from, until, .. } = self.lasts?;
         let left = until - now;
         (left > 0).then(|| ((left as f32 / (until - from) as f32).min(1.), left))
     }
