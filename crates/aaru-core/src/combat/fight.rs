@@ -462,8 +462,10 @@ impl Fight {
             Source::Unattributed => r.target == hit.target,
             source => r.source == source,
         };
-        let recent = |r: &&Triggered| by(r) && (0..=REACTION_MS).contains(&(hit.at - r.at));
-        let mut recent = self.reactions.iter().rev().filter(recent);
+        let end = self.reactions.partition_point(|r| r.at <= hit.at);
+        let before = self.reactions[..end].iter().rev();
+        let recent = before.take_while(|r| hit.at - r.at <= REACTION_MS);
+        let mut recent = recent.filter(|r| by(r));
         let found = recent.find_map(|r| {
             let fits = !named || r.reaction == Reaction::Burgeon;
             (fits && r.reaction.deals_at_once(hit.element)).then_some(r.reaction)
