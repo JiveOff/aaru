@@ -94,7 +94,7 @@ mod system {
     use windows_registry::CURRENT_USER;
 
     use super::{Alert, CLICKED, SEEN};
-    use crate::settings;
+    use crate::folders;
 
     const ID: &HSTRING = h!("JiveOff.Aaru");
     const KEY: &str = r"Software\Classes\AppUserModelId\JiveOff.Aaru";
@@ -170,7 +170,7 @@ mod system {
     fn declare() -> Result<()> {
         let key = CURRENT_USER.create(KEY)?;
         key.set_string("DisplayName", "Aaru")?;
-        if let Some(icon) = settings::file(ICON)
+        if let Some(icon) = folders::state(ICON)
             && fs::write(&icon, include_bytes!("../assets/logo/tray.png")).is_ok()
         {
             key.set_hstring("IconUri", &HSTRING::from(icon.as_path()))?;
@@ -180,7 +180,7 @@ mod system {
 
     pub fn undeclare() {
         let _ = CURRENT_USER.remove_tree(KEY);
-        if let Some(icon) = settings::file(ICON) {
+        if let Some(icon) = folders::state(ICON) {
             let _ = fs::remove_file(icon);
         }
     }

@@ -2,8 +2,22 @@
 
 [All pages](README.md)
 
-Aaru has no server, no account and no telemetry. What it knows about you is stored in
-`%APPDATA%\Aaru`, on your PC. Only this goes out:
+Aaru has no server, no account and no telemetry. What it knows about you is stored on
+your PC: your settings in `%APPDATA%\Aaru`, and the rest in the folders of `%LOCALAPPDATA%\Aaru`:
+
+- `data`: your accounts, fights and wishes.
+- `state`: small notes that Aaru keeps for itself.
+- `cache`: what can be downloaded again, such as the game's images.
+
+On Linux, these are the folders, unless your system's `XDG_*` variables say otherwise:
+
+- `~/.config/Aaru`: your settings.
+- `~/.local/share/Aaru`: your accounts, fights and wishes, and the keys for Teyvat.me. An installed
+  Aaru is there too.
+- `~/.local/state/Aaru`: small notes that Aaru keeps for itself.
+- `~/.cache/Aaru`: what can be downloaded again, such as the game's images.
+
+Only this goes out:
 
 | What | To | When |
 |---|---|---|

@@ -1,4 +1,5 @@
 use super::*;
+use crate::folders::tests::{a_player, content, names, write as write_in};
 
 #[test]
 fn aaru_has_a_folder_of_its_own() {
@@ -34,25 +35,273 @@ fn only_our_files_are_removed() {
     fs::remove_dir_all(&folder).unwrap();
 }
 
+/// The usual folder of the program is also that of the data, in which Aaru may have been used
+/// before it was installed.
+#[cfg(target_os = "linux")]
 #[test]
-fn images_follow_the_program() {
-    let folder = std::env::temp_dir().join(format!("aaru-images-{}", std::process::id()));
-    let (from, to) = (folder.join("data"), folder.join("program"));
-    for (place, file) in [
-        (&from, "avatars/1.png"),
-        (&from, "2"),
-        (&to, "avatars/3.png"),
-    ] {
-        let file = place.join(file);
-        fs::create_dir_all(file.parent().unwrap()).unwrap();
-        fs::write(file, "image").unwrap();
+fn the_program_goes_beside_the_data() {
+    let place = a_player("beside");
+    let folder = place.folders(&[]).data;
+    write_in(&folder.join("accounts/800000001/account.json"), "account");
+    write_in(&folder.join("teyvat.secret"), "key");
+    write_in(
+        &folder.join("accounts.new/800000001/account.json"),
+        "unfinished",
+    );
+    let data = content(&folder);
+    // With what an unfinished removal left.
+    write_in(&folder.join(PROGRAM), "old program");
+    make_folder(&folder).unwrap();
+    assert_eq!(content(&folder), data);
+
+    write_in(&folder.join("notes.txt"), "not ours");
+    let refused = make_folder(&folder).unwrap_err();
+    assert_eq!(refused.downcast_ref(), Some(&Problem::NotEmpty));
+}
+
+/// It may hold the data later.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_new_folder_is_closed_to_other_users() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let place = a_player("closed");
+    let folder = place.folders(&[]).data;
+    make_folder(&folder).unwrap();
+    let mode = fs::metadata(&folder).unwrap().permissions().mode();
+    assert_eq!(mode & 0o777, 0o700);
+}
+
+#[test]
+fn images_leave_the_program() {
+    for is_single in [false, true] {
+        let place = a_player("images");
+        let (program, cache) = (place.old().join("program"), place.folders(&[]).cache);
+        write_in(&program.join("images/avatars/1"), "of the program");
+        write_in(&program.join("images/2.png"), "of the program");
+        write_in(&cache.join("images/avatars/1"), "of the cache");
+        write_in(&cache.join("images/avatars/3"), "of the cache");
+
+        let (from, to) = images_from_to(&program, &cache, is_single);
+        move_images(&from, &to).unwrap();
+        let (kept_in, left, first) = if is_single {
+            (&program, &cache, "of the program")
+        } else {
+            (&cache, &program, "of the cache")
+        };
+        assert_eq!(to, kept_in.join(IMAGES));
+        assert!(!left.join(IMAGES).exists());
+        for (file, text) in [
+            ("avatars/1", first),
+            ("2.png", "of the program"),
+            ("avatars/3", "of the cache"),
+        ] {
+            assert_eq!(fs::read_to_string(to.join(file)).unwrap(), text, "{file}");
+        }
     }
+}
+
+#[test]
+fn an_interrupted_move_leaves_no_half_image() {
+    let place = a_player("half-image");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    write_in(&from.join("avatars/1"), "the whole image");
+    write_in(&to.join("avatars/1.part"), "the wh");
     move_images(&from, &to).unwrap();
+    let image = fs::read_to_string(to.join("avatars/1")).unwrap();
+    assert_eq!(image, "the whole image");
+    assert_eq!(names(&to.join("avatars")), ["1"]);
     assert!(!from.exists());
-    for file in ["avatars/1.png", "2", "avatars/3.png"] {
-        assert_eq!(fs::read(to.join(file)).unwrap(), b"image");
+
+    // Stopped before the end of a copy: nothing under the final name.
+    write_in(&from.join("avatars/2"), "the whole image");
+    fs::create_dir(to.join("avatars/2.part")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(!to.join("avatars/2").exists());
+    assert!(from.join("avatars/2").exists());
+}
+
+#[test]
+fn only_a_whole_image_counts_as_already_there() {
+    let place = a_player("whole-image");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    // Empty: the site did not have it.
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&to.join("avatars/1"), "");
+    write_in(&from.join("avatars/2"), "");
+    write_in(&to.join("avatars/2"), "image");
+    write_in(&from.join("avatars/3"), "");
+    move_images(&from, &to).unwrap();
+    assert_eq!(names(&to.join("avatars")), ["1", "2"]);
+    for file in ["avatars/1", "avatars/2"] {
+        assert_eq!(
+            fs::read_to_string(to.join(file)).unwrap(),
+            "image",
+            "{file}"
+        );
     }
-    fs::remove_dir_all(&folder).unwrap();
+
+    write_in(&from.join("avatars/3"), "image");
+    fs::create_dir(to.join("avatars/3")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/3").exists());
+}
+
+#[test]
+fn images_that_cannot_be_moved_stay() {
+    let place = a_player("images-stay");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&to.join("avatars"), "a file instead of a folder");
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/1").exists());
+}
+
+/// The variables of the user, or the folder that they chose for the program, can do that.
+#[test]
+fn images_are_not_moved_into_themselves() {
+    let place = a_player("images-same");
+    let program = place.old();
+    let images = program.join(IMAGES);
+    write_in(&images.join("avatars/1"), "image");
+    for cache in [&program, &images, &images.join("avatars")] {
+        let (from, to) = images_from_to(&program, cache, false);
+        move_images(&from, &to).unwrap();
+        assert!(images.join("avatars/1").exists(), "{}", cache.display());
+        // Nor is anything left there.
+        assert_eq!(names(&images), ["avatars"]);
+        assert_eq!(names(&images.join("avatars")), ["1"]);
+    }
+    let winding = program.join("missing/../images");
+    let (from, to) = images_from_to(&program, &winding, false);
+    move_images(&from, &to).unwrap();
+    assert!(images.join("avatars/1").exists());
+    // The program inside the images of the cache.
+    let inside = images.join("program");
+    write_in(&inside.join("images/2"), "image");
+    let (from, to) = images_from_to(&inside, &program, false);
+    move_images(&from, &to).unwrap();
+    assert!(inside.join("images/2").exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn links_lose_no_image() {
+    use std::os::unix::fs::symlink;
+
+    let place = a_player("images-links");
+    let (from, to) = (place.old().join(IMAGES), place.folders(&[]).cache);
+    let elsewhere = place.old().join("notes.txt");
+    write_in(&from.join("avatars/1"), "image");
+    write_in(&elsewhere, "not an image");
+
+    // The whole folder, then one inside it, leads back to what would be deleted.
+    fs::create_dir_all(to.parent().unwrap()).unwrap();
+    symlink(&from, &to).unwrap();
+    move_images(&from, &to).unwrap();
+    assert!(from.join("avatars/1").exists());
+    fs::remove_file(&to).unwrap();
+    fs::create_dir(&to).unwrap();
+    symlink(from.join("avatars"), to.join("avatars")).unwrap();
+    move_images(&from, &to).unwrap_err();
+    assert!(from.join("avatars/1").exists());
+    fs::remove_file(to.join("avatars")).unwrap();
+
+    // One image alone is a link to the one that would be deleted.
+    fs::create_dir(to.join("avatars")).unwrap();
+    symlink(from.join("avatars/1"), to.join("avatars/1")).unwrap();
+    move_images(&from, &to).unwrap();
+    assert!(!to.join("avatars/1").is_symlink());
+    assert_eq!(fs::read_to_string(to.join("avatars/1")).unwrap(), "image");
+    fs::remove_dir_all(to.join("avatars")).unwrap();
+    write_in(&from.join("avatars/1"), "image");
+
+    // A link among the images is not followed, nor one left where a copy is written.
+    symlink(&elsewhere, from.join("2")).unwrap();
+    fs::create_dir(to.join("avatars")).unwrap();
+    symlink(&elsewhere, to.join("avatars/1.part")).unwrap();
+    move_images(&from, &to).unwrap();
+    assert_eq!(names(&to), ["avatars"]);
+    assert!(!to.join("avatars/1").is_symlink());
+    assert_eq!(fs::read_to_string(&elsewhere).unwrap(), "not an image");
+}
+
+/// With what a failed copy left in the new folders, and the images in both caches.
+#[test]
+fn uninstalling_takes_the_data_only_when_asked() {
+    for is_new in [false, true] {
+        for data in [false, true] {
+            let place = a_player("uninstall");
+            let (old, new) = (place.old(), place.folders(&[]));
+            let layouts = [Folders::single(&old), new.clone()];
+            let accounts = if is_new { "accounts" } else { "accounts.new" };
+            write_in(&new.data.join(accounts).join("1/account.json"), "account");
+            write_in(&new.data.join("stages.json"), "stages");
+            write_in(&new.state.join("unknown.log"), "log");
+            let all = || [&old, &new.config, &new.data, &new.state].map(|folder| content(folder));
+            let before = all();
+            for cache in [&old, &new.cache] {
+                write_in(&cache.join("images/a/icon.png"), "image");
+                write_in(&cache.join("notebook/list.json"), "list");
+            }
+            write_in(&new.cache.join("other.txt"), "not ours");
+
+            delete_stored(&layouts, data, &place.old().join("program")).unwrap();
+            assert_eq!(names(&new.cache), ["other.txt"]);
+            if data {
+                for folder in [&old, &new.config, &new.data, &new.state] {
+                    assert!(!folder.exists(), "{}", folder.display());
+                }
+            } else {
+                assert_eq!(all(), before);
+                fs::remove_file(new.cache.join("other.txt")).unwrap();
+            }
+            // Again, as after a failure: what is gone stops nothing.
+            delete_stored(&layouts, data, &place.old().join("program")).unwrap();
+            assert_eq!(new.cache.exists(), data);
+        }
+    }
+}
+
+/// The folder that holds the three others goes with the last of them.
+#[test]
+fn uninstalling_leaves_no_empty_folder_on_windows() {
+    let place = a_player("uninstall-windows");
+    let root = place.old().join("../..");
+    let new = Folders::split_windows(|name| {
+        ["APPDATA", "LOCALAPPDATA"]
+            .contains(&name)
+            .then(|| root.join(name).into())
+    })
+    .unwrap();
+    let local = root.join("LOCALAPPDATA");
+    for data in [false, true] {
+        write_in(&new.accounts.join("1/account.json"), "account");
+        write_in(&new.state.join("unknown.log"), "log");
+        write_in(&new.cache.join("images/a/icon.png"), "image");
+        delete_stored(std::slice::from_ref(&new), data, &root.join("program")).unwrap();
+        if data {
+            assert!(names(&local).is_empty());
+        } else {
+            assert_eq!(names(&local.join("Aaru")), ["data", "state"]);
+        }
+    }
+    assert!(local.exists());
+}
+
+/// The data is there on Linux, and the variables can put the state or the settings there too.
+#[test]
+fn deleting_the_data_spares_the_program() {
+    let place = a_player("program");
+    let folder = place.old();
+    for name in [PROGRAM, LICENSES, "notes.txt"] {
+        place.write(name, "not data");
+    }
+    place.write("800000003-1700000000000.deleted/account.json", "deleted");
+    delete_stored(&[Folders::single(&folder)], true, &folder).unwrap();
+    let mut left = [PROGRAM, LICENSES, "notes.txt"];
+    left.sort_unstable();
+    assert_eq!(names(&folder), left);
 }
 
 #[test]
@@ -113,7 +362,7 @@ fn windows_installs_and_removes_it() {
     assert_eq!(refused.downcast_ref(), Some(&Problem::StillOpen));
     let data = std::env::temp_dir().join(format!("aaru-data-{}", std::process::id()));
     fs::create_dir_all(data.join("1")).unwrap();
-    remove(&program, Some(&data)).unwrap();
+    remove(&program, &[Folders::single(&data)], true).unwrap();
     assert!(!data.exists());
     assert!(!program.exists());
     assert_eq!(system::installed(), None);
@@ -128,7 +377,7 @@ fn windows_installs_and_removes_it() {
     panic!("{:?}", fs::read_dir(&folder).unwrap().collect::<Vec<_>>());
 }
 
-/// In the folders given by `XDG_DATA_HOME` and `XDG_CONFIG_HOME`.
+/// In the folders given by the `XDG_*` variables.
 #[cfg(target_os = "linux")]
 #[test]
 #[ignore = "installs Aaru, run by linux.yml"]
@@ -140,6 +389,14 @@ fn linux_installs_and_removes_it() {
     restart::prepare();
     let folder = usual_folder();
     assert!(!folder.exists(), "Aaru is installed on this computer");
+    // Never `folders::layouts()`: the old folder is the real one.
+    let place = a_player("installed");
+    let mut folders = place.folders(&[]);
+    folders.data.clone_from(&folder);
+    folders.accounts = folder.join("accounts");
+    let layouts = [folders];
+    let account = folder.join("accounts/1/account.json");
+    write_in(&account, "account");
     assert_eq!(system::installed(), None);
     // One used from its archive until then, and opened with the computer.
     desktop::add_to_menu(Path::new("/usr/bin/env"), None).unwrap();
@@ -173,12 +430,17 @@ fn linux_installs_and_removes_it() {
 
     fs::write(folder.join("notes.txt"), "").unwrap();
     fs::create_dir(folder.join(IMAGES)).unwrap();
-    remove(&program, None).unwrap();
+    remove(&program, &layouts, false).unwrap();
     assert_eq!(system::installed(), None);
     assert_eq!(startup::is_on().ok(), Some(false));
-    let left: Vec<_> = fs::read_dir(&folder).unwrap().flatten().collect();
-    assert_eq!(left.len(), 1, "{left:?}");
-    fs::remove_dir_all(&folder).unwrap();
+    assert_eq!(names(&folder), ["accounts", "notes.txt"]);
+    assert_eq!(fs::read_to_string(&account).unwrap(), "account");
+
+    // Installed again beside the data, which then goes with it.
+    fs::remove_file(folder.join("notes.txt")).unwrap();
+    let program = install(&folder, false).unwrap();
+    remove(&program, &layouts, true).unwrap();
+    assert!(!folder.exists());
 }
 
 #[cfg(any(windows, target_os = "linux"))]

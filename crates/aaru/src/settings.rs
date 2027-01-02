@@ -5,7 +5,6 @@ mod tests;
 
 use std::collections::BTreeSet;
 use std::fs;
-use std::path::{Path, PathBuf};
 
 use aaru_core::account::rarities::HiddenRarities;
 use aaru_core::account::roster::Sort;
@@ -27,14 +26,9 @@ use crate::overlay::web::Streaming;
 use crate::presence::Presence;
 use crate::teyvat::Sending;
 use crate::tools::Tools;
-use crate::{accounts, setup};
+use crate::{accounts, folders, setup};
 
 pub const FILE: &str = "settings.toml";
-
-const FOLDER: &str = "Aaru";
-
-/// The application's name until December 2026.
-const OLD_FOLDER: &str = "Genshin Helper";
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -450,7 +444,7 @@ impl Settings {
                 ..Self::default()
             };
         }
-        file(FILE)
+        folders::config(FILE)
             .and_then(|path| fs::read_to_string(path).ok())
             .and_then(|text| Self::read(&text).ok())
             .unwrap_or_default()
@@ -480,7 +474,7 @@ impl Settings {
         if !self.tools.make_key()? {
             return Ok(());
         }
-        let text = file(FILE).and_then(|path| fs::read_to_string(path).ok());
+        let text = folders::config(FILE).and_then(|path| fs::read_to_string(path).ok());
         if text.is_some_and(|text| Self::read(&text).is_ok()) {
             self.save()?;
         }
@@ -488,35 +482,10 @@ impl Settings {
     }
 
     pub fn save(&self) -> Result<()> {
-        let path = file(FILE).context("user folder not found")?;
+        let path = folders::config(FILE).context("user folder not found")?;
         if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
+            folders::create(folder)?;
         }
         fs::write(&path, toml::to_string(self)?).with_context(|| path.display().to_string())
     }
-}
-
-fn user_folder() -> Option<PathBuf> {
-    Some(match std::env::var_os("APPDATA") {
-        Some(folder) => PathBuf::from(folder),
-        None => PathBuf::from(std::env::var_os("HOME")?).join(".config"),
-    })
-}
-
-pub fn file(name: &str) -> Option<PathBuf> {
-    Some(user_folder()?.join(FOLDER).join(name))
-}
-
-/// Takes over the history and settings saved under the old name. Call before
-/// reading anything: a failure stops everything rather than starting afresh.
-pub fn adopt_old_folder() -> Result<()> {
-    user_folder().map_or(Ok(()), |folder| adopt(&folder))
-}
-
-fn adopt(user: &Path) -> Result<()> {
-    let (old, new) = (user.join(OLD_FOLDER), user.join(FOLDER));
-    if old.is_dir() && !new.exists() {
-        fs::rename(&old, &new).with_context(|| format!("cannot rename {}", old.display()))?;
-    }
-    Ok(())
 }

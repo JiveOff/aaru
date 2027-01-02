@@ -24,8 +24,9 @@ use aaru_core::lang::Lang;
 use aaru_core::online::updates;
 use anyhow::{Context as _, Result, ensure};
 
+use crate::folders::{self, Folders};
 use crate::view::OFFICIAL;
-use crate::{accounts, instance, restart, settings};
+use crate::{accounts, instance, restart};
 
 /// Whether Aaru can install itself on this system.
 pub const AVAILABLE: bool = cfg!(any(windows, target_os = "linux"));
@@ -38,6 +39,10 @@ pub const UNINSTALL: &str = "--uninstall";
 
 const FOLDER: &str = "Aaru";
 
+/// On Linux, the usual folder of the program is also that of the data. Not on Windows, where only
+/// an administrator can write in the folder of the program.
+const BESIDE_DATA: bool = cfg!(target_os = "linux");
+
 const PROGRAM: &str = if cfg!(windows) { "aaru.exe" } else { "aaru" };
 
 const LICENSES: &str = "licenses.txt";
@@ -49,18 +54,21 @@ const FILES: &[&str] = if cfg!(windows) {
     &[PROGRAM, LICENSES, "aaru.new"]
 };
 
-/// The game's images, in the same folder: Aaru downloads them, so they are not data of the
-/// player. An Aaru that is not installed keeps them with the data.
-const IMAGES: &str = "images";
+/// The game's images, in the cache: Aaru downloads them, so they are not data of the player.
+/// Until January 2027, an installed Aaru kept them beside its program.
+pub(crate) const IMAGES: &str = "images";
 
 /// Where the program is that the player chose to use without installing it.
-const KEPT_AS_IS: &str = "not-installed.txt";
+pub(crate) const KEPT_AS_IS: &str = "not-installed.txt";
 
 /// Those of Aaru and of the libraries inside it: they go with the program.
 const LICENSES_TEXT: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/licenses.txt"));
 
 /// What an open Aaru has to save itself and quit, before it is closed anyway.
 const TO_QUIT: Duration = Duration::from_secs(10);
+
+/// What one that is closing has to end, once it no longer answers.
+const TO_CLOSE: Duration = Duration::from_secs(2);
 
 /// From the window that installs Aaru to the one it opens.
 const LANGUAGE: &str = "AARU_LANGUAGE";
@@ -193,8 +201,7 @@ pub fn place() -> Place {
 
 /// Whatever the way they are written: Windows ignores capitals.
 pub fn same(one: &Path, other: &Path) -> bool {
-    let real = |path: &Path| path.canonicalize().ok();
-    one == other || real(one).is_some_and(|one| real(other) == Some(one))
+    one == other || folders::is_same_file(one, other).unwrap_or(false)
 }
 
 pub fn size() -> u64 {
@@ -235,56 +242,111 @@ pub fn install(folder: &Path, desktop: bool) -> Result<PathBuf> {
         let _ = fs::remove_dir(folder);
         return Err(e);
     }
-    take_images(folder);
     system::allow(&program);
     Ok(program)
 }
 
 pub fn images() -> Option<PathBuf> {
-    if place() == Place::Anywhere {
-        return settings::file(IMAGES);
-    }
-    Some(restart::program().ok()?.parent()?.join(IMAGES))
+    let cache = folders::cache("")?;
+    Some(match installed_in() {
+        Some(program) => images_from_to(program, &cache, folders::is_single()).1,
+        None => cache.join(IMAGES),
+    })
 }
 
-/// At launch, once installed: those of an Aaru used before without being installed.
-pub fn follow_images() {
-    if place() != Place::Anywhere
-        && let Some(folder) = restart::program().ok().and_then(Path::parent)
-    {
-        take_images(folder);
-    }
-}
-
+/// At launch, once installed: those that are not where this Aaru looks for them.
 /// Nothing is lost if it fails: images are downloaded again.
-fn take_images(folder: &Path) {
-    let Some(before) = settings::file(IMAGES).filter(|before| before.is_dir()) else {
+pub fn follow_images() {
+    let (Some(program), Some(cache)) = (installed_in(), folders::cache("")) else {
         return;
     };
-    if let Err(e) = move_images(&before, &folder.join(IMAGES)) {
+    let is_single = folders::is_single();
+    // Two at the same time could each rename what the other has only half copied.
+    if !is_single && !instance::is_claimed() {
+        return;
+    }
+    let (from, to) = images_from_to(program, &cache, is_single);
+    if !from.is_dir() {
+        return;
+    }
+    if let Err(e) = move_images(&from, &to) {
         eprintln!("cannot move the images: {e:#}");
     }
 }
 
-/// Copied, then deleted: moved, they would keep the rights of the user's folder on Windows.
-fn move_images(from: &Path, to: &Path) -> Result<()> {
-    copy_images(from, to)?;
+/// The folder of this program, if it is the installed one.
+fn installed_in() -> Option<&'static Path> {
+    if place() == Place::Anywhere {
+        return None;
+    }
+    restart::program().ok()?.parent()
+}
+
+/// Of an installed Aaru: where images may be left, and where it keeps them. `is_single`: as long
+/// as the old folder is in use, they stay beside the program, as before.
+fn images_from_to(program_folder: &Path, cache: &Path, is_single: bool) -> (PathBuf, PathBuf) {
+    let (beside, cached) = (program_folder.join(IMAGES), cache.join(IMAGES));
+    if is_single {
+        (cached, beside)
+    } else {
+        (beside, cached)
+    }
+}
+
+/// Copied, then deleted: moved, they would keep the rights of the folder that they leave on
+/// Windows. Does nothing if one folder is inside the other, whatever the links.
+pub(crate) fn move_images(from: &Path, to: &Path) -> Result<()> {
+    let existing = to.ancestors().find(|path| path.exists());
+    if let Some(folder) = existing
+        && folders::is_inside(folder, from)?
+    {
+        return Ok(());
+    }
+    fs::create_dir_all(to)?;
+    // Again: a path such as `missing/../images` only leads there once it exists.
+    if folders::is_inside(from, to)? || folders::is_inside(to, from)? {
+        return Ok(());
+    }
+    copy_images(from, to, from)?;
     fs::remove_dir_all(from)?;
     Ok(())
 }
 
-/// Only true files and folders, never what leads elsewhere.
-fn copy_images(from: &Path, to: &Path) -> Result<()> {
+/// Only true files and folders, never what leads elsewhere. `leaving`: the whole folder that is
+/// deleted afterwards, to which a link must not lead back.
+fn copy_images(from: &Path, to: &Path, leaving: &Path) -> Result<()> {
     fs::create_dir_all(to)?;
+    ensure!(
+        !folders::is_inside(to, leaving)? && !folders::is_same(to, from)?,
+        "{} leads back to the images to move",
+        to.display()
+    );
     for entry in fs::read_dir(from)? {
         let entry = entry?;
-        let (kind, to) = (entry.file_type()?, to.join(entry.file_name()));
-        if kind.is_dir() {
-            copy_images(&entry.path(), &to)?;
-        } else if kind.is_file() && !to.exists() {
-            fs::copy(entry.path(), to)?;
+        let (known, to) = (entry.metadata()?, to.join(entry.file_name()));
+        if known.is_dir() {
+            copy_images(&entry.path(), &to, leaving)?;
+        } else if is_image(&known) && !fs::symlink_metadata(&to).is_ok_and(|to| is_image(&to)) {
+            copy_image(&entry.path(), &to)?;
         }
     }
+    Ok(())
+}
+
+/// Not a link, which may lead to what is deleted, nor the empty file that older versions left for
+/// what the site does not have.
+fn is_image(known: &fs::Metadata) -> bool {
+    known.is_file() && known.len() > 0
+}
+
+/// Never leaves half a file under the final name: the next move would keep it, and delete
+/// the whole one.
+fn copy_image(from: &Path, to: &Path) -> Result<()> {
+    let part = to.with_extension("part");
+    // Replaced rather than written into: it can be a link.
+    let _ = fs::remove_file(&part);
+    fs::copy(from, &part)?;
+    fs::rename(&part, to)?;
     Ok(())
 }
 
@@ -316,13 +378,15 @@ pub fn replace(installed: &Installed) -> Result<PathBuf> {
 }
 
 /// A new folder, that only an administrator can change on Windows. An existing one must hold nothing
-/// else than what an unfinished removal left.
+/// else than what an unfinished removal left, and the data where it can be there.
 fn make_folder(folder: &Path) -> Result<()> {
     if folder.exists() {
         ensure!(only_ours(folder)?, Problem::NotEmpty);
         remove_images(folder)?;
         remove_files(folder, FILES)?;
-        fs::remove_dir(folder).context("cannot replace the folder")?;
+        if !BESIDE_DATA {
+            fs::remove_dir(folder).context("cannot replace the folder")?;
+        }
     }
     system::create_folder(folder).with_context(|| format!("cannot create {}", folder.display()))
 }
@@ -335,6 +399,9 @@ fn only_ours(folder: &Path) -> Result<bool> {
     for entry in fs::read_dir(folder)? {
         let entry = entry?;
         let name = entry.file_name();
+        if BESIDE_DATA && name.to_str().is_some_and(folders::is_stored) {
+            continue;
+        }
         // Beside our licenses only: alone, this name could be anyone's.
         if name == IMAGES && entry.file_type()?.is_dir() && folder.join(LICENSES).is_file() {
             continue;
@@ -370,6 +437,18 @@ fn remove_files(folder: &Path, files: &[&str]) -> Result<()> {
     Ok(())
 }
 
+/// Whether one is open, and not only closing: it may still be saving.
+pub fn another_stays_open() -> bool {
+    let asked = Instant::now();
+    while system::another_is_open() {
+        if asked.elapsed() > TO_CLOSE {
+            return true;
+        }
+        thread::sleep(Duration::from_millis(50));
+    }
+    false
+}
+
 pub fn ask_to_uninstall() -> Result<()> {
     Command::new(restart::program()?).arg(UNINSTALL).spawn()?;
     Ok(())
@@ -382,13 +461,15 @@ pub fn uninstall(data: bool) -> Result<()> {
         return Ok(());
     }
     let program = restart::program()?;
-    let data = settings::file("").filter(|folder| data && folder.exists());
-    close(program, data.is_some())?;
-    if let Some(data) = &data {
-        crate::teyvat::forget_secrets(data)?;
-        crate::tools::forget_identity(data)?;
+    let layouts = folders::layouts();
+    close(program, data)?;
+    if data {
+        for folders in &layouts {
+            crate::teyvat::forget_secrets(&folders.data)?;
+            crate::tools::forget_identity(&folders.data)?;
+        }
     }
-    remove(program, data.as_deref())
+    remove(program, &layouts, data)
 }
 
 /// Closes the Aaru that runs this program: it is asked to quit, as with its own button, then
@@ -412,16 +493,68 @@ fn close(program: &Path, any: bool) -> Result<()> {
     Ok(())
 }
 
-fn remove(program: &Path, data: Option<&Path>) -> Result<()> {
+/// `data`: also that of the player.
+fn remove(program: &Path, layouts: &[Folders], data: bool) -> Result<()> {
     let folder = program.parent().context("no folder")?;
     crate::startup::forget(program)?;
-    if let Some(data) = data {
-        fs::remove_dir_all(data).context("cannot delete the data")?;
-    }
+    delete_stored(layouts, data, folder)?;
     remove_images(folder)?;
     remove_files(folder, &FILES[1..])?;
     system::forget();
     system::delete_once_closed(program)
+}
+
+/// What can be had again, and the data only when asked. Both may share a folder.
+fn delete_stored(layouts: &[Folders], data: bool, program_folder: &Path) -> Result<()> {
+    for folders in layouts {
+        for name in [IMAGES, "notebook"] {
+            delete(&folders.cache.join(name)).context("cannot delete the images")?;
+        }
+        if data {
+            for folder in [&folders.config, &folders.data, &folders.state] {
+                delete_data(folder, program_folder).context("cannot delete the data")?;
+            }
+        }
+        // Unless something else is there.
+        let _ = fs::remove_dir(&folders.cache);
+        // On Windows, the one that holds them all.
+        if let Some(above) = folders
+            .cache
+            .parent()
+            .filter(|above| above.ends_with(FOLDER))
+        {
+            let _ = fs::remove_dir(above);
+        }
+    }
+    Ok(())
+}
+
+/// The whole folder, unless the program is there too, as it usually is on Linux.
+fn delete_data(folder: &Path, program_folder: &Path) -> Result<()> {
+    if !folders::is_inside(program_folder, folder)? {
+        return Ok(delete(folder)?);
+    }
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        if entry.file_name().to_str().is_some_and(folders::is_stored) {
+            delete(&entry.path())?;
+        }
+    }
+    Ok(())
+}
+
+/// A file or a folder, if it is there. Of a link, only the link.
+fn delete(path: &Path) -> std::io::Result<()> {
+    let is_file = fs::symlink_metadata(path).is_ok_and(|known| known.is_file());
+    let deleted = if is_file {
+        fs::remove_file(path)
+    } else {
+        fs::remove_dir_all(path)
+    };
+    deleted.or_else(|e| match e.kind() {
+        std::io::ErrorKind::NotFound => Ok(()),
+        _ => Err(e),
+    })
 }
 
 /// At launch: the system knows the version of this Aaru, which an update changed.
@@ -443,7 +576,7 @@ pub fn follow_update() {
 
 /// Whether the player chose to use this very program without installing it.
 fn kept_as_is(program: &Path) -> bool {
-    let known = settings::file(KEPT_AS_IS).and_then(|file| fs::read_to_string(file).ok());
+    let known = folders::state(KEPT_AS_IS).and_then(|file| fs::read_to_string(file).ok());
     known.is_some_and(|known| Some(known.as_str()) == program.to_str())
 }
 
@@ -455,7 +588,7 @@ pub fn keep_as_is() -> Result<()> {
     let program = restart::program()?
         .to_str()
         .context("the path is not in Unicode")?;
-    let file = settings::file(KEPT_AS_IS).context("user folder not found")?;
-    fs::create_dir_all(file.parent().context("no folder")?)?;
+    let file = folders::state(KEPT_AS_IS).context("user folder not found")?;
+    folders::create(file.parent().context("no folder")?)?;
     fs::write(&file, program).with_context(|| file.display().to_string())
 }
