@@ -292,21 +292,25 @@ tell.
 during a cooldown. Whether something came out is for the reader to work out from
 the hits.
 
-### `cooldown`: a cooldown changed, other than with time
+### `cooldown`: a cooldown started, or changed other than with time
 
 | Field | Required | Content |
 |---|---|---|
 | `of` | yes | `ref` of the character |
 | `action` | yes | `skill` or `burst` |
 | `skill` | no | The game's skill ID, when it is for this one only |
+| `start` | no | `true` if the skill was really used, unlike a `press`: its whole cooldown starts, or one of its charges is used |
 | `reset` | no | `true` if nothing is left of it. With several charges, at least one is given back |
 | `seconds` | no | What is added to it, negative when it gets shorter |
 | `share` | no | The same as a part of the whole cooldown: `-0.5` takes half of it away |
 | `ability`, `ability_hash` | no | The effect behind it, as in `hit`: a weapon of the Sacrificial series, a talent |
 
 It is told when the effect comes, whether or not the player uses the skill again. Without
-`reset`, `seconds` nor `share`, the amount is not known. It may come when nothing was left of the
-cooldown. The event does not tell when a cooldown starts.
+`start`, `reset`, `seconds` nor `share`, the amount is not known. It may come when nothing was
+left of the cooldown.
+
+A `start` is only there when the game's reports leave no doubt: many skills never have one, and
+two skills that share a cooldown, such as Furina's, both start at once.
 
 Aaru does not tell what these do to a cooldown, because the game's data describes it in another
 way: Arlecchino's burst, Cyno's skill, Danica's second constellation, the Electro Traveler's

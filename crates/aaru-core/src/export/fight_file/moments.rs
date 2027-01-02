@@ -26,7 +26,7 @@ pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnM
     for change in fight.cooldowns.iter().flatten().filter(|c| c.at <= end) {
         let round = |value: f32| (f64::from(value) * 1000.0).round() / 1000.0;
         let (share, seconds) = match change.shift {
-            Shift::Reset => (None, None),
+            Shift::Start | Shift::Reset => (None, None),
             Shift::Share(share) => (Some(round(share)), None),
             Shift::Seconds(seconds) => (None, seconds.map(round)),
         };
@@ -35,6 +35,7 @@ pub(super) fn moves(fight: &Fight, refs: &mut Refs, end: i64, add: &mut impl FnM
             of: refs.avatar(change.avatar),
             action: action(change.kind).0,
             skill: change.skill,
+            start: change.shift == Shift::Start,
             reset: change.shift == Shift::Reset,
             share,
             seconds,

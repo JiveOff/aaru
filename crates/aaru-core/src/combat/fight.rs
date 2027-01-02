@@ -93,7 +93,7 @@ pub struct Fight {
     pub stage: Option<u64>,
     pub team: Vec<u64>,
     pub casts: Vec<Cast>,
-    /// What reset or shortened a cooldown. `None` for the fights saved before this was kept.
+    /// What started, reset or shortened a cooldown. `None` for the fights saved before this was kept.
     pub cooldowns: Option<Vec<CooldownChange>>,
     /// Distance from the active character to the nearest enemy, each time it
     /// changes.

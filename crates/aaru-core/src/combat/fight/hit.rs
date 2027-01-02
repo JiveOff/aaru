@@ -167,6 +167,8 @@ pub struct CooldownChange {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub enum Shift {
+    /// The skill was really used: its whole cooldown starts.
+    Start,
     /// It is over, as with the Sacrificial series.
     Reset,
     /// Part of the whole cooldown: -0.5 takes half of it away.

@@ -66,6 +66,8 @@ pub(super) enum Event {
         #[serde(skip_serializing_if = "Option::is_none")]
         skill: Option<u64>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
+        start: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
         reset: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         share: Option<f64>,

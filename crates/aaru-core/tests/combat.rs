@@ -3971,9 +3971,10 @@ fn tells_who_shields_and_what_it_stops() {
 }
 
 #[test]
-fn tells_the_cooldowns_that_an_effect_resets_or_shortens() {
+fn tells_the_cooldowns_that_an_effect_starts_resets_or_shortens() {
     const SWORD: &str = "Weapon_Sword_ResetCDWhenSkillHit";
     const YAE: &str = "Avatar_Yae_PermanentSkill_1";
+    const BURST: &str = "Avatar_Odette_ElementalBurst";
     const FURY: &str = "Relic_ReactionElectricEnhance";
     let reports = p().reaction.command;
     let mut combat = combat();
@@ -3994,6 +3995,11 @@ fn tells_the_cooldowns_that_an_effect_resets_or_shortens() {
     // Another character's skill, and an enemy.
     combat.command(1800, reports, &buff(ODETTE, 5, ODETTE, 4, 0, &effect(YAE)));
     combat.command(1800, reports, &buff(SLIME, 6, ODETTE, 3, 0, &effect(SWORD)));
+    // On someone else, it is not the start of the burst.
+    for (number, target) in [(8, ODETTE), (9, DANICA)] {
+        let start = buff(target, number, ODETTE, 5, 13, &effect(BURST));
+        combat.command(1850, reports, &start);
+    }
     combat.command(1900, reports, &buff(ODETTE, 7, ODETTE, 3, 2, &effect(FURY)));
     combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
 
@@ -4004,7 +4010,9 @@ fn tells_the_cooldowns_that_an_effect_resets_or_shortens() {
     };
     let shorter = serde_json::json!({ "t": 900, "type": "cooldown", "of": "c2",
         "action": "skill", "seconds": -1.0, "ability": FURY });
-    assert_eq!(changes, [reset(-900), reset(700), shorter]);
+    let start = serde_json::json!({ "t": 850, "type": "cooldown", "of": "c2",
+        "action": "burst", "skill": 11505, "start": true, "ability": BURST });
+    assert_eq!(changes, [reset(-900), reset(700), start, shorter]);
 
     let names = Names::load(Lang::English).unwrap();
     let records = |fight: &Fight| {

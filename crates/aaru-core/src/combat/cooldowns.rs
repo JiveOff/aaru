@@ -1,5 +1,5 @@
-//! What resets or shortens the cooldown of a skill or a burst. The game does not tell the
-//! cooldown itself: only the effects that change it.
+//! What starts, resets or shortens the cooldown of a skill or a burst. The game does not tell
+//! the cooldown itself: only the effects that come with its start, or that change it.
 
 use std::collections::HashMap;
 use std::sync::LazyLock;
@@ -33,6 +33,9 @@ struct Given {
     /// For who made the effect, and not for who has it.
     #[serde(default)]
     caster: bool,
+    /// The skill is used: its whole cooldown starts.
+    #[serde(default)]
+    start: bool,
     /// Share of the whole cooldown added to what is left: -1 for one that is over.
     ratio: Option<f32>,
     #[serde(default)]
@@ -58,6 +61,9 @@ impl Combat {
             return;
         };
         for given in given {
+            if given.start && caster != target {
+                continue;
+            }
             let holder = if given.caster { caster } else { target };
             let source = match self.source(holder) {
                 Source::Unattributed => self.origin(holder, 0).0,
@@ -70,6 +76,7 @@ impl Combat {
                 continue;
             };
             let shift = match given.ratio {
+                _ if given.start => Shift::Start,
                 Some(ratio) if ratio <= -1.0 => Shift::Reset,
                 Some(ratio) => Shift::Share(ratio),
                 None => {
