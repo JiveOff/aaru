@@ -86,8 +86,9 @@ desktops, it was only tried over a stand-in for the game.
   nothing to do.
 - **GNOME on Wayland**: close Aaru and open it again after turning the overlay on. Aaru then
   runs through Xwayland, and may look slightly blurry on a screen with fractional scaling.
-- **X11**: the desktop needs its compositor, on by default nearly everywhere. Without it, the
-  overlay does not show.
+- **X11**: nothing to do. Without a compositor, as in i3 on its own, the panels are on black
+  instead of letting the game show through, and the thin circle around the character is not drawn.
+  With one, such as picom, the overlay looks as it does elsewhere.
 
 The game must be an X11 window, as Wine and Proton make by default. With Wine's Wayland
 driver (`PROTON_ENABLE_WAYLAND=1`) or inside gamescope, Aaru cannot tell where the game is,

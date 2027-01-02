@@ -1747,6 +1747,40 @@ fn waves_of_an_abyss_chamber_are_one_fight() {
 }
 
 #[test]
+fn the_halves_of_an_abyss_chamber_are_two_fights() {
+    const MAVUIKA: u64 = 134226711;
+    let team = |e, id| {
+        let member = [group(p().team.entity, &avatar(e, id))];
+        group(p().team.member, &member)
+    };
+    let mut combat = after_a_hit(&[(500, true)]);
+    combat.endgame = Some(Endgame::Abyss {
+        floor: 12,
+        chamber: 1,
+    });
+    kill(&mut combat, 600);
+    // As seen in game: the second team comes at once, a last hit of the first after it, then the
+    // empty list, less than 5 s before the next hit.
+    let second = team(MAVUIKA, 10000106);
+    combat.command(603, p().team.command, &second);
+    let last = hit(ODETTE, SLIME, 50.0, 9, &[]);
+    combat.command(769, p().combat.command, &last);
+    combat.command(1400, p().engaged.command, &engaged(&[]));
+    assert!(over(&combat, 1700));
+    hit_another(&mut combat, 6397, MAVUIKA);
+    assert_eq!(combat.fights.len(), 2);
+    let [first, next] = [&combat.fights[0], &combat.fights[1]];
+    assert_eq!((first.hits.len(), first.team.len()), (2, 2));
+    assert_eq!(next.team, [10000106]);
+    assert!(next.hits.iter().all(|hit| hit.attacker == MAVUIKA));
+
+    // Told again during the half, it changes nothing.
+    combat.command(7000, p().team.command, &second);
+    hit_monster(&mut combat, 8000, MAVUIKA, 20011001);
+    assert_eq!(combat.fights.len(), 2);
+}
+
+#[test]
 fn a_fight_lasts_while_the_boss_cannot_be_hit() {
     let lists: Vec<_> = (0..70).map(|s| (s * 1000, true)).collect();
     assert_eq!(fights_with_a_hit_at(&after_a_hit(&lists[..40]), 40_000), 1);
@@ -3441,6 +3475,36 @@ fn a_bonus_that_follows_a_stat_can_have_a_limit() {
     }
 }
 
+/// Yelan's dice are never announced: the game only counts the seconds on them.
+#[test]
+fn yelans_passive_grows_each_second() {
+    const DICE: u64 = 2_687_501_601;
+    const EFFECT: &str = "Avatar_Yelan_ElementalBurst_Dice";
+    let mut combat = combat();
+    let body = hit(DANICA, SLIME, 100.0, 1, &[]);
+    combat.command(1000, p().combat.command, &body);
+    let start = |target| buff(target, 900, DICE, 1, 0, &changes(EFFECT, &[]));
+    combat.command(1100, p().reaction.command, &start(DANICA));
+    let amount = |combat: &Combat, target| match on(combat, target)[..] {
+        [(stat, Some(amount))] if stat.key() == "damage" => (amount * 1000.0).round(),
+        ref stats => panic!("{stats:?}"),
+    };
+    assert_eq!(amount(&combat, DANICA), 10.0);
+    for (level, expected) in [(1.0, 45.0), (2.0, 80.0), (14.0, 500.0)] {
+        let at = 1100 + level as i64 * 1000;
+        let body = hit(DANICA, SLIME, 100.0, at as u64, &[]);
+        combat.command(at, p().combat.command, &body);
+        let told = changed_param(DICE, 1, "Tick_Level", level);
+        combat.command(at, p().reaction.command, &told);
+        assert_eq!(amount(&combat, DANICA), expected);
+    }
+    // It goes on for the next one on the field.
+    combat.command(15_500, p().reaction.command, &buff_end(DANICA, 900));
+    combat.command(15_500, p().reaction.command, &start(ODETTE));
+    assert_eq!(amount(&combat, ODETTE), 500.0);
+    assert!(on(&combat, DANICA).is_empty());
+}
+
 /// Itto's combo is not known to be told each time it changes.
 #[test]
 fn a_bonus_that_may_not_count_has_no_amount() {
@@ -3557,23 +3621,28 @@ fn razors_wolf_is_known_by_its_animation() {
     assert_eq!(lines[0].stats, [(Stat::FlatDamage, Some(1000.0))]);
 }
 
+fn heal(from: u64, to: u64, amount: f32, gained: f32) -> Vec<u8> {
+    let h = &p().heal;
+    let mut data = vec![
+        int(h.source, from),
+        int(h.target, to),
+        float(h.amount, amount),
+    ];
+    if gained > 0.0 {
+        data.push(float(h.gained, gained));
+    }
+    healing(&data)
+}
+
+fn healing(data: &[Vec<u8>]) -> Vec<u8> {
+    let data = group(p().combat.data, data);
+    let kind = int(p().combat.kind, p().combat.heal);
+    group(p().combat.entry, &[data, kind])
+}
+
 #[test]
 fn tells_who_heals() {
     let mut combat = combat();
-    let heal = |from, to, amount, gained: f32| {
-        let h = &p().heal;
-        let mut data = vec![
-            int(h.source, from),
-            int(h.target, to),
-            float(h.amount, amount),
-        ];
-        if gained > 0.0 {
-            data.push(float(h.gained, gained));
-        }
-        let data = group(p().combat.data, &data);
-        let kind = int(p().combat.kind, p().combat.heal);
-        group(p().combat.entry, &[data, kind])
-    };
     let command = p().combat.command;
     combat.command(500, command, &heal(ODETTE, DANICA, 50.0, 50.0));
     combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
@@ -3621,6 +3690,69 @@ fn tells_who_heals() {
           "food": true },
     ]);
     assert_eq!(serde_json::Value::from(heals), expected);
+}
+
+#[test]
+fn tells_which_effect_heals() {
+    const WALTZ: &str = "Avatar_Furina_PermanentSkill_1";
+    const SINGER: &str = "Avatar_Furina_ElementalArt_Goddess_Heal";
+    const TEAMWIDE: &str = "Avatar_Anastasya_PermanentSkill_4";
+    const UNKNOWN: u64 = 1_207_959_999;
+    let mut combat = combat();
+    let named = [
+        (WALTZ, 12),
+        (SINGER, 13),
+        (TEAMWIDE, 14),
+        ("Avatar_Furina_ElementalArt", 15),
+    ];
+    for (name, number) in named {
+        add_ability(&mut combat, ODETTE, ability(name, number).concat());
+    }
+    let command = p().combat.command;
+    combat.command(1000, command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    let acts = |combat: &mut Combat, at, of, on, number| {
+        let head = [int(p().effect.number, number), int(p().effect.caster, on)];
+        let entry = [group(p().effect.head, &head), int(p().reaction.target, of)];
+        let entry = group(p().reaction.entry, &entry);
+        combat.command(at, p().reaction.command, &entry);
+    };
+    let heals = |combat: &mut Combat, at, to| {
+        combat.command(at, command, &heal(ODETTE, to, 300.0, 200.0));
+    };
+    // Not one that heals, then on somebody else, then too long before.
+    acts(&mut combat, 1080, ODETTE, DANICA, 15);
+    heals(&mut combat, 1100, DANICA);
+    acts(&mut combat, 1180, ODETTE, DANICA, 12);
+    heals(&mut combat, 1200, ODETTE);
+    heals(&mut combat, 1210, DANICA);
+    heals(&mut combat, 1300, DANICA);
+    acts(&mut combat, 1480, UNKNOWN, ODETTE, 14);
+    heals(&mut combat, 1500, DANICA);
+    // Two that fit, then one of them says its tag.
+    acts(&mut combat, 1510, ODETTE, DANICA, 12);
+    heals(&mut combat, 1520, DANICA);
+    let h = &p().heal;
+    let mut tagged = vec![int(h.source, ODETTE), int(h.target, DANICA)];
+    tagged.extend([
+        float(h.amount, 300.0),
+        group(h.tag, &[b"Furina_GoddessStatue".to_vec()]),
+    ]);
+    combat.command(1530, command, &healing(&tagged));
+
+    let heals = events(&combat, "heal").map(|e| e.get("ability").cloned());
+    let heals: Vec<_> = heals
+        .map(|name| name.and_then(|name| Some(name.as_str()?.to_owned())))
+        .collect();
+    let expected = [
+        None,
+        None,
+        Some(WALTZ),
+        None,
+        Some(TEAMWIDE),
+        None,
+        Some(SINGER),
+    ];
+    assert_eq!(heals, expected.map(|name| name.map(str::to_owned)));
 }
 
 fn events(combat: &Combat, kind: &str) -> impl Iterator<Item = serde_json::Value> {

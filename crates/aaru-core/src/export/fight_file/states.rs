@@ -126,12 +126,15 @@ fn support_events(
     let round = |value: f32| (f64::from(value) * 100.0).round() / 100.0;
     for heal in fight.heals.iter().filter(|h| h.at <= end + LAST_HP_MS) {
         if let Some(to) = refs.target(heal.target) {
+            let ability = heal.ability.and_then(buffs::heal_name);
             let event = Event::Heal {
                 from: refs.character(heal.source),
                 to,
                 amount: round(heal.amount),
                 gained: round(heal.gained),
                 food: heal.food,
+                ability,
+                ability_hash: heal.ability.filter(|_| ability.is_none()),
             };
             add(heal.at, event);
         }
