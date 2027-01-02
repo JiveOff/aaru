@@ -313,7 +313,8 @@ the other (`Crossing`), in OBS too, and are there at once without animations.
   menu opened (`[engaged]`) tells it, and the ring catches up. Not seen over the game yet. They get smaller over 6, then make rows. No text, but for
   an option, off by default: the amount that matters most to damage, live. Left out: what a character
   gives itself without a known end, as most of it never stops (Mavuika's passive too), the
-  resonances and Moonsign.
+  resonances, Moonsign and what a stage gives for good. What a stage gives for a while has an
+  icon of ours, as the game has no image for it in our sources.
   Asked by the maintainer on 2026-12-30: they also show outside fights, until they end, with a
   switch on by default (`overlay_buffs_anytime`). There, one that has had no ring for 30 s is left
   out (`Active::is_lasting`: a passive that never stops, or a missed end), and all go away in
