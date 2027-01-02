@@ -669,6 +669,22 @@ fn with_skill(element: &str) -> (Value, impl Fn(i64, f64) -> Value) {
 }
 
 #[test]
+fn a_buff_that_ends_with_a_hit_can_be_gone() {
+    let (tables, hit) = with_skill("cryo");
+    let check = |until: i64, damage: f64| {
+        let mut buff = buff(0, "c1", "atk", 23.0);
+        buff["until"] = json!(until);
+        let check = formula_with(&fight(vec![buff, hit(100, damage)]), &tables);
+        (check.confirmed, check.inferred)
+    };
+    // 230 x 2 / 2 x 0.9, then with 253.
+    assert_eq!(check(150, 227.7), (1, 0));
+    assert_eq!(check(150, 207.0), (0, 0));
+    assert_eq!(check(100, 227.7), (0, 1));
+    assert_eq!(check(100, 207.0), (0, 1));
+}
+
+#[test]
 fn melt_multiplies_the_hit() {
     let (tables, hit) = with_skill("cryo");
     // 230 x 2 / 2 x 0.9 x 1.5 x (1 + 2.78 x 1400 / 2800).

@@ -166,6 +166,42 @@ struct Tried {
     guessed: usize,
 }
 
+/// What a hit can be worth, by how sure it is.
+#[derive(Default)]
+struct Amounts {
+    known: Vec<f64>,
+    guesses: Vec<f64>,
+    /// With the stats of another moment.
+    others: Vec<f64>,
+    unlikely: Vec<f64>,
+    /// Once the buffs that end with the hit are gone.
+    ended: Vec<f64>,
+}
+
+impl Amounts {
+    fn add(&mut self, recipe: &Recipe, t: i64, sure: bool, amount: f64) {
+        if recipe.at > t {
+            self.ended.push(amount);
+        }
+        let amounts = if sure {
+            &mut self.known
+        } else if recipe.usual {
+            &mut self.guesses
+        } else if recipe.unlikely {
+            &mut self.unlikely
+        } else {
+            &mut self.others
+        };
+        add(amounts, amount);
+    }
+
+    /// Whether a buff that ends with the hit changes its amount.
+    fn is_ending(&self) -> bool {
+        let same = |a: f64| self.known.iter().any(|&b| is_near(a, b, GUESSED));
+        !self.ended.iter().all(|&amount| same(amount))
+    }
+}
+
 /// Damage read on the screen has nothing after the point: it is cut, not rounded.
 fn is_near(damage: f64, amount: f64, within: f64) -> bool {
     let cut = damage.fract().abs() < f64::EPSILON;
@@ -204,11 +240,7 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
     let told = strike.blow.reaction.as_deref();
     // Older files only tell that there was one.
     let near = told.is_none().then(|| scene.raised_by(strike)).flatten();
-    let mut known: Vec<f64> = Vec::new();
-    let mut guesses: Vec<f64> = Vec::new();
-    // With the stats of another moment.
-    let mut others: Vec<f64> = Vec::new();
-    let mut unlikely: Vec<f64> = Vec::new();
+    let mut found = Amounts::default();
     let from = strike.blow.from.as_deref();
     let can_be_blessed = from.is_some_and(|from| scene.can_be_blessed(from));
     let (mut whole, mut is_empty) = (!can_be_blessed, true);
@@ -233,20 +265,19 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
             for (expected, usual) in expected {
                 let sure = sure && usual;
                 whole &= sure || !recipe.usual;
-                let amounts = if sure {
-                    &mut known
-                } else if recipe.usual {
-                    &mut guesses
-                } else if recipe.unlikely {
-                    &mut unlikely
-                } else {
-                    &mut others
-                };
-                add(amounts, expected);
+                found.add(recipe, strike.t, sure, expected);
             }
         }
     }
     scene.blessed.set(false);
+    let is_ending = found.is_ending();
+    let Amounts {
+        mut known,
+        mut guesses,
+        mut others,
+        mut unlikely,
+        ..
+    } = found;
     // The amounts of the attack itself, when a reaction has many more.
     let mut first = None;
     match scene.alone(member, place) {
@@ -278,6 +309,8 @@ fn compare(scene: &Scene, member: &Member, place: usize) -> (Verdict, Tried) {
         return (Verdict::Among, tried);
     }
     if let Some(verdict) = by_known(damage, &known) {
+        let doubtful = is_ending && matches!(verdict, Verdict::Right);
+        let verdict = if doubtful { Verdict::Inferred } else { verdict };
         return (verdict, tried);
     }
     // The likely ones first: the limit is for those that had to be looked at.

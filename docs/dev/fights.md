@@ -578,6 +578,9 @@ see below.
   has to be to the hit: a random amount does not fit more often. They are guesses, never sure.
 - `[[exposed]]`: a lower resistance that files do not tell, after the giver's presses (Linnea's
   Lumi). It depends on the Moonsign, counted from the characters of `moonsign`.
+- A buff that ends at the very moment of a hit can be gone already, when who had it has just left the
+  field (Nahida's Elemental Mastery, Lauma's skill 61 ms after the swap): the hit is tried with and
+  without it, and is inferred at most.
 - `[[cast]]`: an effect of a press for the whole team, tried with and without when the file never has
   it: Lauma's Pale Hymn and first passive, missing in a file of 0.1.6. What her skill adds to the
   hymn is not told, so up to 36 hits can have it. A recording had 30.

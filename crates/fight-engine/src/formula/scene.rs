@@ -455,6 +455,13 @@ impl<'a> Scene<'a> {
         times
     }
 
+    /// Whether a buff of someone ends at this very moment. It can have ended just before, when who
+    /// had it left the field.
+    pub fn ends(&self, name: &str, t: i64) -> bool {
+        let mut buffs = self.buffs.iter();
+        buffs.any(|(_, buff)| buff.to == name && buff.until == Some(t))
+    }
+
     /// Whether what raises a hit changes around it: the file can tell an effect a little before or
     /// after it counts, or leave out an amount in between.
     pub fn is_changing(&self, strike: &Strike) -> bool {
