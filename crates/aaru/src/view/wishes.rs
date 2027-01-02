@@ -361,22 +361,20 @@ impl Stats {
             Format::Csv => "csv",
         };
         let engine = self.engine.clone();
-        let folder = ["USERPROFILE", "HOME"]
-            .into_iter()
-            .find_map(std::env::var_os);
-        let folder = std::path::PathBuf::from(folder.unwrap_or_default());
         let name = format!(
             "aaru-wishes-{}.{extension}",
             Local::now().format("%Y-%m-%d")
         );
-        let chosen = cx.prompt_for_new_path(&folder, Some(&name));
-        cx.background_executor()
-            .spawn(async move {
-                if let Ok(Ok(Some(path))) = chosen.await {
-                    engine.export_wishes(&path, format);
-                }
-            })
-            .detach();
+        let chosen = cx.prompt_for_new_path(&self.export_folder(), Some(&name));
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(path))) = chosen.await {
+                let _ = this.update(cx, |this, _| this.keep_export_folder(&path));
+                cx.background_executor()
+                    .spawn(async move { engine.export_wishes(&path, format) })
+                    .await;
+            }
+        })
+        .detach();
     }
 
     fn wish_outcome(&self, model: &Model) -> Option<impl IntoElement> {

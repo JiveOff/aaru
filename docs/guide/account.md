@@ -45,6 +45,7 @@
   Accounts lists them, and can delete the data of one from this computer. The account in the
   game is not touched, but the oldest wishes and currencies cannot be read again.
 - **Export the account** from the overview, in any of these formats, as a file or to the
-  clipboard. Each page also exports its own list.
+  clipboard. Each page also exports its own list. Files go to your Downloads folder, then to
+  the last one you chose.
 - **Play sessions**: when you played each account, for how long and how many fights. This
   stays on your PC, and can be erased or turned off.
