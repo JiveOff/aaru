@@ -381,6 +381,8 @@ message Event {
 
   // reaction, with from and to; also what raised the damage of a hit
   optional string reaction = 18;
+  // For a hit
+  optional string counts_as = 44;
   optional uint32 reaction_id = 19;
 
   // buff, with from, to, origin, ability and ability_hash

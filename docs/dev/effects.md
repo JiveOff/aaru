@@ -15,14 +15,27 @@ Who triggered a reaction, and who buffs whom.
   are told by their two elements. Any other new number shows as "Unknown reaction".
 - `Fight::triggered_by` gives the hit that triggered a reaction: about 90% of them have
   exactly the time of a hit of the same character on the same enemy.
-- `Fight::reaction_behind` names the damage of Swirl, Stellar Swirl, Overloaded and
-  Superconduct, which the packets send without any effect, object or step: a hit like that,
+- `Fight::reaction_behind` names the damage of Swirl, Stellar Swirl, Overloaded, Superconduct and
+  Shatter, which the packets send without any effect, object or step: a hit like that,
   of the right element, at most 200 ms after the reaction of the same character. It came
   within 150 ms for 272 of the 279 that match in shared fights. In one of them, 5 Stellar
   Swirls of 5 have their Anemo hit 29 to 140 ms later. Without a reaction just before, a hit
   that the enemy deals to itself is a tick of Burning or Electro-Charged. Those dealt by an
   object of the world have its effect (`Reaction::of_effect`): the seed of Stellar Swirl, the
-  cores of Bloom, Hyperbloom and Burgeon, the cloud of Lunar-Charged.
+  cores of Bloom, Hyperbloom and Burgeon, the cloud of Lunar-Charged, and the crystals of
+  Lunar-Crystallize (`MoonCrystallize_Water_Totem`, 120 hits in two shared fights). Nobody owns
+  Shatter's damage, nor some Swirls: those go by the enemy, and stay without a character. Shatter's
+  was seen once: 5,729 Physical, 124 ms after it. Burgeon's is a Dendro hit under the name of the
+  Pyro attack that made the core burst: all of Xiangling's and Durin's in the shared fights. In the game's data, Stellar-Conduct only puts down
+  its field, and Lunar-Bloom only its cores: neither hurts by itself. Nor do Crystallize, Frozen and
+  Quicken; Vaporize, Melt, Aggravate and Spread raise the hit that triggers them.
+- `Hit::direct` names the reaction that an attack counts as (`Reaction::of_attack`). The hit does not
+  tell, so only the abilities whose every attack has a Lunar tag in the game's data are there
+  (`MoonOvergrowDamage`, `MoonShockDamage`, `MoonCrystallizeWaterDamage`): Nefer's shadows, Columbina's
+  moon, Flins' `ElementalArt_Q` and Zibai's `ElementalArt`, seen in shared fights, and three never seen.
+  Left out, as the same name covers hits that count and hits that do not: Lauma, Ineffa, Linnea, the rest
+  of Zibai and Flins, and everything that counts as Stellar-Conduct or Stellar Swirl. The export has it
+  in `counts_as`, with the damage of the reactions themselves.
 - Burgeon and Hyperbloom were seen on 2026-12-28. Other players' reactions in co-op are
   not counted.
 - Electro-Charged and Burning tick with the enemy itself as the attacker and the world

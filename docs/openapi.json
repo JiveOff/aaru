@@ -1267,6 +1267,10 @@
             "type": "integer",
             "description": "When the reaction has no known name."
           },
+          "counts_as": {
+            "type": "string",
+            "description": "The reaction that the damage of a hit belongs to."
+          },
           "until": {
             "type": "integer"
           },

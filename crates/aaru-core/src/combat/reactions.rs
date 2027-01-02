@@ -143,6 +143,12 @@ impl Reaction {
                 ("OverGrow_Mushroom_Fire", Reaction::Burgeon),
                 ("OverGrow_Mushroom_Electric", Reaction::Hyperbloom),
                 ("Electric_Trigger", Reaction::LunarCharged),
+                ("MoonCrystallize_Water_Totem", Reaction::LunarCrystallize),
+                ("MoonCrystallize_Water_Bullet", Reaction::LunarCrystallize),
+                (
+                    "MoonCrystallize_Water_Bullet_MoonMode",
+                    Reaction::LunarCrystallize,
+                ),
             ];
             let hashed = |name| origins::hash(&format!("ElementAbility_{name}"));
             named
@@ -186,11 +192,49 @@ impl Reaction {
             Self::Overloaded => element == Element::Pyro,
             Self::Superconduct => element == Element::Cryo,
             Self::StellarSwirl => element == Element::Anemo,
+            Self::Shatter => element == Element::Physical,
+            Self::Burgeon => element == Element::Dendro,
             Self::Swirl => matches!(
                 element,
                 Element::Pyro | Element::Hydro | Element::Electro | Element::Cryo
             ),
             _ => false,
+        }
+    }
+
+    /// The reaction that an attack of a character counts as. Only those that always do: many
+    /// abilities give the same name to hits that do and to hits that do not.
+    pub(crate) fn of_attack(ability: u64, gadget: Option<u64>, element: Element) -> Option<Self> {
+        /// Nefer's shadows, under the name of her own charged attack.
+        const SHADOWS: u64 = 41_122_004;
+        /// Columbina's moon, and the shots it fires.
+        const MOON: [u64; 2] = [41_125_002, 41_125_003];
+        static NAMES: LazyLock<[u64; 9]> = LazyLock::new(|| {
+            [
+                "Avatar_Nefer_ExtraAttack",
+                "Avatar_Columbina_ElementalArt",
+                "Columbina_ElementalArt_AvatarGadget",
+                "Avatar_Nefer_ExtraAttack_MoonLight_Gadget",
+                "Avatar_Nefer_Constellation_6_Gadget",
+                "Columbina_MoonExtraAttack",
+                "Avatar_Flins_ElementalArt_Q",
+                "Avatar_Flins_Talent_MoonShockAttack",
+                "Avatar_Zibai_ElementalArt",
+            ]
+            .map(origins::hash)
+        });
+        match NAMES.iter().position(|name| *name == ability)? {
+            0 => (gadget == Some(SHADOWS)).then_some(Self::LunarBloom),
+            1 | 2 if gadget.is_some_and(|g| MOON.contains(&g)) => match element {
+                Element::Electro => Some(Self::LunarCharged),
+                Element::Geo => Some(Self::LunarCrystallize),
+                Element::Dendro => Some(Self::LunarBloom),
+                _ => None,
+            },
+            3..=5 => Some(Self::LunarBloom),
+            6 | 7 => Some(Self::LunarCharged),
+            8 => Some(Self::LunarCrystallize),
+            _ => None,
         }
     }
 

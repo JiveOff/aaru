@@ -197,6 +197,8 @@ pub(super) struct Blow {
     gadget: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) reaction: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    counts_as: Option<&'static str>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub(super) on_cryo: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -295,6 +297,7 @@ impl<'a> Refs<'a> {
             ability_hash: hit.ability.filter(|_| ability.is_none()),
             gadget: hit.gadget,
             reaction: hit.boost.and_then(Reaction::key),
+            counts_as: self.fight.counts_as(hit).and_then(Reaction::key),
             on_cryo: hit.on_cryo,
             action,
             step: step.flatten(),

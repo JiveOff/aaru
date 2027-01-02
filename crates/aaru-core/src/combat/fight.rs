@@ -448,22 +448,38 @@ impl Fight {
 
     /// The reaction whose damage this is. The packets do not tell: it has no effect of the
     /// character, and comes just after the reaction, or again and again from the enemy itself.
+    /// Burgeon is under the name of the Pyro attack that made the core burst.
     pub fn reaction_behind(&self, hit: &Hit) -> Option<Reaction> {
         if let Some(reaction) = hit.ability.and_then(Reaction::of_effect) {
             return Some(reaction);
         }
-        let named = hit.ability.is_some() || hit.gadget.is_some() || hit.step.is_some();
-        if named || !matches!(hit.source, Source::Avatar { .. }) {
+        if matches!(hit.source, Source::Monster(_) | Source::SelfInflicted) {
             return None;
         }
-        let recent =
-            |r: &&Triggered| r.source == hit.source && (0..=REACTION_MS).contains(&(hit.at - r.at));
+        let named = hit.ability.is_some() || hit.gadget.is_some() || hit.step.is_some();
+        // Nobody owns the damage of Shatter, nor that of some Swirls.
+        let by = |r: &Triggered| match hit.source {
+            Source::Unattributed => r.target == hit.target,
+            source => r.source == source,
+        };
+        let recent = |r: &&Triggered| by(r) && (0..=REACTION_MS).contains(&(hit.at - r.at));
         let mut recent = self.reactions.iter().rev().filter(recent);
-        let found =
-            recent.find_map(|r| r.reaction.deals_at_once(hit.element).then_some(r.reaction));
+        let found = recent.find_map(|r| {
+            let fits = !named || r.reaction == Reaction::Burgeon;
+            (fits && r.reaction.deals_at_once(hit.element)).then_some(r.reaction)
+        });
+        if named {
+            return found;
+        }
         // The enemy hurts itself, one tick after another.
         let ticks = || Reaction::ticking(hit.element).filter(|_| hit.attacker == hit.target);
         found.or_else(ticks)
+    }
+
+    /// The reaction that this damage counts as, dealt by the reaction itself or by an attack
+    /// such as Nefer's shadows.
+    pub fn counts_as(&self, hit: &Hit) -> Option<Reaction> {
+        self.reaction_behind(hit).or_else(|| hit.direct())
     }
 
     pub fn targets(&self) -> Vec<EntityId> {
