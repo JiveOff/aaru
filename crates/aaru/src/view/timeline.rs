@@ -8,6 +8,7 @@ use super::buffs::{self, Axis, HitKey};
 use super::curves::{Curves, Drawn, HEIGHT, scale};
 use super::gauges::{Row, Section, rows};
 use super::reactions::lanes;
+use super::recharges::Line;
 use super::strikes::Strike;
 use super::*;
 
@@ -81,6 +82,7 @@ impl Stats {
             let field = self.field(&stays, axis, &curves);
             let energy = rows(fight, Section::Energy, &curves);
             let health = rows(fight, Section::Health, &curves);
+            let recharges = recharges::lines(fight, &curves);
             let (enemies, tracks) = self.tracks(fight);
             let lanes = lanes(fight);
             let buffs = self.buffs(fight, model, axis, cx);
@@ -141,6 +143,7 @@ impl Stats {
                 .children(self.auras(&enemies, &tracks, axis, cx))
                 .children(buffs)
                 .children(self.gauges(Section::Health, &health, axis, cx))
+                .children(self.recharges(&recharges, axis, cx))
                 .child(across().child(self.follow_mouse(stops.clone(), keys, axis, cx)))
                 .children(under.map(|i| {
                     let values = if each_hit {
@@ -153,12 +156,12 @@ impl Stats {
                     let values = v_flex().gap(px(5.)).child(values).children(news);
                     let gauges = [&energy[..], &health];
                     across().child(self.at_mouse(
-                        stops[i],
-                        axis,
+                        (stops[i], axis),
                         &stays,
                         values.into_any_element(),
                         gauges,
                         (&enemies, &tracks),
+                        &recharges,
                     ))
                 }))
         });
@@ -333,12 +336,12 @@ impl Stats {
     /// What was going on there: beside it, on the side that has room.
     fn at_mouse(
         &self,
-        stop: Stop,
-        axis: Axis,
+        (stop, axis): (Stop, Axis),
         stays: &[Stay],
         values: AnyElement,
         [energy, health]: [&[Row]; 2],
         (enemies, tracks): (&[Choice], &[Track]),
+        recharges: &[Line],
     ) -> impl IntoElement + use<> {
         let text = self.text();
         let Stop { from, to, place } = stop;
@@ -386,6 +389,7 @@ impl Stats {
             .children(self.gauge_news(Section::Energy, energy, from, to))
             .children(self.aura_news(enemies, tracks, from, to))
             .children(self.gauge_news(Section::Health, health, from, to))
+            .children(self.recharge_news(recharges, from, to))
     }
 }
 

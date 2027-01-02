@@ -1,5 +1,6 @@
 //! Energy and HP of each character during a fight, on the axis of the timeline.
 
+use aaru_core::combat::recharge::Recharge;
 use aaru_core::combat::{Cause, EntityId, Gauge, Special, Vital};
 
 use super::buffs::Axis;
@@ -8,6 +9,8 @@ use super::timeline::{GUTTER, MARGIN};
 use super::*;
 
 const HEIGHT: f32 = 26.;
+/// Seconds a burst must have waited for the gauge to tell it.
+const LATE: f32 = 1.;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum Section {
@@ -28,6 +31,26 @@ pub(super) struct Row<'a> {
     /// Amount from which the burst can be used.
     ready: Option<f32>,
     special: Option<Special>,
+    /// Of the burst, for energy.
+    recharge: Option<Recharge>,
+}
+
+/// A burst that was off cooldown and waited: until `filled` for its energy.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Wait {
+    from: i64,
+    filled: i64,
+    used: i64,
+}
+
+impl Wait {
+    fn lost(self) -> f32 {
+        (self.used - self.from) as f32 / 1000.
+    }
+
+    fn without_energy(self) -> f32 {
+        (self.filled - self.from) as f32 / 1000.
+    }
 }
 
 /// From a time to the next one: how full it was.
@@ -59,18 +82,44 @@ impl Row<'_> {
     }
 
     fn steps(&self, axis: Axis) -> Vec<Step> {
-        let ends = self.changes.iter().skip(1).map(|v| axis.place(v.at));
-        let steps = self.changes.iter().zip(ends.chain([1.0]));
+        let cooling = self.cooling(axis);
+        let ends = self.changes.iter().skip(1).map(|v| v.at);
+        let steps = self.changes.iter().zip(ends.chain([i64::MAX]));
         let steps = steps.filter_map(|(vital, to)| {
             let max = vital.max.filter(|max| *max > 0.0)?;
-            Some(Step {
-                from: axis.place(vital.at),
-                to,
+            let full = self.is_ready(vital);
+            let mut cooling = cooling.iter().filter(|_| full);
+            let back = cooling.find(|(from, end)| (*from..*end).contains(&vital.at));
+            let back = back.map_or(vital.at, |(_, end)| to.min(*end));
+            let parts = [(vital.at, back, false), (back, to, full)];
+            let parts = parts.into_iter().filter(|(from, to, _)| from < to);
+            Some(parts.map(move |(from, to, ready)| Step {
+                from: axis.place(from),
+                to: if to == i64::MAX { 1.0 } else { axis.place(to) },
                 level: (vital.value / max).clamp(0.0, 1.0),
-                ready: self.is_ready(vital),
-            })
+                ready,
+            }))
         });
-        steps.collect()
+        steps.flatten().collect()
+    }
+
+    fn cooling(&self, axis: Axis) -> Vec<(i64, i64)> {
+        let recharge = self.recharge.as_ref();
+        recharge.map_or_else(Vec::new, |r| r.cooling(axis.origin + axis.total))
+    }
+
+    fn waits(&self) -> impl Iterator<Item = Wait> {
+        let recharge = self.recharge.iter();
+        recharge.flat_map(|r| r.uses.iter().filter_map(|used| self.wait(r, *used)))
+    }
+
+    fn wait(&self, recharge: &Recharge, used: i64) -> Option<Wait> {
+        let from = recharge.ready_since(used)?;
+        let before = self.changes.partition_point(|v| v.at < used);
+        let before = self.changes[..before].iter().rev();
+        let full = before.take_while(|v| self.is_ready(v)).last();
+        let filled = full.map_or(used, |v| v.at.max(from));
+        Some(Wait { from, filled, used })
     }
 
     fn is_ready(&self, vital: &Vital) -> bool {
@@ -136,6 +185,10 @@ pub(super) fn rows<'a>(fight: &'a Fight, section: Section, curves: &Curves) -> V
     let own = fight.own.iter().filter(|(id, _)| fight.fielded(**id));
     let mut team: Vec<(EntityId, u64)> = own.map(|(id, a)| (*id, *a)).collect();
     team.sort_by_key(|(_, avatar)| place(avatar).unwrap_or(usize::MAX));
+    let recharges = match section {
+        Section::Energy => fight.burst_recharges(),
+        Section::Health => Vec::new(),
+    };
     let rows = team.into_iter().map(|(id, avatar)| {
         let own = fight.vitals.iter().filter(|v| v.entity == id);
         let changes: Vec<&Vital> = own.filter(|v| section.holds(v.gauge)).collect();
@@ -150,6 +203,10 @@ pub(super) fn rows<'a>(fight: &'a Fight, section: Section, curves: &Curves) -> V
                 None => max.filter(|_| section == Section::Energy),
             },
             special,
+            recharge: recharges
+                .iter()
+                .find(|r| r.avatar == avatar && r.is_known())
+                .cloned(),
         }
     });
     rows.filter(|row| row.max().is_some()).collect()
@@ -220,43 +277,50 @@ impl Stats {
         let hint = SharedString::from(hint);
         let color = row.color;
         let bursts = row.bursts().filter(|at| axis.shows(*at, *at));
-        let bursts = bursts.map(move |at| {
+        let bursts = bursts.map(move |at| badge("Q", axis.place(at), color));
+        let strip = |from: i64, to: i64, color: Hsla| {
+            let [left, right] = [from, to].map(|at| axis.place(at));
             div()
                 .absolute()
-                .top(px(-6.))
-                .left(relative(axis.place(at)))
-                .ml(px(-8.))
-                .size(px(16.))
-                .rounded(px(4.))
+                .bottom(px(-4.))
+                .h(px(3.))
+                .left(relative(left))
+                .w(relative(right - left))
                 .bg(color)
-                .text_center()
-                .text_size(px(10.))
-                .line_height(px(16.))
-                .font_weight(FontWeight::BOLD)
-                .text_color(theme::background())
-                .child("Q")
+        };
+        let cooling = row.cooling(axis).into_iter();
+        let cooling = cooling.filter(|(from, to)| axis.shows(*from, *to));
+        let cooling = cooling.map(|(from, to)| strip(from, to, theme::muted().opacity(0.45)));
+        let waits = row.waits().filter(|w| axis.shows(w.from, w.used));
+        let waits = waits.flat_map(|wait| {
+            let Wait { from, filled, used } = wait;
+            [
+                strip(from, filled, theme::accent().opacity(0.4)),
+                strip(filled, used, theme::accent()),
+            ]
         });
-        h_flex()
-            .relative()
-            .h(px(HEIGHT))
-            .pl(px(GUTTER))
-            .pr(px(MARGIN))
-            .child(
-                div()
-                    .id(("gauge", index))
-                    .absolute()
-                    .left(px(14.))
-                    .top(px(1.))
-                    .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
-                    .child(portrait(row.avatar, 24.)),
-            )
-            .child(
-                div()
-                    .relative()
-                    .size_full()
-                    .child(area(row.steps(axis), color))
-                    .children(bursts),
-            )
+        let late = row.waits().filter(|w| axis.shows(w.used, w.used));
+        let late = late.filter(|w| w.lost() >= LATE).map(|wait| {
+            div()
+                .absolute()
+                .top(px(4.))
+                .right(relative(1. - axis.place(wait.used)))
+                .mr(px(11.))
+                .text_size(px(10.))
+                .line_height(px(14.))
+                .text_color(theme::accent())
+                .child(format!("+{} s", self.text().one_decimal(wait.lost())))
+        });
+        track(("gauge", index), row.avatar, hint).child(
+            div()
+                .relative()
+                .size_full()
+                .child(area(row.steps(axis), color))
+                .children(cooling)
+                .children(waits)
+                .children(late)
+                .children(bursts),
+        )
     }
 
     pub(super) fn gauge_news(
@@ -314,7 +378,10 @@ impl Stats {
                     .pl(px(24.))
                     .text_size(px(11.))
             });
-            Some(v_flex().child(line).children(wasted))
+            let burst = self
+                .burst_news(row, from, to)
+                .map(|words| small_text(words).pl(px(24.)).text_size(px(11.)));
+            Some(v_flex().child(line).children(wasted).children(burst))
         });
         Some(
             v_flex()
@@ -327,6 +394,58 @@ impl Stats {
                 .children(lines),
         )
     }
+}
+
+impl Stats {
+    /// Where its burst stands, once it was used.
+    fn burst_news(&self, row: &Row, from: i64, to: i64) -> Option<String> {
+        let text = self.text();
+        if let Some(wait) = row.waits().find(|w| (from..to).contains(&w.used)) {
+            return Some(text.burst_late(wait.lost(), wait.without_energy()));
+        }
+        let recharge = row.recharge.as_ref()?;
+        if let Some(since) = recharge.ready_since(to) {
+            return Some(text.burst_back((to - since) as f32 / 1000.));
+        }
+        let left = recharge.left(to).filter(|left| *left > 0.)?;
+        Some(text.burst_cooling(left))
+    }
+}
+
+/// A line of the timeline: whose it is, then room for its gauge.
+pub(super) fn track(id: impl Into<ElementId>, avatar: u64, hint: SharedString) -> Div {
+    h_flex()
+        .relative()
+        .h(px(HEIGHT))
+        .pl(px(GUTTER))
+        .pr(px(MARGIN))
+        .child(
+            div()
+                .id(id)
+                .absolute()
+                .left(px(14.))
+                .top(px(1.))
+                .tooltip(move |window, cx| Tooltip::new(hint.clone()).build(window, cx))
+                .child(portrait(avatar, 24.)),
+        )
+}
+
+/// A button used there.
+pub(super) fn badge(letter: &'static str, place: f32, color: Hsla) -> impl IntoElement {
+    div()
+        .absolute()
+        .top(px(-6.))
+        .left(relative(place))
+        .ml(px(-8.))
+        .size(px(16.))
+        .rounded(px(4.))
+        .bg(color)
+        .text_center()
+        .text_size(px(10.))
+        .line_height(px(16.))
+        .font_weight(FontWeight::BOLD)
+        .text_color(theme::background())
+        .child(letter)
 }
 
 /// The title of a section of the timeline: a click opens or closes it.
@@ -396,7 +515,9 @@ fn steps_seen(steps: &[Step], width: f32) -> Vec<Step> {
 #[cfg(test)]
 mod tests {
     use super::{Axis, Cause, Gauge, News, Row, Step, Vital, pickups, steps_seen, theme};
-    use aaru_core::combat::Element;
+    use aaru_core::combat::{Cast, Element, Fight, Move};
+
+    use super::Wait;
 
     fn vital(at: i64, value: f32, change: f32, cause: Cause) -> Vital {
         Vital {
@@ -418,6 +539,7 @@ mod tests {
             changes: changes.iter().collect(),
             ready: Some(50.0),
             special: None,
+            recharge: None,
         }
     }
 
@@ -446,6 +568,41 @@ mod tests {
         assert_eq!(row.news(4000, 5000), News::default());
         assert_eq!(row.at(4500).map(|v| v.value), Some(55.0));
         assert_eq!(row.at(0).map(|v| v.value), Some(0.0));
+    }
+
+    #[test]
+    fn a_burst_off_cooldown_can_still_lack_energy() {
+        const XINGQIU: u64 = 10000025;
+        let changes = [
+            vital(1000, 0.0, -80.0, Cause::Burst),
+            vital(23_000, 80.0, 80.0, Cause::Talent),
+            vital(24_500, 0.0, -80.0, Cause::Burst),
+        ];
+        let press = |at| Cast {
+            at,
+            avatar: XINGQIU,
+            kind: Move::Burst,
+            paid: true,
+            skill: Some(10385),
+            held: false,
+        };
+        let fight = Fight {
+            team: vec![XINGQIU],
+            own: [(1, XINGQIU)].into(),
+            casts: vec![press(950), press(24_450)],
+            vitals: changes.to_vec(),
+            ..Fight::default()
+        };
+        let row = Row {
+            recharge: fight.burst_recharges().pop(),
+            ..row(&changes)
+        };
+        let wait = Wait {
+            from: 21_000,
+            filled: 23_000,
+            used: 24_500,
+        };
+        assert_eq!(row.waits().collect::<Vec<_>>(), [wait]);
     }
 
     #[test]

@@ -325,6 +325,36 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
 - The object behind a Crystallize shield does not lead to a character: its `from` is `null`.
 - The HP of a shield are never told. Its message of kind 16 is the time or the element left.
 
+## Cooldowns
+
+`crates/aaru-core/src/combat/cooldowns.rs`, in `Fight::cooldowns`, exported as `cooldown`.
+
+- No message that tells a cooldown was found. But the game's data ties its start, its reset
+  (Sacrificial series) and most changes to steps of effects, which the game does report:
+  `data/cooldowns.json` (`tools/build_cooldowns.py`) lists these steps.
+- Starts seen: Furina's and Escoffier's skills, Escoffier's and Skirk's bursts, one each. A press
+  (`20286`) is also sent when nothing comes out: Furina's second one started nothing.
+- Resets: 9 seen with a Sacrificial Sword R5, 0.27 to 0.34 s after the press (0.64 s once),
+  never without a press before. In 7 of them, the skill was used again at once.
+- "Skill cooldowns", at the bottom of the timeline and folded at first (`recharges.rs`), draws
+  `Fight::recharges` (`combat/recharge.rs`): a gauge that is full when the skill is ready, with
+  the resets, used or not. Nothing for the fights saved before `Fight::cooldowns`.
+- Without a start told by the game, the uses are those of the rotation: one that comes before
+  70% of the cooldown is another stage of the skill, and the time left is "about". A skill whose
+  cooldown does not start whole with it (Childe, Wanderer, Zhongli) only shows its uses.
+- The length is the one of the game's data: what a passive, a constellation or the Anemo
+  resonance takes off all along is not counted. The skill is then ready sooner than drawn.
+- A strip under each energy gauge (`gauges.rs`, `Fight::burst_recharges`) does the same for the
+  burst: gray while it cools down, then yellow until it is used, faint as long as the energy is
+  missing. The figure beside the Q is the whole wait. The gauge is brighter only once both are
+  there. Works on past fights too.
+- A burst's use is dated by the energy it takes, not by the press, often made early or several
+  times. It comes 0.02 to 1.7 s after, but always the same for a character: the wait is right,
+  and the strip ends under the Q. On 207 pairs of uses, none comes under the cooldown, but for
+  Flins, who has two bursts: no strip for a burst with two numbers, or used too early.
+- The starts of Xingqiu and of the others, and the changes other than a reset, were not checked
+  on a recording.
+
 ## HP and energy
 
 `crates/aaru-core/src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.

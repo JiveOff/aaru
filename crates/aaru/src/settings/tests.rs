@@ -50,6 +50,7 @@ fn survives_a_round_trip() {
         show_auras: false,
         show_reactions: false,
         show_health: true,
+        show_recharges: true,
         wonderland_timer: false,
         characters_by: Sort::Friendship,
         hidden_rarities: HiddenRarities::none(),
