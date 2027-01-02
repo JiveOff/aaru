@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 use anyhow::{Result, anyhow};
 use chrono::Local;
 
-use crate::capture::decoder::{self, Decoded, Decoder, Direction};
+use crate::capture::decoder::{self, Decoder, Direction};
 use crate::capture::game;
 use crate::capture::health::Health;
 use crate::capture::report;
+pub use crate::capture::session::Event;
 use crate::capture::session::{Change, Session};
 use crate::capture::{self, Captured};
 
@@ -20,23 +21,6 @@ const LOOK_EVERY: Duration = Duration::from_secs(1);
 /// Packets that can wait for the decoder; the next ones are dropped. The game takes
 /// minutes to send that many: only a flood fills it, and it must not fill the memory.
 const MAX_WAITING: usize = 16_384;
-
-pub enum Event {
-    /// The capture is running: the game can be started.
-    Ready,
-    /// The game is open but not connected: it was just opened, or the player went
-    /// back to the login screen. The server may still send packets.
-    Opened,
-    Packet {
-        /// Start of the play session, in Unix seconds.
-        since: i64,
-        decoded: Vec<Decoded>,
-    },
-    /// The game closed, or its session is over: `Opened` follows if it is still open.
-    Closed,
-    /// About once a second without packets.
-    Tick,
-}
 
 /// Blocks until `stop` becomes true. Requires administrator rights.
 pub fn run(stop: &AtomicBool, mut on_event: impl FnMut(Event)) -> Result<()> {

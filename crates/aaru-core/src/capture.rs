@@ -2,6 +2,7 @@
 
 pub mod client;
 pub mod decoder;
+pub mod follow;
 #[cfg(any(windows, target_os = "linux"))]
 pub mod game;
 pub mod health;

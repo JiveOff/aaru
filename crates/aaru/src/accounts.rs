@@ -226,7 +226,6 @@ impl Model {
     }
 
     /// The game sent something, at this time in Unix seconds.
-    #[cfg_attr(not(any(windows, target_os = "linux")), allow(dead_code))]
     pub fn play(&mut self, now: i64) {
         // Before the profile, the account on display may be another one's.
         let known = self.login.done && self.uid.is_some();
@@ -330,11 +329,13 @@ impl Model {
         // Finished before the profile arrived.
         let early = std::mem::take(&mut self.history);
         let marks = std::mem::take(&mut self.marks);
-        if self.persistent {
+        if self.persistent
+            && let Some(folder) = folder()
+        {
             let nickname = self.account.profile.as_ref().map(|p| p.nickname.as_str());
-            if let Some(folder) = folder() {
-                adopt(&folder, uid, nickname, &self.roster);
-            }
+            adopt(&folder, uid, nickname, &self.roster);
+        }
+        if self.reads_saved {
             self.roster.complete(read(file(Some(uid), ROSTER)));
             self.account.complete(read(file(Some(uid), ACCOUNT)));
             let saved = |name| file(Some(uid), name);
@@ -352,6 +353,11 @@ impl Model {
             self.goals = read(file(Some(uid), GOALS));
             if let Some(path) = file(Some(uid), HISTORY) {
                 self.history = history::load(&path, KEPT_HISTORY);
+                // Those of the recording are read again from it.
+                if !self.persistent {
+                    let since = self.since.map_or(i64::MAX, |since| since * 1000);
+                    self.history.retain(|fight| fight.at < since);
+                }
             }
             self.marks = saved_marks(Some(uid));
             self.detailed = saved_fights(Some(uid));

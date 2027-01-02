@@ -50,6 +50,7 @@ fn replay(path: &str) -> Result<()> {
             dir,
             command_id,
             data,
+            ..
         } => {
             tracker.command(dir, command_id, &data);
             let shown = tracker.shown();
@@ -63,7 +64,7 @@ fn replay(path: &str) -> Result<()> {
             }
         }
         Entry::Marker { label } => println!("            -- marker {label}"),
-        Entry::Other => {}
+        _ => {}
     })
 }
 

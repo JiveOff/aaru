@@ -20,6 +20,24 @@ const CUT_AFTER: Duration = Duration::from_secs(3);
 /// One unreadable packet does not mean that the whole session is.
 const LOST_AFTER: Duration = Duration::from_secs(15);
 
+/// What a capture, or a recording being made, says of the game.
+pub enum Event {
+    /// The capture is running: the game can be started.
+    Ready,
+    /// The game is open but not connected: it was just opened, or the player went
+    /// back to the login screen. The server may still send packets.
+    Opened,
+    Packet {
+        /// Start of the play session, in Unix seconds.
+        since: i64,
+        decoded: Vec<Decoded>,
+    },
+    /// The game closed, or its session is over: `Opened` follows if it is still open.
+    Closed,
+    /// About once a second without packets.
+    Tick,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Change {
     /// The game's process is there, but the game is not playing: it says nothing.
