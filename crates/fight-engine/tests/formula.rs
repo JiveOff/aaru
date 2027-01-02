@@ -672,7 +672,7 @@ fn with_skill(element: &str) -> (Value, impl Fn(i64, f64) -> Value) {
 fn a_buff_that_ends_with_a_hit_can_be_gone() {
     let (tables, hit) = with_skill("cryo");
     let check = |until: i64, damage: f64| {
-        let mut buff = buff(0, "c1", "atk", 23.0);
+        let mut buff = buff(-5000, "c1", "atk", 23.0);
         buff["until"] = json!(until);
         let check = formula_with(&fight(vec![buff, hit(100, damage)]), &tables);
         (check.confirmed, check.inferred)
