@@ -289,6 +289,27 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   they are not counted, since nothing says where they went.
 - Shields of other enemies, and a hit that breaks one, were never seen.
 
+## Shields of the team
+
+`crates/aaru-core/src/combat/shields.rs`, in `Fight::shields` and `Fight::blocked`, exported as
+`shield` and `blocked`.
+
+- A shield is a step of an effect, as buffs are: `shields` in `data/buffs.json` lists these
+  steps (`GlobalMainShieldMixin` for the team, `EliteShieldMixin` for one character). That of
+  the team is put on the world rather than on a character, with whoever made it as its caster.
+  A second step goes from one character to the next as they come onto the field: not read.
+- Read on 2027-01-01 on 32 recordings: shields of Danica, Citlali, Nicole, Ineffa, Noelle
+  and Crystallize. No recording has one that protects a single character (Beidou, Candace...),
+  nor one from another player.
+- On a character, `absorbed` is never filled. The player's game sends the whole amount of the
+  hit in `sent_damage`, and in `damage` what went through: nothing under a shield, and the
+  rest when the shield breaks (4,466.6 of 6,719.6 on a Crystallize shield that ended with it).
+  Without a shield, the two were the same in every hit looked at.
+- The player's game can miss a shield that was just put, and sends the whole amount: that hit
+  is in `Fight::taken`, as it was before.
+- The object behind a Crystallize shield does not lead to a character: its `from` is `null`.
+- The HP of a shield are never told. Its message of kind 16 is the time or the element left.
+
 ## HP and energy
 
 `crates/aaru-core/src/combat/vitals.rs`, in `Fight.vitals`, exported as `hp`, `energy` and `special_energy`.
@@ -326,7 +347,13 @@ How long a fight lasts, when it ends, what counts, and how past fights are kept.
   that revives. It is shown as "Other".
 - What nobody gives without any HP gained is left out: up to 1,000,000,000 at the start of a
   stage.
-- Not known: who made a particle, other reasons than those listed. Mavuika
+- Who makes a particle is in `[particle]`, one of the combat actions, kept in
+  `Fight::particles`: the character, the effect and the place. The object appears at that
+  place up to 47 ms later. An enemy's drop has no such action, but its object names the
+  enemy. Checked on 2027-01-01 on the same DPS test: 14 particles by characters, 6 drops,
+  and every pickup leads to one of these 20, 0 to 20 ms before its object goes away.
+  Only solo: nothing recorded in co-op.
+- Not known: other reasons than those listed. Mavuika
   once got 112.5 at a stroke from a talent, not explained.
 - `Hit.boost`, the reaction that raised a hit (`amplified` and `added` in `[hit]`):
   replayed on three captures with Vaporize, Melt, Aggravate and Spread. Fights without

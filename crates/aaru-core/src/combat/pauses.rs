@@ -81,6 +81,7 @@ impl Fight {
             &mut fight.taken,
             &mut fight.self_inflicted,
             &mut fight.absorbed,
+            &mut fight.blocked,
         ];
         hits.into_iter().flatten().for_each(|h| sooner(&mut h.at));
         fight.casts.iter_mut().for_each(|c| sooner(&mut c.at));
@@ -99,6 +100,14 @@ impl Fight {
         let told = fight.fps.iter_mut().chain(&mut fight.pings);
         told.for_each(|(at, _)| sooner(at));
         fight.heals.iter_mut().for_each(|h| sooner(&mut h.at));
+        for particle in &mut fight.particles {
+            sooner(&mut particle.at);
+            particle.taken.iter_mut().for_each(sooner);
+        }
+        for shield in &mut fight.shields {
+            sooner(&mut shield.at);
+            shield.end.iter_mut().for_each(sooner);
+        }
         for buff in &mut fight.buffs {
             sooner(&mut buff.at);
             buff.end.iter_mut().for_each(sooner);
