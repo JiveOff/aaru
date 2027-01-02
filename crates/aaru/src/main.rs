@@ -6,6 +6,8 @@
 //! `aaru --install`                offers to install this Aaru;
 //! `aaru --uninstall`              offers to remove it, once installed.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+// For `folders::links`, and goes with it.
+#![cfg_attr(windows, feature(junction_point))]
 
 mod accounts;
 mod alerts;

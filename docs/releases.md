@@ -356,6 +356,26 @@ After a game update, `config/protocol.toml` is sometimes the only change. Aaru a
 reads a newer copy from `%APPDATA%\Aaru\protocol.toml`: the updater could fetch that
 signed file alone, without replacing the program or waiting for a full release.
 
+## Links for older versions
+
+After the move of January 2027, an older Aaru would find no account. So each launch of the new one
+puts links in the old folder (`%APPDATA%\Aaru`, `~/.config/Aaru`), in
+`crates/aaru/src/folders/links.rs`:
+
+- `<UID>` leads to `accounts/<UID>`, with a junction on Windows: unlike a symbolic link, it needs no
+  right. An account first played in the older Aaru is moved to the others at the next launch.
+- An account deleted in the older Aaru only loses its link, and comes back. The older one downloads
+  the images again, and on Linux it does not find the keys for Teyvat.me.
+
+**They go in the first version published after the next update of the game, the one that follows
+7.3.** In that version:
+
+1. Nothing makes the links any more, and a launch deletes those that `is_ours` recognises. An older
+   Aaru then shows no account, and saves new ones apart.
+2. `#![cfg_attr(windows, feature(junction_point))]` goes from `main.rs`: it is there for them only.
+3. `is_ours` stays as long as the migration, which must not take the links of someone who skipped
+   that version for data. The migration itself stays: anyone can update from 0.1.6 at any time.
+
 ## What is left
 
 Apply to SignPath, once Aaru is known.
