@@ -654,10 +654,13 @@ its own. `cargo run -p fight-engine -- <file>...` prints what it finds, and the 
   constellation, without an amount, is the 50% of its description.
 - `src/formula/clam.rs`: four pieces of Ocean-Hued Clam deal 90% of what their wearer healed in the
   3 s since the first heal, overflow included, out of 30,000 HP at most. Only the Physical RES
-  counts: no stat, DEF nor CRIT. From the game's data and the text of the set, and tried on
-  made-up hits only: whom a file names for the hit, and the exact moment of the burst, are to be
-  seen in a real fight. It needs the `heal` events; without them the hit is not checked, and one
-  that does not fit is never a finding.
+  counts: no stat, DEF nor CRIT. Right on the 11 bursts of a recording of 2027-01-02 (Kokomi, with
+  Furina healing beside her), two of them at the most. It needs the `heal` events; without them
+  the hit is not checked, and one that does not fit is never a finding.
+- Aqua Simulacra: the file has its buff, with its times, and 10 charged shots of Yelan around its
+  limit fit with it. They had it up to 7.91 m from the middle of the enemy on the ground, not from
+  8.12 m on. The game looks every 0.5 s and gives it for 1.2 s: the distance at the hit alone does
+  not tell. `[[near]]` is for the files that lack it.
 - Not worked out: buffs with `only`
   or without an amount, the Traveler, and bonuses of gear with a condition that no event tells.
 - Tried on 2027-01-01 on a shared file of a level 95 Skirk, from Aaru 0.1.3: 48 hits out of 48.

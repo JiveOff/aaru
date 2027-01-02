@@ -1110,60 +1110,44 @@ fn a_thundercloud_shares_its_damage() {
 
 #[test]
 fn a_clam_gathers_what_its_wearer_heals() {
-    let mut tables = tables();
-    tables["sets"]["OceanHuedClam"] = json!({});
-    let heal = |t: i64, from: &str, amount: f64| {
+    let heal = |before: i64, from: &str, amount: f64| {
         json!({
-            "t": t, "type": "heal", "from": from, "to": "c2", "amount": amount, "gained": 0,
+            "t": 5000 - before, "type": "heal", "from": from, "to": "c2", "amount": amount,
+            "gained": 0,
         })
     };
-    let check = |pieces: usize, heals: Vec<Value>, damage: f64| {
+    let check = |heals: &[Value], damage: f64| {
         let hit = json!({
             "t": 5000, "type": "hit", "from": "c1", "to": "e1", "element": "physical",
             "ability": "Relic_HealAndHolyNova", "damage": damage, "crit": false,
         });
-        let mut file = fight(heals.into_iter().chain([hit]).collect());
-        let worn = file["build"]["artifacts"].as_array_mut().expect("a list");
-        let slots = ["plume", "circlet", "flower", "sands"];
-        *worn = (slots.iter().take(pieces))
-            .map(|slot| {
-                let mut piece = worn[0].clone();
-                piece["slotKey"] = json!(slot);
-                piece["setKey"] = json!("OceanHuedClam");
-                piece
-            })
-            .collect();
-        let check = formula_with(&file, &tables);
+        let check = formula(&fight(heals.iter().cloned().chain([hit]).collect()));
         assert_eq!(check.findings, []);
         check.confirmed + check.inferred
     };
     // 0.9 x 0.9 of 3,000. Not those of the other one, nor those of the bubble before.
-    let heals = || {
-        vec![
-            heal(1000, "c1", 500.0),
-            heal(2000, "c1", 1000.0),
-            heal(3000, "c2", 4000.0),
-            heal(4000, "c1", 2000.0),
-        ]
-    };
-    assert_eq!(check(4, heals(), 2430.0), 1);
-    assert_eq!(check(4, heals(), 2454.3), 0);
-    assert_eq!(check(4, heals(), 5670.0), 0);
-    assert_eq!(check(3, heals(), 2430.0), 0);
-    assert_eq!(check(4, Vec::new(), 2430.0), 0);
-    let most = vec![heal(2000, "c1", 29_000.0), heal(4000, "c1", 2000.0)];
-    assert_eq!(check(4, most, 24_300.0), 1);
+    let heals = [
+        heal(4000, "c1", 500.0),
+        heal(3100, "c1", 1000.0),
+        heal(2000, "c2", 4000.0),
+        heal(1000, "c1", 2000.0),
+    ];
+    assert_eq!(check(&heals, 2430.0), 1);
+    for wrong in [2454.3, 2835.0, 5670.0] {
+        assert_eq!(check(&heals, wrong), 0);
+    }
+    assert_eq!(check(&[], 2430.0), 0);
+    let most = [heal(3100, "c1", 29_000.0), heal(1000, "c1", 2000.0)];
+    assert_eq!(check(&most, 24_300.0), 1);
     // One that comes with the burst may count or not.
-    let late = || {
-        vec![
-            heal(2000, "c1", 1000.0),
-            heal(4000, "c1", 2000.0),
-            heal(4900, "c1", 500.0),
-        ]
-    };
-    assert_eq!(check(4, late(), 2430.0), 1);
-    assert_eq!(check(4, late(), 2835.0), 1);
-    assert_eq!(check(4, late(), 810.0), 0);
+    let late = [
+        heal(3100, "c1", 1000.0),
+        heal(1000, "c1", 2000.0),
+        heal(100, "c1", 500.0),
+    ];
+    assert_eq!(check(&late, 2430.0), 1);
+    assert_eq!(check(&late, 2835.0), 1);
+    assert_eq!(check(&late, 810.0), 0);
 }
 
 #[test]

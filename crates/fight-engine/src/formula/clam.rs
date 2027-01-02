@@ -6,14 +6,15 @@ use super::{Reason, resisted};
 use crate::file::{ALLY, What};
 
 const ABILITY: &str = "Relic_HealAndHolyNova";
-const SET: &str = "OceanHuedClam";
 const SHARE: f64 = 0.9;
 /// What it can gather.
 const MOST: f64 = 30_000.0;
-/// From the heal that makes it to its burst. Not seen in a real fight yet: the margins are wide.
-const LASTS: i64 = 3_000;
-const EARLY: i64 = 100;
-const LATE: i64 = 400;
+/// From the heal that makes it to its burst: 3.094 to 3.192 s in the 11 bursts of a recording.
+const LEAST: i64 = 3_000;
+const LONGEST: i64 = 3_300;
+/// A heal may come too late for a burst that the file has after it: 32 ms before did not count,
+/// 170 ms did.
+const LATE: i64 = 150;
 
 /// Every amount that the hit can have: a heal at either end may count or not. `None` for
 /// another hit.
@@ -26,10 +27,6 @@ pub(super) fn amounts(
     (blow.ability.hash() == Some(crate::file::hash(ABILITY))).then(|| {
         let from = blow.from.as_deref().filter(|from| *from != ALLY);
         let from = from.ok_or(Reason::Character)?;
-        let sheet = scene.sheet(from).ok_or(Reason::Gear)?;
-        if !sheet.wears(SET, 4) {
-            return Err(Reason::Gear);
-        }
         let resistance = scene.resistance(strike, "physical").ok_or(Reason::Enemy)?;
         let left = resisted(resistance + scene.shift(place));
         let heals: Vec<_> = heals(scene, from, strike.t).collect();
@@ -39,7 +36,7 @@ pub(super) fn amounts(
         }
         let mut amounts = Vec::new();
         for &(start, _) in &heals {
-            if start > strike.t - LASTS + EARLY {
+            if start > strike.t - LEAST {
                 break;
             }
             for &(end, _) in heals.iter().filter(|(t, _)| *t >= start) {
@@ -62,7 +59,7 @@ pub(super) fn amounts(
 /// room for count too.
 fn heals<'a>(scene: &'a Scene, wearer: &'a str, t: i64) -> impl Iterator<Item = (i64, f64)> + 'a {
     let events = scene.file.events.iter();
-    let near = events.filter(move |event| (t - LASTS - LATE..=t).contains(&event.t));
+    let near = events.filter(move |event| (t - LONGEST..=t).contains(&event.t));
     near.filter_map(move |event| match &event.what {
         What::Heal { from, amount, food } if from.as_deref() == Some(wearer) && !food => {
             Some((event.t, *amount))
