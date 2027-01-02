@@ -273,9 +273,13 @@ Asked for by the maintainer: a line above the page, for example when a new versi
 out and Aaru is not ready. Built in `crates/aaru-core/src/online/announcements.rs` and `crates/aaru/src/view/notice.rs`.
 
 - To publish one, open
-  [this form](https://github.com/JiveOff/aaru/issues/new?template=4-announcement.yml&labels=announcement):
-  the title is the text in English, and the label `announcement` must be there. To take it
-  down, close the issue. Aaru looks at launch, then every 10 minutes.
+  [this blank issue](https://github.com/JiveOff/aaru/issues/new?template=BLANK_ISSUE&labels=announcement&body=%23%23%23%20French%0A%0A%0A%0A%23%23%23%20Fixed%20in%20Aaru%0A%0A%0A%0A%23%23%23%20Details%0A%0A):
+  the title is the text in English, in 240 characters at most, and the label `announcement` must
+  be there. Keep the three headings: Aaru reads "French" (one line) and "Fixed in Aaru" by their
+  name, and an empty one is left out. To take it down, close the issue. Aaru looks at launch,
+  then every 10 minutes.
+- It is not a form in `.github/ISSUE_TEMPLATE`: GitHub shows those to everyone, and only the
+  blank issue is kept for the maintainers.
 - "Fixed in Aaru" hides it from those who have that version, while the others still see it.
 - Aaru only reads issues opened by the maintainer's account, compared by its number. The label is
   not proof: whoever can write to the repository can set it. The text is shown as plain
