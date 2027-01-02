@@ -19,12 +19,13 @@ const SMALL: i64 = 12 * HOUR;
 const MORNING: i64 = 4 * HOUR;
 
 /// The kinds of enemies of the official map, and the numbers that theirs start with: four
-/// digits, or six when they share them with another kind. Without the bosses, back at once.
+/// digits, or six when they share them with another kind. Without the bosses, back at once, nor the
+/// Unusual Hilichurl, which has its own rule: see `wanderer`.
 #[rustfmt::skip]
 const KINDS: [(u64, &[u64]); 54] = [
     (24, &[2201]), (25, &[2302]), (26, &[2303, 2304]), (27, &[240_101]), (28, &[240_102]),
     (47, &[2601]), (49, &[2603]), (53, &[210_204, 210_205, 210_208]), (54, &[2301]),
-    (55, &[210_101, 210_102, 210_103, 210_106, 210_107, 210_112, 210_113, 210_114, 210_115, 210_116]),
+    (55, &[210_101, 210_102, 210_103, 210_106, 210_107, 210_112, 210_113, 210_114, 210_116]),
     (56, &[210_104, 210_105, 210_109, 210_110]), (57, &[2103]),
     (58, &[2501, 2502, 2503, 2504, 2506, 2507]), (59, &[2001]),
     (149, &[210_201, 210_202, 210_203, 210_206, 210_207]), (150, &[240_103]), (169, &[2604]),

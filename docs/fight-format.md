@@ -27,6 +27,7 @@ made-up values.
 | `date` | no | Player's local day, `YYYY-MM-DD`. No time of day |
 | `mode` | no | See below. Missing outside the endgame modes, or if unknown |
 | `timer` | no | The game's own timer, if it timed the fight. See below |
+| `records` | no | Event types that the writer looked for, among those added later: see below |
 | `team` | yes | The player's characters, in team order |
 | `enemies` | yes | Enemies hit or attacking during the fight |
 | `build` | no | The team's gear, see below |
@@ -43,6 +44,9 @@ made-up values.
 the first to the last hit. `start` and `last_hit`, the last hit the game counted, are in
 milliseconds like the `t` of an event, and `duration` is the time the game shows, in
 milliseconds. It is missing if the timer was not seen to stop.
+
+`records` tells a fight without such an event from a file whose writer did not know them.
+Only `cooldown` is listed today: a file where it is missing says nothing about the cooldowns.
 
 `team` entries have a `ref`, the character's `id`, and optionally `key`, its name
 in the GOOD format, and `special_energy`, for a character whose burst does not use energy:
@@ -288,6 +292,33 @@ tell.
 **A press is not a success.** The game also reports presses made without energy or
 during a cooldown. Whether something came out is for the reader to work out from
 the hits.
+
+### `cooldown`: a cooldown started, or changed other than with time
+
+| Field | Required | Content |
+|---|---|---|
+| `of` | yes | `ref` of the character |
+| `action` | yes | `skill` or `burst` |
+| `skill` | no | The game's skill ID, when it is for this one only |
+| `start` | no | `true` if the skill was really used, unlike a `press`: its whole cooldown starts, or one of its charges is used |
+| `reset` | no | `true` if nothing is left of it. With several charges, at least one is given back |
+| `seconds` | no | What is added to it, negative when it gets shorter |
+| `share` | no | The same as a part of the whole cooldown: `-0.5` takes half of it away |
+| `ability`, `ability_hash` | no | The effect behind it, as in `hit`: a weapon of the Sacrificial series, a talent |
+
+It is told when the effect comes, whether or not the player uses the skill again. Without
+`start`, `reset`, `seconds` nor `share`, the amount is not known. It may come when nothing was
+left of the cooldown.
+
+A `start` is only there when the game's reports leave no doubt: many skills never have one, and
+two skills that share a cooldown, such as Furina's, both start at once.
+
+Aaru does not tell what these do to a cooldown, because the game's data describes it in another
+way: Arlecchino's burst, Cyno's skill, Danica's second constellation, the Electro Traveler's
+skill, Eula's burst, Gaming's skill, Itto's second constellation, Ningguang's second
+constellation, Qiqi's passive, Razor's burst, Varka's skill and first passive, Venti's burst and
+Hexerei bonus, and Xianyun's skill. Neither does it tell a share taken off every cooldown, such
+as the Anemo resonance's, nor what the events and the game modes change.
 
 ### `move`: something the character did
 

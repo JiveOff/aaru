@@ -8,7 +8,7 @@ use aaru_core::combat::endgame::Endgame;
 use aaru_core::combat::history::Summary;
 use aaru_core::combat::origins::{Origin, hash};
 use aaru_core::combat::reactions::Reaction;
-use aaru_core::combat::{Applied, Combat, Count, Element, Gait, Gauge, Move, Source};
+use aaru_core::combat::{Applied, Combat, Count, Element, Fight, Gait, Gauge, Move, Source};
 use aaru_core::export::fight_file;
 use aaru_core::export::gcsim;
 use aaru_core::lang::Lang;
@@ -4371,4 +4371,61 @@ fn tells_who_shields_and_what_it_stops() {
     let expected = serde_json::json!([[100, "e1", "c2", 900.0], [200, "e1", "c2", 700.0]]);
     assert_eq!(serde_json::Value::from(blocked), expected);
     assert_eq!(combat.fights[0].total_taken(), 300.0);
+}
+
+#[test]
+fn tells_the_cooldowns_that_an_effect_starts_resets_or_shortens() {
+    const SWORD: &str = "Weapon_Sword_ResetCDWhenSkillHit";
+    const YAE: &str = "Avatar_Yae_PermanentSkill_1";
+    const BURST: &str = "Avatar_Odette_ElementalBurst";
+    const FURY: &str = "Relic_ReactionElectricEnhance";
+    let reports = p().reaction.command;
+    let mut combat = combat();
+    let effect = |name| changes(name, &[]);
+    combat.command(100, reports, &buff(ODETTE, 1, ODETTE, 3, 0, &effect(SWORD)));
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1500, reports, &buff_end(ODETTE, 1));
+    // The steps that wait for a hit, and that draw lots.
+    for step in [1, 2] {
+        let other = buff(ODETTE, 2, ODETTE, 3, step, &effect(SWORD));
+        combat.command(1600, reports, &other);
+    }
+    combat.command(
+        1700,
+        reports,
+        &buff(ODETTE, 4, ODETTE, 3, 0, &effect(SWORD)),
+    );
+    // Another character's skill, and an enemy.
+    combat.command(1800, reports, &buff(ODETTE, 5, ODETTE, 4, 0, &effect(YAE)));
+    combat.command(1800, reports, &buff(SLIME, 6, ODETTE, 3, 0, &effect(SWORD)));
+    // On someone else, it is not the start of the burst.
+    for (number, target) in [(8, ODETTE), (9, DANICA)] {
+        let start = buff(target, number, ODETTE, 5, 13, &effect(BURST));
+        combat.command(1850, reports, &start);
+    }
+    combat.command(1900, reports, &buff(ODETTE, 7, ODETTE, 3, 2, &effect(FURY)));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 2, &[]));
+
+    let changes: Vec<_> = events(&combat, "cooldown").collect();
+    let reset = |t: i64| {
+        serde_json::json!({ "t": t, "type": "cooldown", "of": "c2", "action": "skill",
+            "reset": true, "ability": SWORD })
+    };
+    let shorter = serde_json::json!({ "t": 900, "type": "cooldown", "of": "c2",
+        "action": "skill", "seconds": -1.0, "ability": FURY });
+    let start = serde_json::json!({ "t": 850, "type": "cooldown", "of": "c2",
+        "action": "burst", "skill": 11505, "start": true, "ability": BURST });
+    assert_eq!(changes, [reset(-900), reset(700), start, shorter]);
+
+    let names = Names::load(Lang::English).unwrap();
+    let records = |fight: &Fight| {
+        let text = fight_file::export(fight, &names, false).unwrap().unwrap();
+        let file: serde_json::Value = serde_json::from_str(&text).unwrap();
+        file.get("records").cloned()
+    };
+    let mut fight = combat.fights[0].clone();
+    assert_eq!(records(&fight), Some(serde_json::json!(["cooldown"])));
+    // Saved before the changes were kept.
+    fight.cooldowns = None;
+    assert_eq!(records(&fight), None);
 }
