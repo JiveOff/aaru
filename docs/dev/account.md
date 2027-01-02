@@ -127,7 +127,14 @@ Wishes, play sessions, achievements, inventory, goals, and one folder per accoun
   and 6000 plus its number. Both are counted. Which one an event gives was not seen in a capture.
 - Copies past the sixth constellation are not known: the game turns them into something else.
 - The Travelers, their doubles and the Manekins are left out.
-- `gifts.json` is only what the player typed. It is read again before each change, and a damaged
+- `AvatarInfo.born_time` (field 23) is when a character was obtained: there for all 105 of an account
+  that started in 2020, and within a second or two of four arrivals. Lent characters may have a
+  made-up one. Constellations have no date.
+- While Aaru is open, `[gain]` in `protocol.toml` gives the reason (`gifts::received`). Seen: three
+  characters given by quests, and a constellation from a wish, which is left to the wishes. Not
+  seen: anything given by an event or bought in the shop. An unknown reason is left to the player.
+  Two messages may tell the same gain: within 5 s, the second one is ignored.
+- `gifts.json` is what the player typed and what arrived while Aaru was open. It is read again before each change, and a damaged
   one is set aside.
 
 ## History of the currencies

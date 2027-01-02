@@ -25,7 +25,7 @@ use aaru_core::map::unfinished::Shelf;
 use aaru_core::map::world::World;
 use aaru_core::protocol::Command;
 use aaru_core::wishes::History;
-use aaru_core::wishes::gifts::Gifts;
+use aaru_core::wishes::gifts::{self, Gifts};
 use aaru_core::{protocol, wishes};
 use chrono::Local;
 
@@ -214,6 +214,7 @@ impl Model {
         if self.login.done {
             self.apply(at, id, message);
             self.wish(at, id, message);
+            self.receive(at, id, message);
         }
     }
 
@@ -253,6 +254,16 @@ impl Model {
             let _ = self.wishes.save(&path);
         }
         self.touch();
+    }
+
+    /// Notes where a character or a constellation that no wish gave has just come from.
+    fn receive(&mut self, at: i64, id: u16, message: &[u8]) {
+        let new = self.gifts.unknown(gifts::received(at, id, message));
+        if self.uid.is_none() || new.is_empty() {
+            return;
+        }
+        // If this fails, the player can still say it.
+        let _ = self.tell_gifts(|gifts| new.into_iter().for_each(|gift| gifts.add(gift)));
     }
 
     fn log_in(&mut self, at: i64, id: u16, message: &[u8]) {

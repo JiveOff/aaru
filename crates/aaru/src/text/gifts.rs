@@ -1,7 +1,10 @@
 //! Characters that no wish gave.
 
 use aaru_core::lang::Lang;
+use aaru_core::wishes;
 use aaru_core::wishes::gifts::{Copies, Gift, Source};
+
+use chrono::NaiveDate;
 
 use super::Text;
 
@@ -16,6 +19,8 @@ pub struct Gifts {
     pub how_many: &'static str,
     pub note: &'static str,
     pub add: &'static str,
+    pub edit: &'static str,
+    pub keep: &'static str,
     pub remove: &'static str,
     pub event: &'static str,
     pub shop: &'static str,
@@ -26,7 +31,7 @@ pub struct Gifts {
 
 pub(super) static ENGLISH: Gifts = Gifts {
     title: "Not from a wish",
-    about: "Characters and constellations that no wish in your history explains. The game only keeps a year of wishes, so Aaru cannot tell a gift from an old wish: click one to say where it came from.",
+    about: "Characters and constellations that no wish in your history explains. The game only keeps a year of wishes, so Aaru cannot tell an older gift from an old wish: click one to say where it came from. What you receive while Aaru is open fills itself in.",
     to_tell: "To fill in",
     told: "Filled in",
     nothing_left: "Every copy is explained.",
@@ -34,6 +39,8 @@ pub(super) static ENGLISH: Gifts = Gifts {
     how_many: "How many copies?",
     note: "Name of the event, date… (optional)",
     add: "Add",
+    edit: "Change",
+    keep: "Save",
     remove: "Remove",
     event: "Event",
     shop: "Paimon's Bargains",
@@ -44,7 +51,7 @@ pub(super) static ENGLISH: Gifts = Gifts {
 
 pub(super) static FRENCH: Gifts = Gifts {
     title: "Obtenus sans vœu",
-    about: "Les personnages et constellations qu'aucun vœu de ton historique n'explique. Le jeu ne garde qu'un an de vœux, donc Aaru ne peut pas distinguer un cadeau d'un vieux vœu : clique sur un personnage pour dire d'où il vient.",
+    about: "Les personnages et constellations qu'aucun vœu de ton historique n'explique. Le jeu ne garde qu'un an de vœux, donc Aaru ne peut pas distinguer un ancien cadeau d'un vieux vœu : clique sur un personnage pour dire d'où il vient. Ce que tu reçois pendant qu'Aaru est ouvert se remplit tout seul.",
     to_tell: "À préciser",
     told: "Précisés",
     nothing_left: "Tous les exemplaires sont expliqués.",
@@ -52,6 +59,8 @@ pub(super) static FRENCH: Gifts = Gifts {
     how_many: "Combien d'exemplaires ?",
     note: "Nom de l'événement, date… (facultatif)",
     add: "Ajouter",
+    edit: "Modifier",
+    keep: "Enregistrer",
     remove: "Retirer",
     event: "Événement",
     shop: "Boutique de Paimon",
@@ -71,11 +80,14 @@ impl Text {
         }
     }
 
-    /// "Event · Lantern Rite ×2".
-    pub fn gift(&self, gift: &Gift) -> String {
+    /// "Event · Lantern Rite · 02/01/2027 ×2".
+    pub fn gift(&self, gift: &Gift, timezone: i32) -> String {
         let mut words = self.gift_source(gift.source).to_owned();
         if !gift.note.is_empty() {
             words = format!("{words} · {}", gift.note);
+        }
+        if let Some(time) = gift.at.and_then(|at| wishes::server_time(at, timezone)) {
+            words = format!("{words} · {}", time.format("%d/%m/%Y"));
         }
         if gift.copies > 1 {
             words = format!("{words} ×{}", gift.copies);
@@ -90,11 +102,23 @@ impl Text {
             (Lang::French, 0) => "aucun".into(),
             (_, wished) => wished.to_string(),
         };
-        match (self.lang, owned) {
+        let words = match (self.lang, owned) {
             (Lang::English, 1) => format!("1 copy, {wished} from wishes"),
             (Lang::English, _) => format!("{owned} copies, {wished} from wishes"),
             (Lang::French, 1) => format!("1 exemplaire, {wished} par vœu"),
             (Lang::French, _) => format!("{owned} exemplaires, {wished} par vœu"),
+        };
+        match copies.since {
+            Some(since) => format!("{words} · {}", self.obtained(since)),
+            None => words,
+        }
+    }
+
+    pub fn obtained(&self, day: NaiveDate) -> String {
+        let day = day.format("%d/%m/%Y");
+        match self.lang {
+            Lang::English => format!("Obtained {day}"),
+            Lang::French => format!("Obtenu le {day}"),
         }
     }
 

@@ -120,6 +120,8 @@ pub enum Command {
     Wish,
     WishScreen,
     WishList,
+    GivenCharacter,
+    GainedItems,
 }
 
 #[derive(Debug, Deserialize)]
@@ -185,6 +187,7 @@ pub struct Protocol {
     pub new_card: NewCard,
     pub new_signature: NewSignature,
     pub wish: Wish,
+    pub gain: Gain,
     pub web_key: WebKeys,
     pub achievements: Achievements,
     pub achievements_update: AchievementsUpdate,
@@ -223,7 +226,7 @@ impl Protocol {
         items.filter(|(id, _)| *id != self.union.command).collect()
     }
 
-    fn commands(&self) -> [(u16, Command); 52] {
+    fn commands(&self) -> [(u16, Command); 54] {
         [
             (self.area.command, Command::Area),
             (self.scene.command, Command::Scene),
@@ -280,6 +283,8 @@ impl Protocol {
             (self.wish.command, Command::Wish),
             (self.wish.screen, Command::WishScreen),
             (self.wish.list, Command::WishList),
+            (self.gain.character, Command::GivenCharacter),
+            (self.gain.items, Command::GainedItems),
         ]
     }
 }
@@ -869,6 +874,26 @@ pub struct Wish {
     pub item: u32,
     pub id: u32,
     pub radiance: u32,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gain {
+    pub character: u16,
+    pub character_reason: u32,
+    pub avatar: u32,
+    pub is_converted: u32,
+    pub converted: u32,
+    pub converted_id: u32,
+    pub converted_count: u32,
+    pub items: u16,
+    pub items_reason: u32,
+    pub item: u32,
+    pub id: u32,
+    pub count: u32,
+    pub quest: Vec<u64>,
+    pub shop: Vec<u64>,
+    pub event: Vec<u64>,
 }
 
 #[derive(Debug, Deserialize)]
