@@ -1,5 +1,4 @@
 # yaml-language-server: $schema=https://www.coderabbit.ai/integrations/schema.v2.json
-version: 2
 language: en-US
 tone_instructions: >-
   Be brief and factual. Report real bugs, security flaws and broken project rules, with the input
@@ -9,6 +8,7 @@ reviews:
   profile: chill
   # Advice only: never approves, asks for changes or fails a check.
   commit_status: false
+  review_progress: false
   auto_approvals:
     enabled: false
   auto_review:
