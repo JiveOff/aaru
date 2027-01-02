@@ -3901,3 +3901,56 @@ fn follows_the_bond_of_life() {
             .all(|v| v.gauge != Gauge::Bond)
     );
 }
+
+#[test]
+fn tells_who_shields_and_what_it_stops() {
+    const NOELLE: &str = "Avatar_Noel_Skill_S";
+    const BEIDOU: &str = "Avatar_Beidou_ThunderCounter_Handler";
+    let effect = |name| changes(name, &[]);
+    let reports = p().reaction.command;
+    let mut combat = combat();
+    let taken = |damage, sent, stamp| {
+        let sent = float(p().hit.sent_damage, sent);
+        hit(SLIME, ODETTE, damage, stamp, &[sent])
+    };
+    // On the world: for whoever is on the field. Put twice at once.
+    let team = buff(WORLD, 1, DANICA, 3, 6, &effect(NOELLE));
+    combat.command(500, reports, &team);
+    combat.command(500, reports, &buff_end(WORLD, 1));
+    combat.command(500, reports, &team);
+    combat.command(1000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 1, &[]));
+    combat.command(1100, p().combat.command, &taken(0.0, 900.0, 2));
+    // The server's copy does not count twice.
+    combat.command(1120, p().combat.command, &taken(0.0, 900.0, 2));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, p().combat.command, &taken(300.0, 1000.0, 3));
+    combat.command(1200, reports, &buff_end(WORLD, 1));
+    combat.command(1300, p().combat.command, &taken(0.0, 800.0, 4));
+    // Only for Danica: it does nothing for Odette.
+    let own = buff(DANICA, 2, DANICA, 4, 14, &effect(BEIDOU));
+    combat.command(1400, reports, &own);
+    combat.command(1500, p().combat.command, &taken(0.0, 700.0, 5));
+    // Another step of the same effect.
+    combat.command(
+        1600,
+        reports,
+        &buff(WORLD, 3, DANICA, 3, 7, &effect(NOELLE)),
+    );
+    // Put again and taken off at once.
+    combat.command(1700, reports, &team);
+    combat.command(1701, reports, &buff_end(WORLD, 1));
+    combat.command(2000, p().combat.command, &hit(ODETTE, SLIME, 100.0, 6, &[]));
+
+    let shields: Vec<_> = events(&combat, "shield").collect();
+    let expected = serde_json::json!([
+        { "t": -500, "type": "shield", "until": 200, "from": "c1", "ability": NOELLE },
+        { "t": 400, "type": "shield", "from": "c1", "to": "c1", "ability": BEIDOU },
+    ]);
+    assert_eq!(serde_json::Value::from(shields), expected);
+    let blocked: Vec<_> = events(&combat, "blocked")
+        .map(|e| serde_json::json!([e["t"], e["from"], e["to"], e["damage"]]))
+        .collect();
+    let expected = serde_json::json!([[100, "e1", "c2", 900.0], [200, "e1", "c2", 700.0]]);
+    assert_eq!(serde_json::Value::from(blocked), expected);
+    assert_eq!(combat.fights[0].total_taken(), 300.0);
+}

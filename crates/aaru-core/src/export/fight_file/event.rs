@@ -15,6 +15,8 @@ pub(super) enum Event {
     Hit(Blow),
     /// What a shield took. Not a `hit`: readers add those up to get the DPS.
     Absorbed(Blow),
+    /// What a shield of the team stopped.
+    Blocked(Blow),
     Reaction {
         from: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
@@ -98,6 +100,17 @@ pub(super) enum Event {
         gained: f64,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         food: bool,
+    },
+    Shield {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        until: Option<i64>,
+        from: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        to: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ability_hash: Option<u64>,
     },
     Particle {
         #[serde(skip_serializing_if = "Option::is_none")]

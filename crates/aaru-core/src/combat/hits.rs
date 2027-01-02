@@ -18,6 +18,8 @@ struct Strike {
     target: EntityId,
     damage: f32,
     absorbed: f32,
+    /// What the shield of a character stopped.
+    blocked: f32,
     /// The effect behind it, by caster and number on that caster.
     caster: Option<EntityId>,
     number: Option<u64>,
@@ -33,6 +35,13 @@ impl Combat {
         }
         // Even with no damage, as on an untouchable enemy, the attack was made.
         let step = self.attack(at, &strike, result);
+        if strike.blocked > 0.0 {
+            let hit = self.credited(at, &strike, step, result);
+            self.blocked(Hit {
+                damage: strike.blocked,
+                ..hit
+            });
+        }
         if strike.damage == 0.0 && strike.absorbed == 0.0 {
             return;
         }
@@ -64,15 +73,22 @@ impl Combat {
             }
         };
         let ability = result.message(p.ability);
+        let damage = positive(p.damage);
+        let on_avatar = matches!(self.kind(target), Some(Kind::Avatar(_)));
+        let blocked = match on_avatar && self.is_shielded(target) {
+            true => (positive(p.sent_damage) - damage).max(0.0),
+            false => 0.0,
+        };
         Some(Strike {
             attacker,
             target,
-            damage: positive(p.damage),
-            // Only enemies' shields are followed.
-            absorbed: match self.kind(target) {
-                Some(Kind::Avatar(_)) => 0.0,
-                _ => positive(p.absorbed),
+            damage,
+            // The game does not fill it for a character.
+            absorbed: match on_avatar {
+                true => 0.0,
+                false => positive(p.absorbed),
             },
+            blocked,
             caster: ability.and_then(|a| a.int(p.ability_caster)),
             number: ability.and_then(|a| a.int(p.ability_number)),
         })
@@ -286,6 +302,7 @@ impl Combat {
         let stage = self.stage.or(self.dps_test.map(|test| test.id));
         let buffs = self.concerning_buffs();
         let auras = self.auras_at(at);
+        let shields = self.opening_shields();
         let Some(fight) = self.fights.back_mut().filter(|f| f.last_at().is_none()) else {
             return;
         };
@@ -305,6 +322,7 @@ impl Combat {
         fight.field.extend(&self.played);
         fight.keep_opening_field(at);
         fight.particles = self.energy.opening(at);
+        fight.shields = shields;
         self.client.open(fight, at);
         for id in &self.team {
             fight.note(at, *id, &self.gauges);
@@ -325,6 +343,14 @@ impl Combat {
                 && hit.target == seen.key.target
                 && (hit.damage == seen.damage || hit.damage == seen.absorbed)
         };
+        let blocked = |hit: &Hit| {
+            hit.at == seen.at && hit.attacker == seen.key.attacker && hit.target == seen.key.target
+        };
+        if let Some(fight) = self.fights.back_mut()
+            && let Some(index) = fight.blocked.iter().rposition(blocked)
+        {
+            fight.blocked.remove(index);
+        }
         for fight in self.fights.iter_mut().rev() {
             for hits in [&mut fight.hits, &mut fight.absorbed] {
                 if let Some(index) = hits.iter().position(refused) {

@@ -4,7 +4,7 @@ use aaru_core::combat::origins::Origin;
 use aaru_core::combat::reactions::Reaction;
 use aaru_core::combat::{
     Applied, Cast, Cause, Distance, Element, Entity, Gait, Gauge, Heal, Hit, Motion, Move,
-    Particle, Position, Stop, Timer, Triggered, Vital, origins,
+    Particle, Position, Shield, Stop, Timer, Triggered, Vital, origins,
 };
 use aaru_core::lang::Lang;
 use aaru_core::local::protobuf;
@@ -55,12 +55,6 @@ const RUN: Motion = Motion {
     gait: Gait::Run,
 };
 
-const THERE: Position = Position {
-    at: 1_001_100,
-    entity: 2,
-    here: [1.5, 200.0, 0.0],
-};
-
 const OWN: Source = Source::Avatar {
     entity: 1,
     avatar: AVATAR,
@@ -76,6 +70,14 @@ const HEAL: Heal = Heal {
     gained: 900.25,
 };
 
+const SHIELD: Shield = Shield {
+    at: 999_500,
+    end: Some(1_003_000),
+    source: OWN,
+    target: Some(1),
+    ability: 4_294_967_295,
+};
+
 const ORB: Particle = Particle {
     at: 1_001_000,
     what: Cause::Orb(Some(Element::Cryo)),
@@ -83,6 +85,12 @@ const ORB: Particle = Particle {
     maker: Some(1),
     ability: Some(4_294_967_295),
     taken: Some(1_002_000),
+};
+
+const THERE: Position = Position {
+    at: 1_001_100,
+    entity: 2,
+    here: [1.5, 200.0, 0.0],
 };
 
 pub fn a_fight() -> Fight {
@@ -171,6 +179,8 @@ pub fn a_fight() -> Fight {
         bonds: vec![vital(1, Gauge::Bond, 25_090.47)],
         heals: vec![HEAL],
         particles: vec![ORB],
+        shields: vec![SHIELD],
+        blocked: vec![hit(1_002_100, Source::Monster(MONSTER), 1)],
         timer: Some(Timer {
             start: 999_000,
             stop: Some(Stop {

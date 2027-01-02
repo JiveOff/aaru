@@ -19,6 +19,7 @@ pub mod origins;
 mod particles;
 mod pauses;
 pub mod reactions;
+mod shields;
 mod stage;
 pub mod steps;
 pub mod training;
@@ -102,6 +103,8 @@ pub struct Combat {
     stats: HashMap<u64, HashMap<u64, f32>>,
     gauges: vitals::Gauges,
     energy: particles::Energy,
+    /// Those there now, by who has the effect and its number on them.
+    shields: HashMap<(EntityId, u64), Shield>,
     /// The entities played lately and since when: the last one still is.
     played: VecDeque<(i64, EntityId)>,
     /// For `analyze`, when set: effect, step, then what the packets say it changes and what
@@ -237,6 +240,7 @@ impl Combat {
                 self.early_motions.clear();
                 self.places.clear();
                 self.energy.clear();
+                self.shields.clear();
                 // Enemies stay behind. The team's go when it is sent again.
                 self.forget_buffs(|_, kind| matches!(kind, Some(Kind::Monster(_))));
                 self.mover = None;

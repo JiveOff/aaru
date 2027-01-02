@@ -1133,6 +1133,8 @@
               "special_energy",
               "bond",
               "heal",
+              "shield",
+              "blocked",
               "particle",
               "buff",
               "press",

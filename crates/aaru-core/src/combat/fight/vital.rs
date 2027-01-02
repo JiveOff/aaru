@@ -56,6 +56,18 @@ pub struct Vital {
     pub maker: Option<EntityId>,
 }
 
+/// A shield of the team.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Shield {
+    pub at: i64,
+    pub end: Option<i64>,
+    pub source: Source,
+    /// The only character it protects, or `None` if it is whoever is on the field.
+    pub target: Option<EntityId>,
+    /// Hash of the effect that puts it.
+    pub ability: u64,
+}
+
 /// A particle or an orb, from the moment it is there to pick up.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Particle {
